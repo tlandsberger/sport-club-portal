@@ -1,7 +1,8 @@
 """Demo-Daten für Entwicklung, Vorführung und E2E-Tests: der fiktive „TSV Musterstadt“.
 
 Legt den Verein, die Abteilungen Leichtathletik und Turnen mit je zwei eigenen Feldern und zwölf Personen mit allen
-Rollen und einer Vertretung an. Personen mit Benutzer melden sich mit ``DEMO_PASSWORD`` an (siehe ``e2e/helpers.ts``).
+Rollen und einer Vertretung an, dazu die Demo-Daten angemeldeter Module (``portal/people/demo.py``, z. B.
+Veranstaltungen). Personen mit Benutzer melden sich mit ``DEMO_PASSWORD`` an (siehe ``e2e/helpers.ts``).
 
 Läuft nur mit ``PORTAL_DEBUG=true`` oder ausdrücklich mit ``--force`` (E2E-Container) und nur in ein leeres Portal
 (höchstens der Vereinsadministrator aus „Portal einrichten“ darf schon da sein). Ein zweiter Lauf ändert nichts.
@@ -23,6 +24,7 @@ from portal.accounts.models import User
 from portal.club.models import Club, Department
 from portal.core import audit
 from portal.core.models import Area
+from portal.people import demo as demo_data
 from portal.people import fields, services
 from portal.people.models import DepartmentProfile, FieldType, Person, RoleKind
 
@@ -139,7 +141,8 @@ REPRESENTATIONS = (("Petra", "Mia"),)
 
 class Command(BaseCommand):
     help = (
-        "Legt Demo-Daten an (TSV Musterstadt, Leichtathletik und Turnen, zwölf Personen mit allen Rollen). "
+        "Legt Demo-Daten an (TSV Musterstadt, Leichtathletik und Turnen, zwölf Personen mit allen Rollen, "
+        "Veranstaltungen und Termine). "
         "Nur mit PORTAL_DEBUG=true oder --force und nur in ein leeres Portal; ein zweiter Lauf ändert nichts."
     )
 
@@ -212,6 +215,7 @@ class Command(BaseCommand):
             persons[demo.first_name] = self._person(demo, departments)
         for representative, represented in REPRESENTATIONS:
             services.link_representative(persons[representative], persons[represented], by=None)
+        demo_data.run(departments, persons)  # z. B. Veranstaltungen (portal/events/demo.py)
 
     def _person(self, demo: DemoPerson, departments: dict[str, Department]) -> Person:
         how = "Demo-Daten"

@@ -102,7 +102,8 @@ eine Einrichtung voraus (ein Vereinsadministrator darf existieren).
 
 `portal.core` (Rahmen, Menü, Backup, Zeitplaner, Änderungsprotokoll, technische Verwaltung), `portal.club` (Verein,
 Abteilungen, Branding), `portal.people` (Personen, Rollen, Felder, Rechte, CSV-Import, „Meine Daten“, Demodaten),
-`portal.accounts` (Benutzer 1:1 zur Person, Einladungen, allauth), `portal.notifications` (Push-Benachrichtigungen,
+`portal.accounts` (Benutzer 1:1 zur Person, Einladungen, allauth), `portal.events` (Veranstaltungen, Termine,
+Zielgruppen, Teilnahme, Übungsleiter und Stunden, Ferien und Feiertage), `portal.notifications` (Push-Benachrichtigungen,
 Mail als Ersatz), `portal.help` (Hilfe). Mehr in `docs/ARCHITECTURE.md`.
 
 ## Vereinsneutralität
@@ -134,6 +135,11 @@ Logo, Farben, Kontakt) stehen im Portal (Modell `Club`), nie im Code. `scripts/c
   Zugriff → 404 bei Objekten außerhalb der Sicht, 403 bei sichtbaren Objekten ohne Änderungsrecht. Anzeige in Templates
   spiegelt das. Nur der Verein legt Personen an und pflegt Mitgliedschaften, Abteilungen laden ein und vergeben ihre
   Rollen; niemand ändert eigene Rollen (ADR 0004). Administratoren geben nie frei (ADR 0006).
+- **Veranstaltungen:** Sichtbarkeit von Terminen nur über `portal/events/visibility.py`, Zielgruppen nur über
+  `targeting.py`, Teilnahme und Rechte am Termin über `registration.py`, `participants.py` und `trainers.py`,
+  Veranstalter-Rechte in `rights.py`. Keine Teilnahme an Veranstaltungen fremder Abteilungen. Benachrichtigungen hängen
+  über `portal/events/hooks.py` (nach dem Commit) an. Begriffe: „Funktion“ (nie „Rolle am Termin“), „Termin“,
+  „Veranstalter“, „Stunden bestätigen“, „Meine Stunden“, „Tagesplan“, „Ferien und Feiertage“, „Favorit“ (ADR 0008–0012).
 - **Datenschutz:** Wer personenbezogene Daten ändert, protokolliert das mit `portal.core.audit.log` (bei Feldern mit
   `snapshot`/`diff`). `AuditEntry` bezieht sich über `person_id`/`user_id` (Integer, kein Fremdschlüssel).
 - **Technische Verwaltung:** jedes neue Modell in der `admin.py` seiner App registrieren, abgeleitet von

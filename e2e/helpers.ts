@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type BrowserContext, type Locator, type Page } from "@playwright/test";
+import { expect, type Browser, type BrowserContext, type BrowserContextOptions, type Locator, type Page } from "@playwright/test";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 
 export const MAIL_DIR = process.env.MAIL_DIR ?? "data/mails";
@@ -183,4 +183,26 @@ export async function openMoreActions(page: Page) {
 export async function moreAction(page: Page, role: "link" | "button", name: string) {
   await openMoreActions(page);
   await page.locator("details.dropdown[open] .dropdown-content").getByRole(role, { name, exact: true }).click();
+}
+
+/** Neuer Browser-Kontext, angemeldet als Demo-Benutzer. Den Kontext danach schließen. */
+export async function signedIn(browser: Browser, user: { email: string }, options: BrowserContextOptions = {}) {
+  const context = await browser.newContext(options);
+  const page = await context.newPage();
+  await loginWithPassword(page, user.email, DEMO_PASSWORD);
+  return { context, page };
+}
+
+/** Ziel eines Links (auch in geschlossenen Menüs). */
+export async function hrefOf(locator: Locator): Promise<string> {
+  const href = await locator.first().getAttribute("href");
+  if (!href) throw new Error("Link ohne Ziel");
+  return href;
+}
+
+/** Erstes Datum (TT.MM.JJJJ) im Text eines Elements als JJJJ-MM-TT, z. B. für „?tag=“. */
+export async function isoDate(locator: Locator): Promise<string> {
+  const found = (await locator.first().innerText()).match(/(\d{2})\.(\d{2})\.(\d{4})/);
+  if (!found) throw new Error("Kein Datum gefunden");
+  return `${found[3]}-${found[2]}-${found[1]}`;
 }

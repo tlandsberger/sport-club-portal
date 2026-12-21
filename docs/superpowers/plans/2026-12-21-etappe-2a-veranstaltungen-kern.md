@@ -10,8 +10,7 @@ Benachrichtigungen – vereinsneutral, je Veranstalter (Abteilung oder Verein).
 **Architecture:** Fachlogik in Modulen der App (`services.py` Termine/Teilnahme, `targeting.py` Zielgruppen,
 `visibility.py` Sichtbarkeit, `trainers.py` Funktionen/Vertretungen/Stunden, `closures.py` Ferien, `notices.py`
 Benachrichtigungen, `agenda.py` Seite „Termine“). Rechte mit Veranstalterbezug kommen nach `portal/people/rights.py`;
-`people`, `club` und `accounts` kennen `events` nicht (Registrierungen statt Importe). Die Fachregeln sind die bewährten aus der
-Spec und werden auf Personen, Veranstalter und Abteilungsfelder angewendet.
+`people`, `club` und `accounts` kennen `events` nicht (Registrierungen statt Importe). Die Fachregeln stehen in der Spec.
 
 **Tech Stack:** Django 6.1, SQLite, DaisyUI/Tailwind, htmx, `icalendar` (neu, Ferien-Import), pytest, Playwright + axe.
 
@@ -368,8 +367,7 @@ aufgesetzt auf dem aktuellen `main`.
     – gesperrte Teilnahmen lehnen Änderungen an Funktion, Zeit und Stunden ab.
   - `trainers.open_confirmations(user) -> list[Participation]`, `trainers.hours(user, month) -> list[Participation]`.
   - `trainers.day_plan(user, day) -> list[Occurrence]` – „Tagesplan“: Termine des Tages bei Veranstaltern, für die
-    die eigene Person Übungsleiter ist, mit den Aktionen wie am Termin (übernimmt den bisherigen „Trainingstausch“
-    vereinsneutral, ohne feste Art).
+    die eigene Person Übungsleiter ist, mit den Aktionen wie am Termin (ohne feste Art).
   - Markierung: Funktionen von Personen ohne aktiven Benutzer erscheinen in der Liste der Übungsleiter mit Badge
     „ohne Zugang“ (nur für Leitung sichtbar).
   - URLs: `termine/<pk>/uebungsleiter/` (eintragen/einteilen), `termine/<pk>/uebungsleiter/<participation_pk>/

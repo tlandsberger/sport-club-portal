@@ -1,0 +1,43 @@
+{% load help %}
+<p>Unter <strong>Termine</strong> siehst du, was für dich ansteht, und meldest dich an und ab. Vertrittst du andere Personen, zum Beispiel deine Kinder, machst du das auch für sie.</p>
+
+<h2 id="sehen">Welche Termine du siehst</h2>
+<p>Du siehst einen Termin, wenn für dich oder eine vertretene Person eins davon gilt:</p>
+<ul>
+  <li>Die Person ist am Tag des Termins aktives Mitglied der Abteilung, die ihn veranstaltet.</li>
+  <li>Bei Terminen des Vereins: Die Person ist am Tag des Termins aktives Vereinsmitglied.</li>
+  <li>Die Person ist angemeldet, steht auf der Warteliste oder hat eine Funktion am Termin.</li>
+  <li>Die Person ist Übungsleiter des Veranstalters.</li>
+</ul>
+<p>Die Leitung und die Verwaltung sehen außerdem alle Termine, die sie betreuen. An Terminen fremder Abteilungen nimmst du nicht teil.</p>
+
+<h2 id="liste">Die Liste</h2>
+<p>Die Startseite zeigt unter <strong>Nächste Termine</strong> die nächsten. <strong>Alle Termine</strong> führt zur ganzen Liste.</p>
+{% screenshot 'termine' 'Die Seite „Termine“ mit den kommenden Terminen, den Knöpfen zum Anmelden und dem Stern für Favoriten.' %}
+<ul>
+  <li><strong>Meine Termine:</strong> Termine, die zu dir oder deinen Personen passen, bei denen ihr eingetragen seid oder die ihr als Favorit markiert habt.</li>
+  <li><strong>Weitere Termine:</strong> Termine, die du siehst, die aber zu niemandem von euch passen. Sie stehen zugeklappt darunter.</li>
+  <li><strong>Favoriten:</strong> nur Termine deiner Favoriten.</li>
+  <li><strong>Alle:</strong> alle Termine, die du siehst, in einer Liste.</li>
+</ul>
+<p>Mit <strong>Veranstalter</strong> und <strong>Veranstaltung</strong> filterst du die Liste. Vertrittst du Personen, steht jede unter dem Termin mit eigenem Status, Stern und Knopf.</p>
+<p>Die Angabe <strong>passt</strong>, <strong>vielleicht</strong> oder <strong>passt nicht</strong> sagt, ob die Person zur Zielgruppe gehört. „vielleicht“ heißt: Dem Portal fehlt ein Wert, zum Beispiel das Geburtsdatum. Anmelden darfst du trotzdem. Darfst du den Wert selbst pflegen, steht darunter „Ein Wert fehlt – trag ihn unter „Meine Daten“ nach.“ mit einem Link dorthin (siehe <a href="{% url 'help_chapter' 'meine-daten' %}">Meine Daten</a>). Sonst steht dort „Ein Wert fehlt, den der Verein oder die Abteilung pflegt.“</p>
+
+<h2 id="favoriten">Favoriten</h2>
+<p>Mit dem Stern merkst du dir eine Veranstaltung, je Person. Ihre Termine erscheinen dann unter „Meine Termine“, auch wenn die Person nicht zur Zielgruppe passt. Darf sie sich selbst anmelden, bekommt ihr bei einmaligen Terminen auch die Nachricht „Anmeldung offen“ und die Erinnerung vor dem Anmeldeschluss. Den Stern gibt es nur bei Terminen, die die Person selbst sieht.</p>
+
+<h2 id="anmelden">Anmelden und abmelden</h2>
+<p>Tippe auf <strong>Anmelden</strong> oder <strong>Abmelden</strong>, in der Liste oder auf der Seite des Termins.</p>
+{% screenshot 'termin' 'Die Seite eines Termins mit Zeit, Ort und deinen Personen.' %}
+<ul>
+  <li>Anmelden geht nur im Anmeldezeitraum. Die Seite des Termins nennt ihn unter <strong>Anmeldung</strong>. Ohne Anmeldeschluss kannst du dich bis zum Beginn anmelden.</li>
+  <li>Abmelden geht bis zum Anmeldeschluss, ohne Schluss bis zum Beginn. Danach wende dich an die Übungsleitung.</li>
+  <li>Steht <strong>Nur durch Übungs- oder Abteilungsleitung</strong> da, gehört die Person nicht zur vorgegebenen Zielgruppe. Bei einer Empfehlung darfst du dich trotzdem anmelden.</li>
+</ul>
+
+<h3 id="warteliste">Warteliste</h3>
+<p>Sind alle Plätze belegt, heißt der Knopf im Formular <strong>Auf die Warteliste</strong>, und die Person steht mit <strong>Warteliste</strong> da. Wird ein Platz frei, rückt sie nach, in der Reihenfolge der Anmeldung. Du bekommst dann eine Nachricht.</p>
+
+<h3 id="angaben">Angaben bei der Anmeldung</h3>
+<p>Manche Veranstaltungen fragen bei der Anmeldung etwas ab. <strong>Anmelden</strong> öffnet dann ein Formular. Fülle die Pflichtangaben aus und bestätige mit <strong>Anmelden</strong>. Felder deiner Abteilung sind aus deinem Profil vorbelegt. Darfst du das Feld selbst ändern, übernimmt das Portal deine Angabe ins Profil. Antworten auf Fragen der Veranstaltung stehen nur an der Anmeldung.</p>
+<p>Die Leitung und die Übungsleiter des Termins sehen deine Angaben in der Teilnehmerliste.</p>

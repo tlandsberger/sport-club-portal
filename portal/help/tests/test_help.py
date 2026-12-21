@@ -13,7 +13,7 @@ from portal.help import chapters
 
 pytestmark = pytest.mark.django_db
 HELP_DIR = Path(chapters.__file__).parent
-ADMIN_CHAPTERS = {"personen", "abteilungen", "verein"}
+ADMIN_CHAPTERS = {"personen", "veranstaltungen", "abteilungen", "verein", "uebungsleiter"}
 
 
 def slugs(user) -> set[str]:
@@ -21,13 +21,14 @@ def slugs(user) -> set[str]:
 
 
 def test_chapters_by_role(users):
-    everyone = {"erste-schritte", "zugang", "meine-daten", "benachrichtigungen", "fragen"}
+    everyone = {"erste-schritte", "zugang", "meine-daten", "benachrichtigungen", "termine", "fragen"}
+    leader = {"personen", "veranstaltungen", "uebungsleiter"}
     assert slugs(users["parent"]) == everyone
-    assert slugs(users["trainer"]) == everyone
+    assert slugs(users["trainer"]) == everyone | {"uebungsleiter"}
     assert slugs(users["athletics_member"]) == everyone
-    assert slugs(users["turnen_head"]) == everyone | {"personen"}
-    assert slugs(users["turnen_admin"]) == everyone | {"personen", "abteilungen"}
-    assert slugs(users["club_head"]) == everyone | {"personen", "verein"}
+    assert slugs(users["turnen_head"]) == everyone | leader
+    assert slugs(users["turnen_admin"]) == everyone | leader | {"abteilungen"}
+    assert slugs(users["club_head"]) == everyone | leader | {"verein"}
     assert slugs(users["club_admin"]) == everyone | ADMIN_CHAPTERS
 
 

@@ -14,3 +14,8 @@ als Nachtrag am Ende des ADRs.
 | [0005](0005-branding-zur-laufzeit.md) | Branding zur Laufzeit | angenommen |
 | [0006](0006-eigene-freigabe-an-der-rolle.md) | Eigene Freigabe an der Rolle | angenommen |
 | [0007](0007-einrichtung-und-mail-versand-im-portal.md) | Einrichtung und Mail-Versand im Portal | angenommen |
+| [0008](0008-veranstalter-und-sichtbarkeit.md) | Veranstalter, Sichtbarkeit und keine Teilnahme an fremden Abteilungen | angenommen |
+| [0009](0009-zielgruppen-mit-abteilungsfeldern.md) | Zielgruppen mit Abteilungsfeldern | angenommen |
+| [0010](0010-funktionen-der-uebungsleiter.md) | Funktionen statt Rollen am Termin, Zugang Pflicht, Stunden durch die Person | angenommen |
+| [0011](0011-angaben-bei-der-anmeldung.md) | Angaben bei der Anmeldung | angenommen |
+| [0012](0012-favoriten.md) | Favoriten je Person | angenommen |
