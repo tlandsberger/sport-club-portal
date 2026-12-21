@@ -106,7 +106,7 @@ def test_all_screenshots_exist():
     """Fehlt ein Bild, scheitert in Produktion das Rendern (Manifest der statischen Dateien)."""
     names = set()
     for template in (HELP_DIR / "templates" / "help" / "chapters").glob("*.html"):
-        names.update(re.findall(r'\{% screenshot "([\w-]+)"', template.read_text()))
+        names.update(re.findall(r"""\{% screenshot ["']([\w-]+)["']""", template.read_text()))
     images = HELP_DIR / "static" / "help" / "img"
     missing = [
         f"{n}-{v}{t}.jpg"

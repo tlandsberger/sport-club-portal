@@ -93,7 +93,7 @@ Person übernehmen, die auch anderswo Rechte hat.
 - ➕ Die Einladung und die E-Mail-Änderung lassen sich nicht zu einer Übernahme des Zugangs missbrauchen, auch nicht mit einem
   vor der Rollenänderung erstellten Link.
 - ➖ Die Abteilung muss in Randfällen (Person mit Bezug außerhalb) den Verein bitten.
-- ➖ Wer einen Vereinsadministrator ernennen will, braucht selbst die Rolle. Die erste Rolle vergibt `bootstrap_admin`.
+- ➖ Wer einen Vereinsadministrator ernennen will, braucht selbst die Rolle. Die erste Rolle vergibt die Einrichtung des Portals ([0007](0007-einrichtung-und-mail-versand-im-portal.md)).
 - ➖ Wer seine Rollen selbst nicht ändern darf, braucht in kleinen Vereinen eine zweite Person.
 - ➖ Prüfungen wie „ganz im Bereich“ brauchen mehrere Abfragen; die Listen nutzen darum eigene Abfragen
   (`linkable_representatives`, `person_rows`).

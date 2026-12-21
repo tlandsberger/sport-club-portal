@@ -18,13 +18,7 @@ sie stellt der Vereinsadministrator im Portal unter „Verein“ ein.
 | `PORTAL_SECRET_KEY` | ja | `openssl rand -base64 48` | Geheimschlüssel (Sitzungen, Tokens). Ohne ihn startet das Portal nur mit `PORTAL_DEBUG=true` |
 | `PORTAL_BASE_URL` | ja | `https://portal.example.org` | Öffentliche Adresse (Links in Mails, CSRF). Standard `http://localhost:8000` |
 | `PORTAL_ALLOWED_HOSTS` | ja | `portal.example.org` | erlaubte Hostnamen, kommagetrennt; `localhost` und `127.0.0.1` sind immer erlaubt (Healthcheck) |
-| `PORTAL_INITIAL_ADMIN_EMAIL` | beim ersten Start | `du@example.org` | lädt diese Adresse als ersten Vereinsadministrator ein, solange keiner seinen Zugang eingerichtet hat |
-| `PORTAL_EMAIL_HOST` | ja | `smtp.example.org` | SMTP-Server |
-| `PORTAL_EMAIL_PORT` | – | `587` | SMTP-Port |
-| `PORTAL_EMAIL_USER` / `PORTAL_EMAIL_PASSWORD` | ja | Postfach-Zugang | |
-| `PORTAL_EMAIL_USE_TLS` | – | `true` | STARTTLS |
-| `PORTAL_EMAIL_FROM` | ja | `Vereinsportal <portal@example.org>` | Absenderadresse; den Absendernamen legt der Verein im Portal fest, sonst gilt der Name hier |
-| `PORTAL_EMAIL_FILE_PATH` | – | `/data/mails` | ohne `PORTAL_EMAIL_HOST`: Mails als Dateien (Tests, E2E) statt auf die Konsole |
+| `PORTAL_TEST_MAIL_DIR` | – | `/data/mails` | **nur für Tests und E2E:** Mails als Dateien in dieses Verzeichnis (muss für das Portal beschreibbar sein; Django legt es an, wenn der übergeordnete Ordner beschreibbar ist); die Mail-Einstellungen des Vereins gelten dann nicht. In Produktion nicht setzen |
 | `PORTAL_VAPID_PUBLIC_KEY` / `PORTAL_VAPID_PRIVATE_KEY` | – | `manage.py generate_vapid_keys` | Schlüssel für Push-Benachrichtigungen; ohne sie geht alles per Mail |
 | `PORTAL_VAPID_SUBJECT` | – | `mailto:portal@example.org` | Kontakt für Push-Dienste; Standard `mailto:portal@localhost` |
 | `PORTAL_DATA_DIR` | – | `/data` | Datenbank (`portal.sqlite3`), Backups (`backups/`), hochgeladene Bilder (`uploads/`) und CSV-Dateien eines laufenden Imports (`imports/`, nach dem Import bzw. spätestens nach einem Tag gelöscht) |
@@ -35,21 +29,36 @@ sie stellt der Vereinsadministrator im Portal unter „Verein“ ein.
 | `PORTAL_DEBUG` | – | `false` | nur Entwicklung |
 | `PORTAL_VERSION` | – | aus dem Image | setzt der Release-Workflow beim Bauen; steht in der Fußzeile (Link auf die Release-Notes) |
 
-Ohne `PORTAL_EMAIL_HOST` gehen Mails auf die Konsole (Container-Log), mit `PORTAL_EMAIL_FILE_PATH` in Dateien.
+Den Mail-Versand (SMTP) und den ersten Vereinsadministrator stellst du nicht über Variablen ein, sondern im Portal (siehe „Erster Start“ und „Mail“). `PORTAL_SECRET_KEY` verschlüsselt außerdem das SMTP-Passwort in der Datenbank: Wechselt der Schlüssel, musst du das Passwort unter „Verein“ → „E-Mail-Versand“ neu eingeben.
 
 ## Erster Start
 
 1. Container mit den Variablen oben starten (später als Stack auf der Container-Plattform).
-2. Der Container sichert vor offenen Migrationen die Datenbank, migriert und führt `manage.py bootstrap_admin` aus. Das
-   lädt `PORTAL_INITIAL_ADMIN_EMAIL` als Vereinsadministrator ein, solange es keinen mit eingerichtetem Zugang gibt. Der
-   Link steht zusätzlich im Container-Log, falls die Mail nicht ankommt.
-3. Link öffnen → „Einladung annehmen“ → Passkey und/oder Passwort einrichten.
-4. Unter „Verein“ Name, Kontakt und Erscheinungsbild einstellen und die Abteilungen anlegen. Danach unter „Personen“
+2. Der Container sichert vor offenen Migrationen die Datenbank, migriert und führt `manage.py setup_code` aus. Solange
+   es keinen Benutzer gibt, erzeugt das einen **Einrichtungscode** (`XXXX-XXXX-XXXX`) und schreibt ihn ins Container-Log.
+   Jeder Neustart erzeugt einen neuen Code, der alte gilt dann nicht mehr.
+3. Code aus dem Log holen (`docker logs portal`) und `PORTAL_BASE_URL` im Browser öffnen: Die Seite „Portal einrichten“
+   fragt den Code ab. Danach gibst du Name und Kurzname des Vereins sowie Vorname, Nachname und E-Mail-Adresse
+   der eigenen Person an. Du wirst Vereinsadministrator. Nach 5 Fehlversuchen ist die Eingabe 15 Minuten gesperrt; ein
+   Neustart des Containers umgeht die Sperre (neuer Code).
+4. Passkey und/oder Passwort einrichten. Ohne Mail-Versand geht die Anmeldung per Code noch nicht.
+5. Unter „Verein“ → „E-Mail-Versand“ den SMTP-Server eintragen und mit „Testmail senden“ prüfen. Ohne Mail-Versand
+   gehen keine Mails raus, auch keine Einladungen; Vereinsadministratoren sehen dazu einen Hinweis auf der Startseite.
+6. Unter „Verein“ Kontakt und Erscheinungsbild einstellen und die Abteilungen anlegen. Danach unter „Personen“
    Personen anlegen oder per CSV importieren und einladen. Eine Abteilung genügt: Dann blendet das Portal alles
    Abteilungsbezogene aus.
 
+Die Einrichtung geht nur, solange es keinen Benutzer gibt; danach ist die Seite 404 und der Code ungültig. Schließt der
+erste Vereinsadministrator die Einrichtung ab, ohne Passkey oder Passwort anzulegen (Browser zu, mehr als 30 Minuten),
+ist die Seite weg und niemand kann sich anmelden. Rettung:
+
+```bash
+docker exec portal python manage.py invite du@example.org --admin --no-mail   # Link steht in der Ausgabe
+```
+
 Die Demodaten des fiktiven „TSV Musterstadt“ (`manage.py seed_demo`) sind nur für Entwicklung, Vorführung und die
-E2E-Tests. Der Befehl läuft nur mit `PORTAL_DEBUG=true` oder `--force` und nur in ein leeres Portal. In Produktion nie
+E2E-Tests. Der Befehl läuft nur mit `PORTAL_DEBUG=true` oder `--force` und nur in ein Portal ohne Vereinsdaten; ein
+Vereinsadministrator aus der Einrichtung darf schon existieren. In Produktion nie
 ausführen.
 
 ### Einladungen und Mail-Scanner
@@ -65,8 +74,6 @@ und kann beliebig oft geöffnet werden. Wer keinen Passkey und kein Passwort wil
   ```bash
   docker exec portal python manage.py invite du@example.org --admin --no-mail   # Link wird ausgegeben
   ```
-- Der erste Vereinsadministrator wird beim Neustart erneut eingeladen, solange er seinen Zugang nicht eingerichtet hat und
-  die alte Einladung abgelaufen ist.
 
 ## Backup und Wiederherstellung
 
@@ -128,8 +135,22 @@ schalten sie unter „Meine Anmeldung“ neu ein. Ohne Schlüssel kommt alles pe
 ## Mail
 
 Das Portal versendet Einladungen, Anmeldecodes, Hinweise zur Sicherheit des Zugangs, Bestätigungen für E-Mail-Adressen
-und Benachrichtigungen. Der Absendername und die Fußzeile stehen im Portal unter „Verein“ → „Allgemein“; die
-Absenderadresse kommt aus `PORTAL_EMAIL_FROM` und muss beim Mail-Anbieter erlaubt sein.
+und Benachrichtigungen. Server, Port, Verschlüsselung (STARTTLS, SSL/TLS oder Keine), Benutzername, Passwort und
+Absenderadresse pflegt der Vereinsadministrator unter „Verein“ → „E-Mail-Versand“ ([ADR 0007](adr/0007-einrichtung-und-mail-versand-im-portal.md)).
+Die Absenderadresse muss beim Mail-Anbieter erlaubt sein. Der Absendername und die Fußzeile stehen unter „Verein“ →
+„Allgemein“; ohne Absendername gilt der Vereinsname.
+
+- **Testmail:** „Testmail senden“ im Menü „Weitere Aktionen“ schickt eine Mail an die Adresse des Vereinsadministrators und
+  zeigt die Fehlermeldung des Servers.
+- **Passwort:** liegt verschlüsselt in der Datenbank (Schlüssel aus `PORTAL_SECRET_KEY`) und wird nie angezeigt. Nach einem
+  Wechsel von `PORTAL_SECRET_KEY` gehen keine Mails raus, bis das Passwort neu eingegeben ist; die Seite weist darauf hin.
+- **Fehler im Alltag:** Ein nicht erreichbarer Server bricht nichts ab. Das Portal vermerkt den Fehler im Container-Log
+  („Mail-Versand fehlgeschlagen“), die Mail geht verloren.
+- **Nicht eingerichtet:** Ohne Einstellung werden Mails verworfen (Hinweis im Log). Mit `PORTAL_DEBUG=true` gehen sie auf
+  die Konsole.
+- **Tests:** `PORTAL_TEST_MAIL_DIR` schreibt Mails als Dateien und ignoriert die Einstellung des Vereins.
+- **Datenbank-Backup:** Es enthält das verschlüsselte Passwort; zum Wiederherstellen auf einem anderen Server wird
+  derselbe `PORTAL_SECRET_KEY` gebraucht.
 
 ## Überwachung
 

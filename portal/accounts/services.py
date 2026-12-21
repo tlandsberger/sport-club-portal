@@ -1,5 +1,5 @@
-"""Fachliche Abläufe rund um Benutzer: Personen einladen, Einladung annehmen, ersten Vereinsadministrator anlegen,
-E-Mail-Adresse ändern, neue Geräte erkennen."""
+"""Fachliche Abläufe rund um Benutzer: Personen einladen, Einladung annehmen, E-Mail-Adresse ändern, neue Geräte
+erkennen. Die Einrichtung beim ersten Start steht in ``portal.accounts.setup``."""
 
 from __future__ import annotations
 
@@ -443,44 +443,6 @@ def check_new_device(request: HttpRequest, user: User) -> None:
         log.info("Anmeldung von Benutzer %s auf neuem Gerät (%s)", user.pk, device.description)
         _log("new_device", f"Anmeldung von neuem Gerät: {device.description}", user, user=user)
         get_adapter(request).send_notification_mail("account/email/new_device", user, {"device": device.description})
-
-
-# Erster Vereinsadministrator
-
-
-@transaction.atomic
-def ensure_initial_admin() -> Invitation | None:
-    """Lädt ``PORTAL_INITIAL_ADMIN_EMAIL`` als Vereinsadministrator ein, solange es keinen gibt.
-
-    Gibt es noch keine Person mit der Rolle, entsteht ``Person(first_name="Vereinsadministrator")`` mit der Rolle.
-    Hat kein Vereinsadministrator seinen Zugang eingerichtet und ist keine Einladung mehr offen (z. B. abgelaufen,
-    nachdem nur ein Mail-Scanner geklickt hat), wird erneut eingeladen.
-    """
-    from portal.people.services import assign_role, create_person
-
-    email = (settings.INITIAL_ADMIN_EMAIL or "").strip().lower()
-    if not email:
-        return None
-    if _active_set_up_admins().exists():
-        return None
-    admins = Person.objects.filter(role_assignments__kind=RoleKind.CLUB_ADMIN).distinct()
-    if Invitation.objects.filter(person__in=admins, accepted_at__isnull=True, expires_at__gt=timezone.now()).exists():
-        return None
-    first_admin = admins.first()
-    if first_admin is not None:
-        person = admins.filter(invitations__email=email).first() or first_admin
-    else:
-        person = create_person(
-            {"first_name": "Vereinsadministrator", "email": email}, None, how="erster Vereinsadministrator"
-        )
-        assign_role(person, RoleKind.CLUB_ADMIN, None, by=None)
-    try:
-        invitation = invite(person, email, None)
-    except InvitationError as error:
-        log.error("Erster Vereinsadministrator %s konnte nicht eingeladen werden: %s", email, error)
-        return None
-    log.warning("Erster Vereinsadministrator eingeladen: %s – Link: %s", email, invitation_url(invitation))
-    return invitation
 
 
 # E-Mail-Adresse ändern: wirksam erst mit dem Link an die neue Adresse, die alte bekommt einen Hinweis.

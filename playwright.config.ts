@@ -11,7 +11,6 @@ export default defineConfig({
   workers: 1,
   forbidOnly: !!process.env.CI,
   reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",
-  globalSetup: "./e2e/global-setup.ts",
   expect: { toHaveScreenshot: { maxDiffPixelRatio: 0.01, animations: "disabled" } },
   snapshotPathTemplate: "{testDir}/__screenshots__/{testFilePath}/{arg}{ext}",
   use: {
@@ -24,7 +23,16 @@ export default defineConfig({
     screenshot: "only-on-failure",
   },
   projects: [
-    { name: "chromium", use: { ...devices["Desktop Chrome"] }, testIgnore: /hilfe\.spec\.ts/ },
+    // Erster Start eines leeren Portals; braucht PORTAL_SETUP_CODE und läuft getrennt (--project=einrichtung)
+    { name: "einrichtung", use: { ...devices["Desktop Chrome"] }, testMatch: /einrichtung\.spec\.ts/ },
+    // Meldet den Vereinsadministrator an (nach der Einrichtung und seed_demo) und speichert den Zustand
+    { name: "anmeldung", use: { ...devices["Desktop Chrome"] }, testMatch: /auth\.setup\.ts/ },
+    {
+      name: "chromium",
+      use: { ...devices["Desktop Chrome"] },
+      testIgnore: /(einrichtung|hilfe)\.spec\.ts/,
+      dependencies: ["anmeldung"],
+    },
     // Screenshots für die Hilfe: zuletzt, mit den Daten der anderen Tests (e2e/hilfe.spec.ts)
     { name: "hilfe", use: { ...devices["Desktop Chrome"] }, testMatch: /hilfe\.spec\.ts/, dependencies: ["chromium"] },
   ],

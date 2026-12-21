@@ -1,0 +1,17 @@
+{% extends "layouts/page.html" %}
+{% load help %}
+{% block title %}E-Mail-Versand{% endblock %}
+{% block heading %}Verein{% endblock %}
+{% block heading_extra %}{% help_link "verein" %}{% endblock %}
+{% block primary %}<button type="submit" form="mail-einstellungen" class="btn btn-primary"><i class="bi bi-check-lg" aria-hidden="true"></i> Speichern</button>{% endblock %}
+{% block more %}<li><button type="submit" form="mail-test"><i class="bi bi-envelope-check" aria-hidden="true"></i> Testmail senden</button></li>{% endblock %}
+{% block more_forms %}<form id="mail-test" method="post" action="{% url 'club_mail_test' %}" hidden>{% csrf_token %}</form>{% endblock %}
+{% block intro %}Über diesen Server verschickt das Portal alle Mails. „Testmail senden“ schickt eine Mail an deine Adresse ({{ user.email }}) und zeigt eine Fehlermeldung des Servers an.{% endblock %}
+{% block page %}
+{% include "club/_tabs.html" %}
+<div class="card bg-base-100 shadow-sm"><div class="card-body">
+  <form id="mail-einstellungen" method="post" class="flex flex-col gap-2" novalidate>{% csrf_token %}
+    {{ form }}
+  </form>
+</div></div>
+{% endblock %}

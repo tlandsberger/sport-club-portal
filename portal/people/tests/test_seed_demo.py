@@ -8,8 +8,9 @@ import pytest
 from django.core.management import call_command
 from django.core.management.base import CommandError
 
+from portal.accounts import setup
 from portal.accounts.models import User
-from portal.accounts.services import ensure_initial_admin, is_set_up
+from portal.accounts.services import is_set_up
 from portal.club.models import Club, Department
 from portal.people import rights
 from portal.people.management.commands.seed_demo import DEMO_PASSWORD, PERSONS
@@ -90,14 +91,25 @@ def test_second_run_changes_nothing(settings):
     assert (Person.objects.count(), RoleAssignment.objects.count(), FieldDefinition.objects.count()) == counts
 
 
-def test_keeps_the_initial_admin(settings):
-    settings.INITIAL_ADMIN_EMAIL = "admin@test.local"
-    invitation = ensure_initial_admin()
-    assert invitation is not None
+def test_keeps_the_set_up_admin(settings, rf):
+    """Lässt den eingerichteten Vereinsadministrator (aus „Portal einrichten“) stehen."""
+    from django.contrib.auth.models import AnonymousUser
+    from django.contrib.sessions.middleware import SessionMiddleware
+    from django.http import HttpResponse
+
+    request = rf.post("/")
+    SessionMiddleware(lambda r: HttpResponse()).process_request(request)
+    request.user = AnonymousUser()
+    assert setup.accept_code(request, setup.new_code())
+    admin = setup.complete(
+        request, club_name="Verein", club_short_name="V", first_name="Ada", last_name="Admin", email="admin@test.local"
+    )
+    admin.set_password("Sicher-12345!")
+    admin.save()
     seed(force=True)
     assert Person.objects.count() == 13
-    invitation.refresh_from_db()
-    assert invitation.is_valid
+    admin.refresh_from_db()
+    assert admin.is_active and is_set_up(admin) and rights.is_club_admin(admin)
 
 
 def test_refuses_portal_with_data(settings, person):

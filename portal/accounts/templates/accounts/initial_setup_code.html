@@ -1,0 +1,13 @@
+{% extends "base_entrance.html" %}
+{% block title %}Portal einrichten{% endblock %}
+{% block content %}
+<div class="text-center">
+  <h1 class="text-2xl font-bold">Portal einrichten</h1>
+  <p class="mt-2 text-base-content/70">Das Portal hat noch keinen Benutzer. Mit dem Einrichtungscode aus dem Log richtest du es ein und wirst Vereinsadministrator.</p>
+</div>
+<form method="post" class="flex flex-col gap-4" novalidate>{% csrf_token %}
+  {{ form }}
+  <button type="submit" class="btn btn-primary btn-lg">Weiter</button>
+</form>
+<p class="text-center text-sm text-base-content/70">Nach einem Neustart des Portals gilt nur der neueste Code im Log.</p>
+{% endblock %}

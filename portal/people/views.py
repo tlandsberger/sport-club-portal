@@ -23,7 +23,13 @@ from django.views.decorators.http import require_POST
 from portal.accounts import services as accounts
 from portal.accounts.forms import EmailChangeForm
 from portal.club.models import Department
-from portal.club.services import active_departments, is_multi_department, single_department
+from portal.club.services import (
+    MAIL_NOT_SENT_WARNING,
+    active_departments,
+    is_multi_department,
+    mail_needs_setup,
+    single_department,
+)
 from portal.core import audit, ordering
 
 from . import csv_import, fields, rights, services
@@ -597,7 +603,10 @@ def invite(request: HttpRequest, pk: int) -> HttpResponse:
                 )
                 response["Cache-Control"] = "no-store"
                 return response
-            messages.success(request, f"Einladung an {invitation.email} verschickt.")
+            if mail_needs_setup():
+                messages.warning(request, MAIL_NOT_SENT_WARNING)
+            else:
+                messages.success(request, f"Einladung an {invitation.email} verschickt.")
             return _detail(person, "#zugang")
     return _form_page(request, "people/invite_form.html", person, form)
 

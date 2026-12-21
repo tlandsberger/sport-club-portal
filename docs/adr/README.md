@@ -13,3 +13,4 @@ als Nachtrag am Ende des ADRs.
 | [0004](0004-rechte-mit-abteilungsbezug.md) | Rechte mit Abteilungsbezug | angenommen |
 | [0005](0005-branding-zur-laufzeit.md) | Branding zur Laufzeit | angenommen |
 | [0006](0006-eigene-freigabe-an-der-rolle.md) | Eigene Freigabe an der Rolle | angenommen |
+| [0007](0007-einrichtung-und-mail-versand-im-portal.md) | Einrichtung und Mail-Versand im Portal | angenommen |

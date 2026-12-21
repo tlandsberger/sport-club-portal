@@ -113,6 +113,10 @@ test("Screenshots für die Hilfe", async ({ browser }) => {
     await page.goto("/verein/");
     await expect(page.getByRole("heading", { level: 1, name: "Verein" })).toBeVisible();
   });
+  await shoot(browser, ADMIN_STATE, "verein-mail", async (page) => {
+    await page.goto("/verein/e-mail/");
+    await expect(page.getByRole("heading", { level: 1, name: "Verein" })).toBeVisible();
+  });
   await shoot(browser, ADMIN_STATE, "verein-erscheinungsbild", async (page) => {
     await page.goto("/verein/erscheinungsbild/");
     await expect(page.getByRole("heading", { name: "Farben" })).toBeVisible();

@@ -1,6 +1,6 @@
 # 0001 – Technische Grundlagen
 
-- Status: angenommen
+- Status: angenommen; erster Zugang und Mail-Versand teilweise ersetzt durch [0007](0007-einrichtung-und-mail-versand-im-portal.md)
 - Datum: 2026-12-21
 
 ## Kontext
@@ -17,12 +17,12 @@ Die ADR-Reihe beginnt bei 0001, die Datenbank startet leer, die Migrationen bei 
 | Thema | Entscheidung |
 |---|---|
 | Technik | Django mit serverseitigem Rendering, htmx für Teil-Aktualisierungen, eine App pro Fachbereich, Fachlogik in Services, PWA (Manifest, schlanker Service Worker), mypy und ruff |
-| Anmeldung | django-allauth: Passkey, Passwort (Argon2, mind. 10 Zeichen) und Mail-Code gleichwertig, kein erzwungener zweiter Faktor, keine Selbstregistrierung, Zugänge nur per Einladung (7 Tage), Einrichtungs-Sitzung gegen Mail-Scanner, Sitzungen in der Datenbank; erster Vereinsadministrator über `PORTAL_INITIAL_ADMIN_EMAIL` |
+| Anmeldung | django-allauth: Passkey, Passwort (Argon2, mind. 10 Zeichen) und Mail-Code gleichwertig, kein erzwungener zweiter Faktor, keine Selbstregistrierung, Zugänge nur per Einladung (7 Tage), Einrichtungs-Sitzung gegen Mail-Scanner, Sitzungen in der Datenbank; erster Vereinsadministrator über die Einrichtungsseite mit Code aus dem Log ([0007](0007-einrichtung-und-mail-versand-im-portal.md)) |
 | Passkeys | Name nach dem Anlegen automatisch vorschlagen, Zuordnung lokal ohne Abruf |
 | Datenbank | SQLite im Volume, WAL, `IMMEDIATE`-Transaktionen, ein Gunicorn-Worker mit Zeitplaner-Thread, nächtliches Backup mit der Backup-API |
 | Backup vor Migrationen | Der Entrypoint sichert vor offenen Migrationen, das Backup fällt nach dem nächsten regulären Backup weg |
 | Wartung und Releases | Conventional Commits, CI mit ruff, mypy, Migrationen, pytest, Image, Smoke-Test, E2E mit axe und Screenshot-Vergleich, Renovate, wöchentliches Release aus den Commits (git-cliff), Image `ghcr.io/tlandsberger/sport-club-portal` |
-| Betrieb | ein Container mit Volume `/data`, Konfiguration nur über `PORTAL_*` (siehe `docs/betrieb.md`) |
+| Betrieb | ein Container mit Volume `/data`, Konfiguration nur über `PORTAL_*` (siehe `docs/betrieb.md`); der Mail-Versand ist keine Umgebungsvariable, sondern Vereinseinstellung ([0007](0007-einrichtung-und-mail-versand-im-portal.md)) |
 | Testinstanz | Image `:main` nach grüner CI auf `main` |
 | Versionierung | Migrationen je App ab `0001_initial`; ab 1.0 abwärtskompatibel, nur ergänzen |
 | Oberfläche | Tailwind CSS 4 mit DaisyUI 5, Komponenten wie dokumentiert, nur Farben angepasst, Seitennavigation als Drawer; Themes `portal-light`/`portal-dark` mit neutralen Standardfarben, die der Verein zur Laufzeit anpasst ([0005](0005-branding-zur-laufzeit.md)) |

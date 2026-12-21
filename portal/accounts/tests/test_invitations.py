@@ -292,23 +292,38 @@ class TestRecovery:
         with pytest.raises(CommandError, match="bereits einen Zugang"):
             call_command("invite", "ben@example.org", "--no-mail")
 
-    def test_bootstrap_admin_prints_link(self, settings, capsys) -> None:
-        settings.INITIAL_ADMIN_EMAIL = "chef@example.org"
-        call_command("bootstrap_admin")
-        invitation = Invitation.objects.get()
-        assert services.invitation_url(invitation) in capsys.readouterr().out
+    def test_setup_code_prints_code(self, capsys) -> None:
+        from portal.accounts import setup
 
-    def test_initial_admin_reinvited_after_scanner_click(self, settings, django_capture_on_commit_callbacks) -> None:
-        settings.INITIAL_ADMIN_EMAIL = "chef@example.org"
+        call_command("setup_code")
+        assert setup.check_code(capsys.readouterr().out.strip())
+
+    def test_initial_admin_reinvited_after_lost_setup_session(self, django_capture_on_commit_callbacks) -> None:
+        """Ist die Einrichtungs-Sitzung nach „Portal einrichten“ verloren (Browser zu, ohne Passkey oder Passwort),
+        lädt der Befehl ``invite`` denselben Vereinsadministrator neu ein; die Person bleibt eine."""
+        from portal.accounts import setup
+
+        lost = Client()
+        lost.post(reverse("initial_setup"), {"code": setup.new_code()})
+        lost.post(
+            reverse("initial_setup"),
+            {
+                "club_name": "TSV Musterstadt",
+                "club_short_name": "TSV",
+                "first_name": "Ada",
+                "last_name": "Admin",
+                "email": "chef@example.org",
+            },
+        )
+        first = Invitation.objects.get()
         with django_capture_on_commit_callbacks(execute=True):
-            invitation = services.ensure_initial_admin()
-        assert invitation is not None
-        accept(Client(), invitation)  # Scanner: Benutzer entsteht, aber nicht eingerichtet
-        Invitation.objects.filter(pk=invitation.pk).update(expires_at=timezone.now() - timedelta(minutes=1))
-        with django_capture_on_commit_callbacks(execute=True):
-            again = services.ensure_initial_admin()
-        assert again is not None and again.pk != invitation.pk
-        assert again.person == invitation.person and Person.objects.count() == 1
+            call_command("invite", "chef@example.org", "--admin", "--no-mail")
+        again = Invitation.objects.exclude(pk=first.pk).get()
+        assert again.person == first.person and Person.objects.count() == 1
+        person = Client()
+        assert accept(person, again).url == reverse("setup_login")
+        set_password(person)
+        assert services.is_set_up(User.objects.get())
 
 
 class TestPasswordRedirect:

@@ -22,7 +22,7 @@ Reverse-Proxy (TLS) ─▶ sport-club-portal (Docker)
                         ├─ Gunicorn + Django (Seiten, statische Dateien)
                         ├─ Zeitplaner (Backup 02:00, Aufräumen, alle 5 Min. kurze Jobs)
                         └─ /data: portal.sqlite3, backups/
-                        ──▶ SMTP (Einladungen, Anmeldecodes, Sicherheitshinweise)
+                        ──▶ SMTP laut Vereinseinstellung (Einladungen, Anmeldecodes, Sicherheitshinweise)
 ```
 
 ## Module
@@ -30,9 +30,9 @@ Reverse-Proxy (TLS) ─▶ sport-club-portal (Docker)
 | App | Inhalt | Stand |
 |---|---|---|
 | `portal.core` | App-Rahmen, Startseite und Menü (`navigation.py`), Bausteine, PWA (Manifest, Service Worker), Healthcheck, Backup, Zeitplaner, Änderungsprotokoll (`AuditEntry`, bezogen auf `person_id`/`user_id`), technische Verwaltung (`PortalAdmin`) | vorhanden |
-| `portal.club` | Verein (`Club`, genau ein Datensatz), Abteilungen, Piktogramme, Branding zur Laufzeit (`branding.py`), Bildprüfung (`images.py`), Einstellungsseiten unter „Verein“ | vorhanden |
+| `portal.club` | Verein (`Club`, genau ein Datensatz), Abteilungen, Piktogramme, Mail-Versand (`MailSettings` mit verschlüsseltem Passwort, Backend `mail.PortalEmailBackend`, [ADR 0007](adr/0007-einrichtung-und-mail-versand-im-portal.md)), Branding zur Laufzeit (`branding.py`), Bildprüfung (`images.py`), Einstellungsseiten unter „Verein“ | vorhanden |
 | `portal.people` | Personen, Vereins- und Abteilungsmitgliedschaft, Rollen, Vertreter, eigene Felder je Abteilung, Rechte (`rights.py`), Services, CSV-Import, Personenverwaltung, „Meine Daten“, Demodaten (`seed_demo`) | vorhanden |
-| `portal.accounts` | Benutzer (1:1 zur Person), Einladungen, Anmeldung mit allauth (Passkey, Passwort, Mail-Code), „Meine Anmeldung“, E-Mail-Adresse ändern, erster Vereinsadministrator | vorhanden |
+| `portal.accounts` | Benutzer (1:1 zur Person), Einladungen, Anmeldung mit allauth (Passkey, Passwort, Mail-Code), „Meine Anmeldung“, E-Mail-Adresse ändern, Einrichtung des Portals beim ersten Start (`setup.py`, `SetupCode`, Befehl `setup_code`, [ADR 0007](adr/0007-einrichtung-und-mail-versand-im-portal.md)) | vorhanden |
 | `portal.notifications` | Push-Benachrichtigungen mit Mail als Ersatz, Empfänger über `people.services.recipients` | vorhanden |
 | `portal.help` | Hilfe im Portal: Kapitel je Rolle, Kontext-Links | vorhanden |
 
@@ -108,7 +108,9 @@ Systemschrift. Hell als Standard, dunkel nach Geräteeinstellung oder Umschalter
 - Content Security Policy ohne Inline-Skripte, keine externen Quellen (keine CDNs, keine fremden Schriften).
 - HSTS, `X-Frame-Options: DENY`, sichere Cookies, CSRF-Schutz.
 - Anmeldung mit Passkey, Passwort oder Mail-Code (allauth); keine Selbstregistrierung, Zugänge nur per Einladung.
-  Einladungslinks öffnen nur eine Einrichtungs-Sitzung, damit Mail-Scanner keinen Zugang bekommen.
+  Einladungslinks öffnen nur eine Einrichtungs-Sitzung, damit Mail-Scanner keinen Zugang bekommen. Den ersten
+  Vereinsadministrator legt die Einrichtungsseite an, solange es keinen Benutzer gibt; sie verlangt einen Code aus dem
+  Container-Log und nutzt dieselbe Einrichtungs-Sitzung für Passkey bzw. Passwort.
 - Rechte nur auf dem Server (`portal/people/rights.py`).
 - Hochgeladene Bilder werden geprüft und neu kodiert; SVG wird nicht angenommen. Dateien liefert das Portal nur über
   Views aus, es gibt keine öffentliche Medien-URL.

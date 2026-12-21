@@ -45,6 +45,7 @@ async function adminPages(page: Page): Promise<Entry[]> {
     { path: `${field!.replace(/bearbeiten\/$/, "")}auswahlwerte/`, heading: "Auswahlwerte für „Riege“" },
     { path: "/verein/", heading: "Verein" },
     { path: "/verein/erscheinungsbild/", heading: "Verein" },
+    { path: "/verein/e-mail/", heading: "Verein" },
     { path: "/verein/abteilungen/", heading: "Verein" },
     { path: "/verein/abteilungen/neu/", heading: "Abteilung anlegen" },
     { path: `/verein/abteilungen/${turnen}/bearbeiten/`, heading: "Abteilung „Turnen“" },

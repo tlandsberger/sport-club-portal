@@ -7,8 +7,9 @@ from django.contrib.auth.models import AnonymousUser
 from django.contrib.sessions.middleware import SessionMiddleware
 from django.http import HttpResponse
 
+from portal.accounts import setup
 from portal.accounts.models import User
-from portal.accounts.services import InvitationError, accept, ensure_initial_admin, invite
+from portal.accounts.services import InvitationError, accept, invite
 from portal.core.models import AuditEntry
 from portal.people.models import RoleKind
 from portal.people.services import assign_role
@@ -38,12 +39,21 @@ def test_club_admin_gets_staff_on_accept(person, rf):
     assert user.is_staff and user.is_superuser
 
 
-def test_initial_admin(settings, db):
-    settings.INITIAL_ADMIN_EMAIL = "admin@example.org"
-    inv = ensure_initial_admin()
-    assert inv.person.role_assignments.get().kind == "club_admin"
-    assert AuditEntry.objects.filter(action="person_create", person_id=inv.person_id).exists()
-    assert ensure_initial_admin() is None
+def complete_setup(rf, email: str = "admin@example.org"):
+    request = request_with_session(rf)
+    assert setup.accept_code(request, setup.new_code())
+    return setup.complete(
+        request, club_name="TSV Musterstadt", club_short_name="TSV", first_name="Ada", last_name="Admin", email=email
+    )
+
+
+def test_initial_admin(rf, db):
+    user = complete_setup(rf)
+    assert user.person.role_assignments.get().kind == "club_admin"
+    assert AuditEntry.objects.filter(action="person_create", person_id=user.person_id).exists()
+    with pytest.raises(setup.SetupError):
+        complete_setup(rf, "zwei@example.org")
+    assert User.objects.count() == 1
 
 
 # Ergänzungen
@@ -99,9 +109,11 @@ def test_role_change_after_accept_syncs_staff(person, rf):
     assert not user.is_staff and not user.is_superuser
 
 
-def test_initial_admin_waits_while_admin_is_set_up(settings, db):
+def test_initial_admin_waits_while_admin_is_set_up(rf, db):
     from portal.accounts.tests.factories import make_user
 
     make_user("chef@example.org", RoleKind.CLUB_ADMIN)
-    settings.INITIAL_ADMIN_EMAIL = "neu@example.org"
-    assert ensure_initial_admin() is None
+    assert not setup.needs_setup()
+    with pytest.raises(setup.SetupError, match="bereits eingerichtet"):
+        complete_setup(rf, "neu@example.org")
+    assert not User.objects.filter(email="neu@example.org").exists()

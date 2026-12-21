@@ -89,13 +89,13 @@ jobs:
       - name: Container starten
         # VAPID-Schlüssel nur für die Tests (öffentlich, ohne Wert): zeigt die Push-Einstellungen in der Oberfläche.
         run: |
-          mkdir -p /tmp/portal-data && chmod 777 /tmp/portal-data
+          mkdir -p /tmp/portal-data/mails && chmod -R 777 /tmp/portal-data
           docker run -d --name portal -p 8000:8000 -v /tmp/portal-data:/data \
             -e PORTAL_SECRET_KEY=ci -e PORTAL_BASE_URL=http://localhost:8000 -e PORTAL_SECURE_COOKIES=false \
-            -e PORTAL_WEBAUTHN_ALLOW_INSECURE_ORIGIN=true -e PORTAL_EMAIL_FILE_PATH=/data/mails \
+            -e PORTAL_WEBAUTHN_ALLOW_INSECURE_ORIGIN=true -e PORTAL_TEST_MAIL_DIR=/data/mails \
             -e PORTAL_VAPID_PUBLIC_KEY=BG6yQHN5Y2DVbAZArgr83tLM0z-31Qa4vy1sJyJiypo2yQB595zpBIaz7yNjRFQ2y4rGgK67YM0uTLmhpXyKm4k \
             -e PORTAL_VAPID_PRIVATE_KEY=NpBS-KO1521c1ZzXKhffFK06MqwASAsF49FmBaA4XJk \
-            -e PORTAL_INITIAL_ADMIN_EMAIL=admin@test.local sport-club-portal:ci
+            sport-club-portal:ci
           for i in $(seq 1 60); do
             [ "$(docker inspect -f '{{.State.Health.Status}}' portal)" = "healthy" ] && exit 0
             sleep 2
@@ -114,6 +114,14 @@ jobs:
           cache: npm
 
       - run: npm ci
+
+      - name: Einrichtung des leeren Portals (E2E-Projekt einrichtung)
+        # Der Einrichtungscode steht im Container-Log; manage.py setup_code gibt ihn auf stdout aus.
+        run: |
+          PORTAL_SETUP_CODE=$(docker exec portal python manage.py setup_code)
+          docker run --rm --network host -v "$PWD":/work -v /tmp/portal-data/mails:/mails -w /work \
+            -e MAIL_DIR=/mails -e CI=true -e PORTAL_SETUP_CODE="$PORTAL_SETUP_CODE" "$PLAYWRIGHT_IMAGE" \
+            npx playwright test --project=einrichtung
 
       - name: Demo-Daten für die E2E-Tests
         run: docker exec portal python manage.py seed_demo --force

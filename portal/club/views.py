@@ -25,8 +25,15 @@ from portal.core.models import Area
 from portal.people import rights
 
 from . import branding, services
-from .forms import ClubAppearanceForm, ClubGeneralForm, DepartmentBrandingForm, DepartmentForm, PictogramForm
-from .models import Branding, Club, Department, Pictogram
+from .forms import (
+    ClubAppearanceForm,
+    ClubGeneralForm,
+    DepartmentBrandingForm,
+    DepartmentForm,
+    MailSettingsForm,
+    PictogramForm,
+)
+from .models import Branding, Club, Department, MailSettings, Pictogram
 
 IMMUTABLE = "public, max-age=31536000, immutable"
 
@@ -178,6 +185,34 @@ def settings_appearance(request: HttpRequest) -> HttpResponse:
             **_tabs(request, "appearance"),
         },
     )
+
+
+# E-Mail-Versand
+
+
+@rights_required(rights.is_club_admin)
+def settings_mail(request: HttpRequest) -> HttpResponse:
+    cfg = MailSettings.load()
+    form = MailSettingsForm(request.POST or None, initial=MailSettingsForm.initial_for(cfg), cfg=cfg)
+    if request.method == "POST" and form.is_valid():
+        data = dict(form.cleaned_data)
+        with transaction.atomic():
+            services.save_mail_settings(cfg, data, data.pop("password"), request.user)
+        messages.success(request, "Mail-Versand gespeichert.")
+        return redirect("club_mail")
+    return render(request, "club/settings_mail.html", {"form": form, **_tabs(request, "mail")})
+
+
+@require_POST
+@rights_required(rights.is_club_admin)
+def mail_test(request: HttpRequest) -> HttpResponse:
+    address = str(getattr(request.user, "email", ""))
+    error = services.send_test_mail(address)
+    if error:
+        messages.error(request, f"Die Testmail an {address} ging nicht raus: {error}")
+    else:
+        messages.success(request, f"Testmail an {address} gesendet.")
+    return redirect("club_mail")
 
 
 # Abteilungen

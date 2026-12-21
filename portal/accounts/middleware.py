@@ -1,4 +1,5 @@
-"""Gleitende Sitzung: „Angemeldet bleiben“ läuft 30 Tage ab der letzten Nutzung."""
+"""Middleware für Sitzungen: gleitende Sitzung, Einrichtungs-Sitzung nach einer Einladung und Umleitung zu „Portal
+einrichten“, solange es keinen Benutzer gibt."""
 
 from __future__ import annotations
 
@@ -97,3 +98,40 @@ class SetupSessionMiddleware:
         if url_name not in ALLOWED_DURING_SETUP:
             return redirect("setup_login")
         return self.get_response(request)
+
+
+ALLOWED_BEFORE_INITIAL_SETUP = ALLOWED_DURING_SETUP | {"initial_setup"}
+
+
+class InitialSetupMiddleware:
+    """Solange es keinen Benutzer gibt, führt jede Seite zu „Portal einrichten“ (``portal.accounts.setup``).
+
+    Abgefragt wird nur, ob es einen Benutzer gibt. Sobald einer existiert, merkt sich die Middleware das für den
+    Prozess: Benutzer verschwinden nicht wieder alle. ``settings.INITIAL_SETUP_REDIRECT`` schaltet die Umleitung für
+    Tests ab.
+    """
+
+    def __init__(self, get_response: Callable[[HttpRequest], HttpResponse]) -> None:
+        self.get_response = get_response
+        self.set_up = False
+
+    def __call__(self, request: HttpRequest) -> HttpResponse:
+        if self.set_up or not settings.INITIAL_SETUP_REDIRECT:
+            return self.get_response(request)
+        from django.shortcuts import redirect
+        from django.urls import resolve
+
+        from . import setup
+
+        if not setup.needs_setup():
+            self.set_up = True
+            return self.get_response(request)
+        if request.path.startswith(settings.STATIC_URL):
+            return self.get_response(request)
+        try:
+            url_name = resolve(request.path_info).url_name
+        except Exception:
+            url_name = None
+        if url_name in ALLOWED_BEFORE_INITIAL_SETUP:
+            return self.get_response(request)
+        return redirect("initial_setup")

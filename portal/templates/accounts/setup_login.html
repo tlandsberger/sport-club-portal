@@ -5,13 +5,18 @@
   <h1 class="text-3xl font-bold">Wie möchtest du dich anmelden?</h1>
   <p class="mt-1 mb-6 text-base-content/70">Dein Zugang ist bereit. Wähle einen oder mehrere Wege – du kannst das später unter „Meine Anmeldung“ jederzeit ändern.</p>
   {% include "accounts/_login_methods.html" %}
-  {% if setup_pending %}
+  {% if setup_pending and initial_setup %}
+  <div role="alert" class="alert alert-soft mb-4"><i class="bi bi-info-circle text-lg" aria-hidden="true"></i>
+    <span>Richte jetzt einen Passkey oder ein Passwort ein. Der Mail-Versand ist noch nicht eingerichtet, eine Anmeldung per Code ist deshalb nicht möglich.</span></div>
+  {% elif setup_pending %}
   <div role="alert" class="alert alert-soft alert-success mb-4"><i class="bi bi-shield-lock text-lg" aria-hidden="true"></i>
     <span>Zum Schutz deines Zugangs geht es erst weiter, wenn du einen Passkey oder ein Passwort eingerichtet hast.
       Möchtest du dich lieber immer mit einem Code per E-Mail anmelden, wähle „Lieber per Code anmelden“.</span></div>
   <form method="post" action="{% url 'setup_login_by_code' %}">{% csrf_token %}
     <button type="submit" class="btn btn-outline btn-primary"><i class="bi bi-envelope" aria-hidden="true"></i> Lieber per Code anmelden</button>
   </form>
+  {% elif initial_setup %}
+  <a class="btn btn-primary" href="{% url 'club_mail' %}">Weiter</a>
   {% else %}
   <a class="btn btn-primary" href="{% url 'home' %}">Weiter zum Portal</a>
   {% endif %}

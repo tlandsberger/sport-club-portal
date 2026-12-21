@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import base64
+import hashlib
 from typing import Any
 
+from cryptography.fernet import Fernet, InvalidToken
+from django.conf import settings
 from django.db import models
 
 
@@ -89,3 +93,59 @@ class Department(Branding):
 
     def __str__(self) -> str:
         return self.name
+
+
+class MailSecurity(models.TextChoices):
+    STARTTLS = "starttls", "STARTTLS"
+    SSL = "ssl", "SSL/TLS"
+    NONE = "none", "Keine"
+
+
+def _fernet() -> Fernet:
+    digest = hashlib.sha256(b"portal-mail-settings:" + str(settings.SECRET_KEY).encode()).digest()
+    return Fernet(base64.urlsafe_b64encode(digest))
+
+
+class MailSettings(models.Model):
+    """Mail-Versand des Portals (Singleton, ``pk=1``). Das Passwort liegt verschlüsselt; der Schlüssel stammt aus
+    ``PORTAL_SECRET_KEY``."""
+
+    host = models.CharField("Server", max_length=255, blank=True)
+    port = models.PositiveIntegerField("Port", default=587)
+    security = models.CharField("Verschlüsselung", max_length=10, choices=MailSecurity, default=MailSecurity.STARTTLS)
+    username = models.CharField("Benutzername", max_length=255, blank=True)
+    password_encrypted = models.TextField("Passwort (verschlüsselt)", blank=True)
+    from_address = models.EmailField("Absenderadresse", blank=True)
+    updated_at = models.DateTimeField("Geändert", auto_now=True)
+
+    class Meta:
+        verbose_name = "Mail-Versand"
+        verbose_name_plural = "Mail-Versand"
+
+    def __str__(self) -> str:
+        return "Mail-Versand"
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        self.pk = 1
+        super().save(*args, **kwargs)
+
+    @classmethod
+    def load(cls) -> MailSettings:
+        return cls.objects.get_or_create(pk=1)[0]
+
+    def set_password(self, raw: str) -> None:
+        self.password_encrypted = _fernet().encrypt(raw.encode()).decode() if raw else ""
+
+    def get_password(self) -> str | None:
+        """Das Passwort im Klartext, ``""`` wenn keines gesetzt ist, ``None`` wenn es sich nicht entschlüsseln lässt
+        (z. B. nach Wechsel von ``PORTAL_SECRET_KEY``)."""
+        if not self.password_encrypted:
+            return ""
+        try:
+            return _fernet().decrypt(self.password_encrypted.encode()).decode()
+        except InvalidToken:
+            return None
+
+    @property
+    def is_configured(self) -> bool:
+        return bool(self.host and self.from_address) and self.get_password() is not None

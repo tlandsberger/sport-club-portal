@@ -183,3 +183,20 @@ class EmailChange(models.Model):
     @property
     def is_valid(self) -> bool:
         return self.expires_at > timezone.now()
+
+
+class SetupCode(models.Model):
+    """Einrichtungscode für den ersten Start (``portal.accounts.setup``). Höchstens ein Datensatz; gespeichert wird nur
+    der SHA-256 des normalisierten Codes. Gültig, bis der erste Benutzer existiert."""
+
+    code_hash = models.CharField("Prüfsumme", max_length=64)
+    created_at = models.DateTimeField("Erzeugt am", default=timezone.now)
+    failed_attempts = models.PositiveIntegerField("Fehlversuche", default=0)
+    locked_until = models.DateTimeField("Gesperrt bis", null=True, blank=True)
+
+    class Meta:
+        verbose_name = "Einrichtungscode"
+        verbose_name_plural = "Einrichtungscodes"
+
+    def __str__(self) -> str:
+        return f"Einrichtungscode vom {timezone.localtime(self.created_at):%d.%m.%Y %H:%M}"

@@ -5,7 +5,7 @@ from django.http import HttpRequest
 
 from portal.core.admin import PortalAdmin
 
-from .models import Club, Department, Pictogram
+from .models import Club, Department, MailSettings, Pictogram
 
 
 @admin.register(Club)
@@ -28,3 +28,15 @@ class DepartmentAdmin(PortalAdmin):
 @admin.register(Pictogram)
 class PictogramAdmin(PortalAdmin):
     list_display = ("name", "position")
+
+
+@admin.register(MailSettings)
+class MailSettingsAdmin(PortalAdmin):
+    """Genau eine Einstellung (``MailSettings.load``): weder anlegen noch löschen."""
+
+    list_display = ("host", "from_address")
+    secret_fields = ("password_encrypted",)
+    allow_add = False
+
+    def has_delete_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        return False
