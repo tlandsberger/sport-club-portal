@@ -116,7 +116,12 @@ def ensure_generated(today: date | None = None) -> None:
 def is_touched(occurrence: Occurrence) -> bool:
     """Hat der Termin etwas, das beim Neu-Erzeugen nicht verloren gehen darf? Spätere Module (Teilnahmen, bestätigte
     Stunden) ergänzen hier ihre Bedingungen."""
-    return occurrence.is_cancelled or occurrence.is_modified or occurrence.trainers_count is not None
+    return (
+        occurrence.is_cancelled
+        or occurrence.is_modified
+        or occurrence.trainers_count is not None
+        or occurrence.custom_target_groups
+    )
 
 
 @transaction.atomic

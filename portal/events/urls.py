@@ -33,6 +33,63 @@ urlpatterns = [
     path("termine/<int:pk>/bearbeiten/", views.occurrence_edit, name="occurrence_edit"),
     path("termine/<int:pk>/absagen/", views.occurrence_cancel, name="occurrence_cancel"),
     path("termine/<int:pk>/findet-statt/", views.occurrence_uncancel, name="occurrence_uncancel"),
+    path("veranstaltungen/<int:pk>/zielgruppen/neu/", views.target_group_form, name="target_group_create"),
+    path(
+        "veranstaltungen/<int:pk>/zielgruppen/aus-vorlage/",
+        views.target_group_apply_template,
+        name="target_group_apply_template",
+    ),
+    path("veranstaltungen/<int:pk>/zielgruppen/<int:group_pk>/", views.target_group_form, name="target_group_edit"),
+    path(
+        "veranstaltungen/<int:pk>/zielgruppen/<int:group_pk>/loeschen/",
+        views.target_group_delete,
+        name="target_group_delete",
+    ),
+    path(
+        "veranstaltungen/<int:pk>/zielgruppen/<int:group_pk>/als-vorlage/",
+        views.target_group_save_template,
+        name="target_group_save_template",
+    ),
+    path("termine/<int:pk>/zielgruppen/", views.occurrence_target_groups, name="occurrence_target_groups"),
+    path(
+        "termine/<int:pk>/zielgruppen/anpassen/",
+        views.occurrence_target_groups_customize,
+        name="occurrence_target_groups_customize",
+    ),
+    path(
+        "termine/<int:pk>/zielgruppen/zuruecksetzen/",
+        views.occurrence_target_groups_reset,
+        name="occurrence_target_groups_reset",
+    ),
+    path(
+        "termine/<int:pk>/zielgruppen/neu/", views.occurrence_target_group_form, name="occurrence_target_group_create"
+    ),
+    path(
+        "termine/<int:pk>/zielgruppen/<int:group_pk>/",
+        views.occurrence_target_group_form,
+        name="occurrence_target_group_edit",
+    ),
+    path(
+        "termine/<int:pk>/zielgruppen/<int:group_pk>/loeschen/",
+        views.occurrence_target_group_delete,
+        name="occurrence_target_group_delete",
+    ),
+    path("veranstalter/<str:scope>/zielgruppen/", views.target_group_templates, name="target_group_templates"),
+    path(
+        "veranstalter/<str:scope>/zielgruppen/neu/",
+        views.target_group_template_form,
+        name="target_group_template_create",
+    ),
+    path(
+        "veranstalter/<str:scope>/zielgruppen/<int:pk>/",
+        views.target_group_template_form,
+        name="target_group_template_edit",
+    ),
+    path(
+        "veranstalter/<str:scope>/zielgruppen/<int:pk>/loeschen/",
+        views.target_group_template_delete,
+        name="target_group_template_delete",
+    ),
     *_catalog("arten", "event_type", views.TYPES),
     *_catalog("funktionen", "event_function", views.FUNCTIONS),
 ]

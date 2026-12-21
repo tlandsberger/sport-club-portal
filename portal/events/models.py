@@ -14,6 +14,7 @@ from django.db import models
 from django.utils import timezone
 
 from portal.core import ordering
+from portal.people.models import Gender
 
 
 class CatalogEntry(models.Model):
@@ -243,3 +244,90 @@ class Occurrence(models.Model):
             errors["registration_closes_at"] = "Die Anmeldung muss nach dem Öffnen schließen."
         if errors:
             raise ValidationError(errors)
+
+
+# Zielgruppen
+
+
+class Criteria(models.Model):
+    """Kriterien einer Zielgruppe; alle optional, innerhalb einer Zielgruppe gelten sie zusammen (UND).
+
+    ``field_criteria`` hält die Kriterien für Abteilungsfelder je ``FieldDefinition``-ID (als Text):
+    ``{"min": n|null, "max": n|null}`` für Zahl, ``{"options": [Auswahlwert-ID, …]}`` für Auswahl und
+    Mehrfachauswahl, ``{"value": true|false}`` für Ja/Nein. ``departments`` gilt nur bei Vereinsveranstaltungen.
+    """
+
+    min_age = models.PositiveSmallIntegerField("Alter von", null=True, blank=True, help_text="Nach Jahrgang.")
+    max_age = models.PositiveSmallIntegerField("Alter bis", null=True, blank=True, help_text="Nach Jahrgang.")
+    genders = models.JSONField("Geschlecht", default=list, blank=True)
+    departments = models.ManyToManyField("club.Department", blank=True, related_name="+", verbose_name="Abteilungen")
+    field_criteria = models.JSONField("Abteilungsfelder", default=dict, blank=True)
+
+    class Meta:
+        abstract = True
+
+    def clean(self) -> None:
+        if self.min_age is not None and self.max_age is not None and self.max_age < self.min_age:
+            raise ValidationError({"max_age": "„Alter bis“ liegt unter „Alter von“."})
+        if not isinstance(self.genders, list) or not set(self.genders) <= set(Gender.values):
+            raise ValidationError({"genders": "Ungültige Auswahl."})
+        if not isinstance(self.field_criteria, dict):
+            raise ValidationError({"field_criteria": "Ungültige Kriterien."})
+
+
+class TargetGroup(Criteria):
+    """Zielgruppe einer Veranstaltung."""
+
+    event = models.ForeignKey(
+        Event, on_delete=models.CASCADE, related_name="target_groups", verbose_name="Veranstaltung"
+    )
+    name = models.CharField("Bezeichnung", max_length=100, blank=True)
+
+    class Meta:
+        ordering = ["pk"]
+        verbose_name = "Zielgruppe"
+        verbose_name_plural = "Zielgruppen"
+
+    def __str__(self) -> str:
+        return self.name or "Zielgruppe"
+
+
+class OccurrenceTargetGroup(Criteria):
+    """Eigene Zielgruppe eines Termins (Kopie der Zielgruppen der Veranstaltung, angepasst)."""
+
+    occurrence = models.ForeignKey(
+        Occurrence, on_delete=models.CASCADE, related_name="target_groups", verbose_name="Termin"
+    )
+    name = models.CharField("Bezeichnung", max_length=100, blank=True)
+
+    class Meta:
+        ordering = ["pk"]
+        verbose_name = "Zielgruppe des Termins"
+        verbose_name_plural = "Zielgruppen der Termine"
+
+    def __str__(self) -> str:
+        return self.name or "Zielgruppe"
+
+
+class TargetGroupTemplate(Criteria):
+    """Vorlage für Zielgruppen je Veranstalter; „Aus Vorlage übernehmen“ kopiert die Kriterien."""
+
+    department = models.ForeignKey(
+        "club.Department",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="+",
+        verbose_name="Abteilung",
+        help_text="Leer = Verein.",
+    )
+    name = models.CharField("Name", max_length=100)
+    description = models.TextField("Beschreibung", blank=True)
+
+    class Meta:
+        ordering = ["name", "pk"]
+        verbose_name = "Zielgruppen-Vorlage"
+        verbose_name_plural = "Zielgruppen-Vorlagen"
+
+    def __str__(self) -> str:
+        return self.name

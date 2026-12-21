@@ -1,0 +1,19 @@
+{% extends "layouts/page.html" %}
+{% load help %}
+{% block title %}{{ heading }}{% endblock %}
+{% block width %}narrow{% endblock %}
+{% block back_url %}{{ back_url }}{% endblock %}
+{% block back_label %}{{ back_label }}{% endblock %}
+{% block heading %}{{ heading }}{% endblock %}
+{% block heading_extra %}{% help_link "veranstaltungen" %}{% endblock %}
+{% block intro %}{{ intro }}{% endblock %}
+{% block page %}
+<div class="card bg-base-100 shadow-sm"><div class="card-body">
+  <form method="post" class="flex flex-col gap-4" novalidate>{% csrf_token %}
+    {{ form }}
+    {% if not club_event and not form.usable %}<p class="text-sm text-base-content/70">Abteilungsfelder der Arten Zahl, Auswahl, Mehrfachauswahl und Ja/Nein stehen hier als Kriterien zur Wahl, sobald die Abteilung welche hat.</p>{% endif %}
+    <div class="flex flex-wrap gap-2"><button type="submit" class="btn btn-primary">{% if is_new %}Anlegen{% else %}Speichern{% endif %}</button>
+      <a class="btn" href="{{ back_url }}">Abbrechen</a></div>
+  </form>
+</div></div>
+{% endblock %}

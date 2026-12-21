@@ -4,10 +4,19 @@ from django import forms
 from django.contrib import admin, messages
 from django.http import HttpRequest
 
-from portal.core.admin import PortalAdmin
+from portal.core.admin import PortalAdmin, ReadOnlyAdmin
 
 from . import services
-from .models import Event, EventFunction, EventType, Occurrence, Schedule
+from .models import (
+    Event,
+    EventFunction,
+    EventType,
+    Occurrence,
+    OccurrenceTargetGroup,
+    Schedule,
+    TargetGroup,
+    TargetGroupTemplate,
+)
 
 
 class CatalogAdmin(PortalAdmin):
@@ -104,3 +113,34 @@ class OccurrenceAdmin(PortalAdmin):
     def get_readonly_fields(self, request: HttpRequest, obj: Any = None) -> Any:
         fields = super().get_readonly_fields(request, obj)
         return (*fields, *self.service_fields) if obj else fields
+
+
+class CriteriaAdmin(ReadOnlyAdmin):
+    """Zielgruppen und Vorlagen entstehen und ändern sich im Portal (Prüfung der Felder, Protokoll); hier nur ansehen
+    und löschen."""
+
+    def remove(self, request: HttpRequest, obj: Any) -> None:
+        services.delete_target_group(obj, by=request.user)
+
+
+@admin.register(TargetGroup)
+class TargetGroupAdmin(CriteriaAdmin):
+    list_display = ("__str__", "event", "min_age", "max_age")
+    list_filter = ("event__department",)
+    search_fields = ("name", "event__title")
+    list_select_related = ("event",)
+
+
+@admin.register(OccurrenceTargetGroup)
+class OccurrenceTargetGroupAdmin(CriteriaAdmin):
+    list_display = ("__str__", "occurrence", "min_age", "max_age")
+    list_filter = ("occurrence__event__department",)
+    search_fields = ("name", "occurrence__event__title")
+    list_select_related = ("occurrence__event",)
+
+
+@admin.register(TargetGroupTemplate)
+class TargetGroupTemplateAdmin(CriteriaAdmin):
+    list_display = ("name", "department", "min_age", "max_age")
+    list_filter = ("department",)
+    search_fields = ("name",)

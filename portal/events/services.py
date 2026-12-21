@@ -5,6 +5,7 @@ Rechte prüfen die Views (``rights.py``). ``by`` ist der handelnde Benutzer.
 
 from __future__ import annotations
 
+import copy
 from datetime import UTC, date, datetime, time
 from typing import Any, Literal
 
@@ -18,8 +19,19 @@ from portal.club.models import Department
 from portal.core import audit
 from portal.core.models import Area
 
-from . import hooks, schedules
-from .models import CatalogEntry, Event, EventFunction, EventType, Occurrence, Schedule
+from . import hooks, schedules, targeting
+from .models import (
+    CatalogEntry,
+    Criteria,
+    Event,
+    EventFunction,
+    EventType,
+    Occurrence,
+    OccurrenceTargetGroup,
+    Schedule,
+    TargetGroup,
+    TargetGroupTemplate,
+)
 
 
 class InUseError(Exception):
@@ -367,3 +379,211 @@ def upcoming_blockers(department: Department) -> list[str]:
         names.append(f"{count - BLOCKERS_SHOWN} weitere")
     noun = "kommender Termin" if count == 1 else "kommende Termine"
     return [f"{count} {noun}: {', '.join(names)}"]
+
+
+# Zielgruppen
+
+CRITERIA_LABELS = {
+    "name": "Bezeichnung",
+    "description": "Beschreibung",
+    "min_age": "Alter von",
+    "max_age": "Alter bis",
+    "genders": "Geschlecht",
+    "departments": "Abteilungen",
+}
+
+
+def criteria_department(group: Criteria) -> Department | None:
+    """Veranstalter, zu dem die Zielgruppe gehört."""
+    if isinstance(group, TargetGroup):
+        return group.event.department
+    if isinstance(group, OccurrenceTargetGroup):
+        return group.occurrence.event.department
+    return group.department  # type: ignore[attr-defined]
+
+
+def _group_text(group: Criteria) -> str:
+    name = f"„{group.name}“" if group.name else "ohne Bezeichnung"  # type: ignore[attr-defined]
+    if isinstance(group, TargetGroup):
+        return f"Zielgruppe {name} von {_event_text(group.event)}"
+    if isinstance(group, OccurrenceTargetGroup):
+        return f"Zielgruppe {name} von Termin „{group.occurrence}“"
+    return f"Zielgruppen-Vorlage {name} ({_organizer_text(criteria_department(group))})"
+
+
+def _group_action(group: Criteria) -> str:
+    if isinstance(group, TargetGroup):
+        return "target_group"
+    if isinstance(group, OccurrenceTargetGroup):
+        return "occurrence_target_group"
+    return "target_group_template"
+
+
+def criteria_snapshot(group: Criteria) -> dict[str, Any]:
+    """Lesbare Werte der Zielgruppe für das Protokoll; Abteilungsfelder mit ihrer Bezeichnung."""
+    values: dict[str, Any] = {"name": group.name}  # type: ignore[attr-defined]
+    if isinstance(group, TargetGroupTemplate):
+        values["description"] = group.description
+    values["min_age"], values["max_age"] = group.min_age, group.max_age
+    values["genders"] = targeting.gender_text(group.genders)
+    values["departments"] = sorted(str(item) for item in group.departments.all()) if group.pk else []
+    for key, _label, text in targeting.field_texts(group.field_criteria):
+        values[f"field:{key}"] = text
+    return values
+
+
+def _labels(*snapshots: dict[str, Any]) -> dict[str, str]:
+    labels = dict(CRITERIA_LABELS)
+    for item in snapshots:
+        for key in item:
+            if key.startswith("field:"):
+                labels[key] = targeting.field_label(key.removeprefix("field:"))
+    return labels
+
+
+def _log_group(group: Criteria, verb: str, by: Any, before: dict[str, Any], after: dict[str, Any]) -> None:
+    labels = _labels(before, after)
+    changes = audit.diff(before, after, labels)
+    for key in before.keys() - after.keys():  # Kriterium für ein Feld entfernt
+        changes[labels.get(key, key)] = [before[key], None]
+    verbs = {"create": "angelegt", "update": "geändert"}
+    audit.log(
+        Area.EVENTS, f"{_group_action(group)}_{verb}", f"{_group_text(group)} {verbs[verb]}", actor=by, changes=changes
+    )
+
+
+def check_field_criteria(department: Department | None, criteria: dict[str, Any]) -> None:
+    """Nur aktive, als Kriterium nutzbare Felder des Veranstalters mit passender Form; sonst ``ValidationError``.
+    Vereinsveranstaltungen kennen keine Felder."""
+    if not criteria:
+        return
+    if department is None:
+        raise ValidationError("Vereinsveranstaltungen kennen keine Abteilungsfelder als Kriterium.")
+    keys = [int(key) for key in criteria if str(key).isdigit()]
+    usable = {
+        field.pk: field
+        for field in department.fields.filter(
+            pk__in=keys, is_active=True, type__in=targeting.CRITERIA_TYPES
+        ).prefetch_related("options")
+    }
+    for key, rule in criteria.items():
+        field = usable.get(int(key)) if str(key).isdigit() else None
+        if field is None or not targeting.valid_rule(field, rule, {option.pk for option in field.options.all()}):
+            raise ValidationError("Dieses Feld lässt sich hier nicht als Kriterium verwenden.")
+
+
+@transaction.atomic
+def save_target_group(
+    group: Criteria,
+    *,
+    departments: list[Department] | None = None,
+    before: dict[str, Any] | None = None,
+    by: Any,
+) -> Criteria:
+    """Zielgruppe, Termin-Zielgruppe oder Vorlage anlegen (``before`` leer) bzw. ändern und protokollieren.
+    ``departments`` nur bei Vereinsveranstaltungen; ``None`` lässt sie unverändert."""
+    organizer = criteria_department(group)
+    if isinstance(group, OccurrenceTargetGroup) and not group.occurrence.custom_target_groups:
+        raise ValidationError("Der Termin übernimmt die Zielgruppen der Veranstaltung.")
+    check_field_criteria(organizer, group.field_criteria)
+    if organizer is not None:
+        departments = []
+    group.full_clean()
+    group.save()
+    if departments is not None:
+        group.departments.set(departments)
+    after = criteria_snapshot(group)
+    if before is None:
+        _log_group(group, "create", by, {}, after)
+    elif audit.diff(before, after) or before.keys() != after.keys():
+        _log_group(group, "update", by, before, after)
+    return group
+
+
+@transaction.atomic
+def delete_target_group(group: Criteria, *, by: Any) -> None:
+    """Löschen und die Kriterien im Protokoll festhalten."""
+    before = {key: value for key, value in criteria_snapshot(group).items() if value not in ("", None, [])}
+    changes = audit.diff(before, dict.fromkeys(before), _labels(before))
+    text = f"{_group_text(group)} gelöscht"
+    action = f"{_group_action(group)}_delete"
+    group.delete()
+    audit.log(Area.EVENTS, action, text, actor=by, changes=changes)
+
+
+def valid_field_criteria(department: Department | None, criteria: dict[str, Any] | None) -> dict[str, Any]:
+    """Nur die wirksamen Feldregeln für den Veranstalter: aktive, geeignete Felder der Abteilung, ohne gelöschte
+    Auswahlwerte. Vereinsveranstaltungen haben keine."""
+    if department is None or not criteria:
+        return {}
+    keys = [int(key) for key in criteria if str(key).isdigit()]
+    usable = department.fields.filter(pk__in=keys, is_active=True, type__in=targeting.CRITERIA_TYPES)
+    fields = {field.pk: field for field in usable.prefetch_related("options")}
+    result: dict[str, Any] = {}
+    for key, rule in criteria.items():
+        field = fields.get(int(key)) if str(key).isdigit() else None
+        if field is None or not isinstance(rule, dict):
+            continue
+        options = {option.pk for option in field.options.all()}
+        rule = copy.deepcopy(rule)
+        if isinstance(rule.get("options"), list):
+            rule["options"] = [pk for pk in rule["options"] if pk in options]
+        if targeting.valid_rule(field, rule, options):
+            result[str(field.pk)] = rule
+    return result
+
+
+def _copy[C: Criteria](source: Criteria, target: C) -> C:
+    """Kriterien kopieren und speichern; die Kopie ist unabhängig vom Original und übernimmt nur wirksame
+    Feldregeln."""
+    target.min_age, target.max_age = source.min_age, source.max_age
+    target.genders = list(source.genders or [])
+    target.field_criteria = valid_field_criteria(criteria_department(target), source.field_criteria)
+    target.save()
+    target.departments.set(source.departments.all())
+    return target
+
+
+@transaction.atomic
+def customize_target_groups(occurrence: Occurrence, by: Any) -> None:
+    """Eigene Zielgruppen für den Termin: Kopie der Zielgruppen der Veranstaltung."""
+    # Bedingtes Update: Wer die Zeile nicht ändert (gleichzeitig oder veraltetes Objekt), kopiert nicht.
+    changed = Occurrence.objects.filter(pk=occurrence.pk, custom_target_groups=False).update(custom_target_groups=True)
+    occurrence.custom_target_groups = True
+    if not changed:
+        return
+    for source in TargetGroup.objects.filter(event_id=occurrence.event_id).prefetch_related("departments"):
+        _copy(source, OccurrenceTargetGroup(occurrence=occurrence, name=source.name))
+    audit.log(Area.EVENTS, "target_groups_customize", f"Termin „{occurrence}“ hat eigene Zielgruppen", actor=by)
+
+
+@transaction.atomic
+def reset_target_groups(occurrence: Occurrence, by: Any) -> None:
+    """„Wieder wie die Veranstaltung“: die eigenen Zielgruppen des Termins löschen."""
+    if not occurrence.custom_target_groups:
+        return
+    occurrence.target_groups.all().delete()
+    occurrence.custom_target_groups = False
+    occurrence.save(update_fields=["custom_target_groups"])
+    text = f"Termin „{occurrence}“ übernimmt wieder die Zielgruppen der Veranstaltung"
+    audit.log(Area.EVENTS, "target_groups_reset", text, actor=by)
+
+
+@transaction.atomic
+def save_as_template(group: TargetGroup | OccurrenceTargetGroup, name: str, by: Any) -> TargetGroupTemplate:
+    """Kriterien als Vorlage des Veranstalters speichern (Kopie)."""
+    template = TargetGroupTemplate(department=criteria_department(group), name=name)
+    template.full_clean()
+    _copy(group, template)
+    _log_group(template, "create", by, {}, criteria_snapshot(template))
+    return template
+
+
+@transaction.atomic
+def apply_template(event: Event, template: TargetGroupTemplate, by: Any) -> TargetGroup:
+    """Neue Zielgruppe der Veranstaltung aus der Vorlage (Kopie); nur Vorlagen desselben Veranstalters."""
+    if template.department_id != event.department_id:
+        raise ValidationError("Die Vorlage gehört zu einem anderen Veranstalter.")
+    group = _copy(template, TargetGroup(event=event, name=template.name))
+    _log_group(group, "create", by, {}, criteria_snapshot(group))
+    return group

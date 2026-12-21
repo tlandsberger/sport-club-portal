@@ -8,6 +8,7 @@
 {% for department, scope in configurable %}
 <li><a href="{% url 'event_types' scope %}"><i class="bi bi-tags" aria-hidden="true"></i> Arten{% if filters %} ({{ department|organizer_name }}){% endif %}</a></li>
 <li><a href="{% url 'event_functions' scope %}"><i class="bi bi-person-badge" aria-hidden="true"></i> Funktionen{% if filters %} ({{ department|organizer_name }}){% endif %}</a></li>
+<li><a href="{% url 'target_group_templates' scope %}"><i class="bi bi-people" aria-hidden="true"></i> Zielgruppen-Vorlagen{% if filters %} ({{ department|organizer_name }}){% endif %}</a></li>
 {% endfor %}
 {% endblock %}
 {% block page %}

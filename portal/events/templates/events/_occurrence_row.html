@@ -2,8 +2,10 @@
   <div class="list-col-grow">
     <a class="link link-hover font-semibold" href="{% url 'occurrence_edit' occurrence.pk %}">{{ occurrence.starts_at|date:"D, d.m.Y, H:i" }}–{{ occurrence.ends_at|date:"H:i" }}</a>
     {% if occurrence.is_cancelled %}<span class="badge badge-soft badge-error badge-sm">abgesagt</span>{% elif occurrence.is_modified %}<span class="badge badge-ghost badge-sm">geändert</span>{% endif %}
+    {% if occurrence.custom_target_groups %}<span class="badge badge-ghost badge-sm">eigene Zielgruppen</span>{% endif %}
     <div class="text-sm text-base-content/70">{{ occurrence.place }}{% if occurrence.cancel_reason %} · {{ occurrence.cancel_reason }}{% endif %}{% if occurrence.note %} · {{ occurrence.note }}{% endif %}</div>
   </div>
+  <a class="btn btn-ghost btn-sm btn-square" href="{% url 'occurrence_target_groups' occurrence.pk %}" aria-label="Zielgruppen: {{ occurrence.starts_at|date:'d.m.Y, H:i' }}" title="Zielgruppen und wer passt"><i class="bi bi-people" aria-hidden="true"></i></a>
   {% if occurrence.is_cancelled %}
   <form method="post" action="{% url 'occurrence_uncancel' occurrence.pk %}">{% csrf_token %}<button class="btn btn-outline btn-sm" aria-label="Findet statt: {{ occurrence.starts_at|date:'d.m.Y, H:i' }}">Findet statt</button></form>
   {% else %}

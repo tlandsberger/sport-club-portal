@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import date
+from decimal import Decimal
 from typing import Any
 
 from django import forms
@@ -8,16 +9,21 @@ from django.db.models import Q
 from django.utils import timezone
 
 from portal.club.models import Department
+from portal.people.models import FieldDefinition, FieldType, Gender
 
-from . import organizers, schedules, services
+from . import organizers, schedules, services, targeting
 from .models import (
     MAX_HOURS_BEFORE,
+    Criteria,
     Event,
     EventFunction,
     EventType,
     Occurrence,
+    OccurrenceTargetGroup,
     Repeat,
     Schedule,
+    TargetGroup,
+    TargetGroupTemplate,
     Weekday,
     WeekOfMonth,
 )
@@ -330,3 +336,138 @@ class CancelRangeForm(forms.Form):
         if data.get("first") and data.get("last") and data["last"] < data["first"]:
             self.add_error("last", "Das Ende liegt vor dem Beginn.")
         return data
+
+
+# Zielgruppen
+
+CRITERIA_FIELDS = ("min_age", "max_age", "genders", "departments")
+BOOLEAN_CHOICES = [("", "egal"), ("yes", "Ja"), ("no", "Nein")]
+
+
+def _json_number(value: Decimal | None) -> int | float | None:
+    if value is None:
+        return None
+    return int(value) if value == value.to_integral_value() else float(value)
+
+
+class CriteriaForm(forms.ModelForm):
+    """Kriterien einer Zielgruppe für einen Veranstalter (``department``, leer = Verein). Zur Wahl stehen bei einer
+    Abteilung ihre aktiven Felder der Arten Zahl, Auswahl, Mehrfachauswahl und Ja/Nein, beim Verein stattdessen die
+    Abteilungen. Felder anderer Veranstalter kennt das Formular nicht; Eingaben dafür bleiben unbeachtet."""
+
+    genders = forms.MultipleChoiceField(
+        label="Geschlecht",
+        choices=Gender.choices,
+        required=False,
+        widget=forms.CheckboxSelectMultiple,
+        help_text="Ohne Auswahl alle.",
+    )
+
+    def __init__(self, *args: Any, department: Department | None, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.department = department
+        self.layout: tuple[tuple[str, ...], ...] = (("min_age", "max_age"),)
+        departments: forms.ModelMultipleChoiceField = self.fields["departments"]  # type: ignore[assignment]
+        if department is None:
+            selected = self.instance.departments.values("pk") if self.instance.pk else []
+            departments.queryset = Department.objects.filter(Q(is_active=True) | Q(pk__in=selected))
+            departments.widget = forms.CheckboxSelectMultiple()
+            departments.widget.choices = departments.choices
+            departments.help_text = "Nur Mitglieder dieser Abteilungen. Ohne Auswahl alle Vereinsmitglieder."
+            self.usable: list[FieldDefinition] = []
+        else:
+            del self.fields["departments"]
+            self.usable = list(
+                FieldDefinition.objects.filter(
+                    department=department, is_active=True, type__in=targeting.CRITERIA_TYPES
+                ).prefetch_related("options")
+            )
+        stored = self.instance.field_criteria or {}
+        for definition in self.usable:
+            self._add_field(definition, stored.get(str(definition.pk)) or {})
+
+    def _add_field(self, definition: FieldDefinition, rule: dict[str, Any]) -> None:
+        name = f"field_{definition.pk}"
+        label = definition.label
+        if definition.type == FieldType.NUMBER:
+            unit = f" ({definition.unit})" if definition.unit else ""
+            for end, text in (("min", "von"), ("max", "bis")):
+                self.fields[f"{name}_{end}"] = forms.DecimalField(
+                    label=f"{label}{unit} {text}", required=False, localize=True
+                )
+                self.initial[f"{name}_{end}"] = rule.get(end)
+            self.layout += ((f"{name}_min", f"{name}_max"),)
+        elif definition.type in (FieldType.CHOICE, FieldType.MULTI_CHOICE):
+            self.fields[name] = forms.TypedMultipleChoiceField(
+                label=label,
+                choices=[(option.pk, option.label) for option in definition.options.all()],
+                coerce=int,
+                required=False,
+                widget=forms.CheckboxSelectMultiple,
+                help_text="Mindestens einer der gewählten Werte. Ohne Auswahl alle.",
+            )
+            self.initial[name] = rule.get("options") or []
+        else:
+            self.fields[name] = forms.ChoiceField(label=label, choices=BOOLEAN_CHOICES, required=False)
+            value = rule.get("value")
+            self.initial[name] = "" if value is None else ("yes" if value else "no")
+
+    def _field_criteria(self, data: dict[str, Any]) -> dict[str, Any]:
+        criteria: dict[str, Any] = {}
+        for definition in self.usable:
+            name = f"field_{definition.pk}"
+            if definition.type == FieldType.NUMBER:
+                low, high = data.get(f"{name}_min"), data.get(f"{name}_max")
+                if low is not None and high is not None and high < low:
+                    self.add_error(f"{name}_max", "„bis“ liegt unter „von“.")
+                if low is not None or high is not None:
+                    criteria[str(definition.pk)] = {"min": _json_number(low), "max": _json_number(high)}
+            elif definition.type in (FieldType.CHOICE, FieldType.MULTI_CHOICE):
+                if data.get(name):
+                    criteria[str(definition.pk)] = {"options": list(data[name])}
+            elif data.get(name):
+                criteria[str(definition.pk)] = {"value": data[name] == "yes"}
+        return criteria
+
+    def clean(self) -> dict[str, Any]:
+        data: dict[str, Any] = super().clean() or {}
+        self.instance.field_criteria = self._field_criteria(data)
+        return data
+
+    def selected_departments(self) -> list[Department] | None:
+        """Die gewählten Abteilungen (Verein) bzw. ``None`` (Abteilung) für ``services.save_target_group``."""
+        if "departments" not in self.fields:
+            return None
+        return list(self.cleaned_data.get("departments") or [])
+
+
+class TargetGroupForm(CriteriaForm):
+    class Meta:
+        model = TargetGroup
+        fields = ("name", *CRITERIA_FIELDS)
+        help_texts = {"name": "Optional, z. B. für die Anzeige am Termin."}
+
+
+class OccurrenceTargetGroupForm(CriteriaForm):
+    class Meta:
+        model = OccurrenceTargetGroup
+        fields = ("name", *CRITERIA_FIELDS)
+
+
+class TargetGroupTemplateForm(CriteriaForm):
+    class Meta:
+        model = TargetGroupTemplate
+        fields = ("name", "description", *CRITERIA_FIELDS)
+        widgets = {"description": forms.Textarea(attrs={"rows": 3})}
+
+
+class SaveAsTemplateForm(forms.Form):
+    name = forms.CharField(label="Name der Vorlage", max_length=100)
+
+
+def criteria_form(group: Criteria) -> type[CriteriaForm]:
+    if isinstance(group, OccurrenceTargetGroup):
+        return OccurrenceTargetGroupForm
+    if isinstance(group, TargetGroupTemplate):
+        return TargetGroupTemplateForm
+    return TargetGroupForm

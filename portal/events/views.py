@@ -12,7 +12,7 @@ from typing import Any
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import Min, Q
 from django.forms import ModelForm
 from django.http import Http404, HttpRequest, HttpResponse, HttpResponseNotAllowed
@@ -26,7 +26,7 @@ from portal.club.models import Department
 from portal.core import ordering
 from portal.people import rights
 
-from . import organizers, schedules, services
+from . import organizers, schedules, services, targeting
 from .forms import (
     CancelForm,
     CancelRangeForm,
@@ -35,9 +35,22 @@ from .forms import (
     EventFunctionForm,
     EventTypeForm,
     OccurrenceForm,
+    SaveAsTemplateForm,
     ScheduleForm,
+    criteria_form,
 )
-from .models import CatalogEntry, Event, EventFunction, EventType, Occurrence, Schedule
+from .models import (
+    CatalogEntry,
+    Criteria,
+    Event,
+    EventFunction,
+    EventType,
+    Occurrence,
+    OccurrenceTargetGroup,
+    Schedule,
+    TargetGroup,
+    TargetGroupTemplate,
+)
 
 
 @dataclass(frozen=True)
@@ -294,13 +307,19 @@ def event_detail(request: HttpRequest, pk: int) -> HttpResponse:
     occurrences = event.occurrences.select_related("event")
     now = timezone.now()
     confirm = request.GET.get("loeschen", "")
+    upcoming = occurrences.filter(ends_at__gt=now).order_by("starts_at")
     return render(
         request,
         "events/event_detail.html",
         {
             "event": event,
+            "target_groups": _described(event.target_groups.prefetch_related("departments")),
+            "templates": TargetGroupTemplate.objects.filter(department=event.department),
+            "can_configure": rights.can_configure_events(request.user, event.department),
+            "confirm_group": confirm,
+            "next_occurrence": upcoming.filter(cancelled_at__isnull=True).first(),
             "schedules": event.schedules.all(),
-            "upcoming": occurrences.filter(ends_at__gt=now).order_by("starts_at"),
+            "upcoming": upcoming,
             "past": occurrences.filter(ends_at__lte=now).order_by("-starts_at")[:PAST_SHOWN],
             "confirm_event": confirm == "veranstaltung",
             "confirm": int(confirm) if confirm.isdigit() else None,
@@ -432,3 +451,229 @@ def event_cancel_range(request: HttpRequest, pk: int) -> HttpResponse:
         "events/cancel_form.html",
         {"form": form, "event": event, "occurrence": None, "heading": "Zeitraum absagen"},
     )
+
+
+# Zielgruppen
+
+
+def _described(groups: Any) -> list[tuple[Criteria, list[str]]]:
+    return targeting.describe_all(groups)
+
+
+def _criteria_page(
+    request: HttpRequest,
+    group: Criteria,
+    *,
+    back_url: str,
+    back_label: str,
+    heading: str,
+    intro: str,
+) -> HttpResponse:
+    """Formular für Zielgruppe, Termin-Zielgruppe oder Vorlage; speichert über ``services.save_target_group``."""
+    department = services.criteria_department(group)
+    before = services.criteria_snapshot(group) if group.pk else None
+    form = criteria_form(group)(request.POST or None, instance=group, department=department)
+    if request.method == "POST" and form.is_valid():
+        try:
+            services.save_target_group(group, departments=form.selected_departments(), before=before, by=request.user)
+        except ValidationError as error:
+            form.add_error(None, error)
+        else:
+            messages.success(
+                request,
+                "Zielgruppe gespeichert." if not isinstance(group, TargetGroupTemplate) else "Vorlage gespeichert.",
+            )
+            return redirect(back_url)
+    return render(
+        request,
+        "events/target_group_form.html",
+        {
+            "form": form,
+            "is_new": before is None,
+            "back_url": back_url,
+            "back_label": back_label,
+            "heading": heading,
+            "intro": intro,
+            "club_event": department is None,
+        },
+    )
+
+
+def _delete_group(request: HttpRequest, group: Criteria, back_url: str, kind: str) -> HttpResponse:
+    if request.method != "POST":
+        return HttpResponseNotAllowed(["POST"])
+    if "confirmed" not in request.POST:  # ohne JavaScript: erst die Rückfrage zeigen
+        return redirect(f"{back_url}?loeschen=zielgruppe-{group.pk}")
+    services.delete_target_group(group, by=request.user)
+    messages.success(request, f"{kind} gelöscht.")
+    return redirect(back_url)
+
+
+def _event_group(request: HttpRequest, pk: int, group_pk: int) -> TargetGroup:
+    event = _event(request, pk)
+    group = get_object_or_404(TargetGroup, pk=group_pk, event=event)
+    group.event = event
+    return group
+
+
+@login_required
+def target_group_form(request: HttpRequest, pk: int, group_pk: int | None = None) -> HttpResponse:
+    group = TargetGroup(event=_event(request, pk)) if group_pk is None else _event_group(request, pk, group_pk)
+    event = group.event
+    return _criteria_page(
+        request,
+        group,
+        back_url=reverse("event_detail", args=[event.pk]),
+        back_label=event.title,
+        heading="Zielgruppe anlegen" if group_pk is None else f"Zielgruppe „{group}“",
+        intro="Innerhalb einer Zielgruppe gelten alle Kriterien zusammen, zwischen Zielgruppen genügt eine.",
+    )
+
+
+@login_required
+def target_group_delete(request: HttpRequest, pk: int, group_pk: int) -> HttpResponse:
+    group = _event_group(request, pk, group_pk)
+    return _delete_group(request, group, reverse("event_detail", args=[pk]), "Zielgruppe")
+
+
+@login_required
+def target_group_save_template(request: HttpRequest, pk: int, group_pk: int) -> HttpResponse:
+    """„Als Vorlage speichern“: nur, wer die Vorlagen des Veranstalters pflegt."""
+    group = _event_group(request, pk, group_pk)
+    if not rights.can_configure_events(request.user, group.event.department):
+        raise PermissionDenied
+    form = SaveAsTemplateForm(request.POST or None, initial={"name": group.name})
+    if request.method == "POST" and form.is_valid():
+        template = services.save_as_template(group, form.cleaned_data["name"], by=request.user)
+        messages.success(request, f"Vorlage „{template}“ gespeichert.")
+        return redirect("event_detail", pk)
+    return render(
+        request, "events/target_group_save_template.html", {"form": form, "event": group.event, "group": group}
+    )
+
+
+@require_POST
+@login_required
+def target_group_apply_template(request: HttpRequest, pk: int) -> HttpResponse:
+    """„Aus Vorlage übernehmen“: kopiert eine Vorlage desselben Veranstalters."""
+    event = _event(request, pk)
+    template_pk = request.POST.get("template", "")
+    if not template_pk.isdigit():
+        raise Http404
+    template = get_object_or_404(TargetGroupTemplate, pk=int(template_pk), department=event.department)
+    services.apply_template(event, template, by=request.user)
+    messages.success(request, f"Zielgruppe aus der Vorlage „{template}“ übernommen.")
+    return redirect("event_detail", event.pk)
+
+
+@login_required
+def occurrence_target_groups(request: HttpRequest, pk: int) -> HttpResponse:
+    """Zielgruppen eines Termins und „Wer passt?“ (Name und Jahrgang) für Leitung und Administration."""
+    occurrence = _occurrence(request, pk)
+    groups = targeting.target_groups(occurrence)
+    confirm = request.GET.get("loeschen", "")
+    return render(
+        request,
+        "events/occurrence_target_groups.html",
+        {
+            "occurrence": occurrence,
+            "event": occurrence.event,
+            "target_groups": _described(groups),
+            "matches": targeting.matching_persons(occurrence),
+            "maybe": targeting.Match.MAYBE,
+            "confirm_group": confirm,
+        },
+    )
+
+
+@require_POST
+@login_required
+def occurrence_target_groups_customize(request: HttpRequest, pk: int) -> HttpResponse:
+    occurrence = _occurrence(request, pk)
+    services.customize_target_groups(occurrence, by=request.user)
+    messages.success(request, "Der Termin hat jetzt eigene Zielgruppen.")
+    return redirect("occurrence_target_groups", occurrence.pk)
+
+
+@require_POST
+@login_required
+def occurrence_target_groups_reset(request: HttpRequest, pk: int) -> HttpResponse:
+    occurrence = _occurrence(request, pk)
+    services.reset_target_groups(occurrence, by=request.user)
+    messages.success(request, "Der Termin übernimmt wieder die Zielgruppen der Veranstaltung.")
+    return redirect("occurrence_target_groups", occurrence.pk)
+
+
+def _custom_occurrence(request: HttpRequest, pk: int) -> Occurrence:
+    occurrence = _occurrence(request, pk)
+    if not occurrence.custom_target_groups:
+        raise Http404
+    return occurrence
+
+
+@login_required
+def occurrence_target_group_form(request: HttpRequest, pk: int, group_pk: int | None = None) -> HttpResponse:
+    occurrence = _custom_occurrence(request, pk)
+    if group_pk is None:
+        group = OccurrenceTargetGroup(occurrence=occurrence)
+    else:
+        group = get_object_or_404(OccurrenceTargetGroup, pk=group_pk, occurrence=occurrence)
+        group.occurrence = occurrence
+    return _criteria_page(
+        request,
+        group,
+        back_url=reverse("occurrence_target_groups", args=[occurrence.pk]),
+        back_label="Zielgruppen des Termins",
+        heading="Zielgruppe anlegen" if group_pk is None else f"Zielgruppe „{group}“",
+        intro=f"Gilt nur für den Termin am {timezone.localtime(occurrence.starts_at):%d.%m.%Y, %H:%M}.",
+    )
+
+
+@login_required
+def occurrence_target_group_delete(request: HttpRequest, pk: int, group_pk: int) -> HttpResponse:
+    occurrence = _custom_occurrence(request, pk)
+    group = get_object_or_404(OccurrenceTargetGroup, pk=group_pk, occurrence=occurrence)
+    group.occurrence = occurrence
+    return _delete_group(request, group, reverse("occurrence_target_groups", args=[occurrence.pk]), "Zielgruppe")
+
+
+@login_required
+def target_group_templates(request: HttpRequest, scope: str) -> HttpResponse:
+    department = _organizer(request, scope)
+    confirm = request.GET.get("loeschen", "")
+    return render(
+        request,
+        "events/target_group_templates.html",
+        {
+            "department": department,
+            "scope": scope,
+            "templates": _described(
+                TargetGroupTemplate.objects.filter(department=department).prefetch_related("departments")
+            ),
+            "confirm_group": confirm,
+        },
+    )
+
+
+@login_required
+def target_group_template_form(request: HttpRequest, scope: str, pk: int | None = None) -> HttpResponse:
+    department = _organizer(request, scope)
+    if pk is None:
+        template = TargetGroupTemplate(department=department)
+    else:
+        template = get_object_or_404(TargetGroupTemplate, pk=pk, department=department)
+    return _criteria_page(
+        request,
+        template,
+        back_url=reverse("target_group_templates", args=[scope]),
+        back_label="Zielgruppen-Vorlagen",
+        heading="Vorlage anlegen" if pk is None else f"Vorlage „{template}“",
+        intro="Veranstaltungen übernehmen eine Kopie der Kriterien; spätere Änderungen der Vorlage wirken dort nicht.",
+    )
+
+
+@login_required
+def target_group_template_delete(request: HttpRequest, scope: str, pk: int) -> HttpResponse:
+    department = _organizer(request, scope)
+    template = get_object_or_404(TargetGroupTemplate, pk=pk, department=department)
+    return _delete_group(request, template, reverse("target_group_templates", args=[scope]), "Vorlage")

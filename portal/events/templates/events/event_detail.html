@@ -39,6 +39,31 @@
   {% if event.description %}<p class="whitespace-pre-line">{{ event.description }}</p>{% endif %}
 </div></section>
 
+<section class="card bg-base-100 shadow-sm" aria-labelledby="h-zielgruppen"><div class="card-body">
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <h2 class="card-title" id="h-zielgruppen">Zielgruppen</h2>
+    <div class="flex flex-wrap gap-2">
+      {% if next_occurrence %}<a class="btn btn-outline btn-sm" href="{% url 'occurrence_target_groups' next_occurrence.pk %}"><i class="bi bi-person-check" aria-hidden="true"></i> Wer passt?</a>{% endif %}
+      <a class="btn btn-outline btn-sm" href="{% url 'target_group_create' event.pk %}"><i class="bi bi-plus-lg" aria-hidden="true"></i> Zielgruppe anlegen</a>
+    </div>
+  </div>
+  <p class="text-sm text-base-content/70">Innerhalb einer Zielgruppe gelten alle Kriterien zusammen, zwischen Zielgruppen genügt eine.{% if next_occurrence %} „Wer passt?“ zeigt den nächsten Termin.{% endif %}</p>
+  {% url 'event_detail' event.pk as back_url %}
+  {% if can_configure %}
+  {% include "events/_target_groups.html" with edit="target_group_edit" delete="target_group_delete" save_template="target_group_save_template" owner=event.pk %}
+  {% else %}
+  {% include "events/_target_groups.html" with edit="target_group_edit" delete="target_group_delete" owner=event.pk %}
+  {% endif %}
+  {% if templates %}
+  <form method="post" action="{% url 'target_group_apply_template' event.pk %}" class="flex flex-wrap items-end gap-2">{% csrf_token %}
+    <label class="flex flex-col gap-1" for="vorlage"><span class="text-sm">Vorlage</span>
+      <select class="select" id="vorlage" name="template">{% for template in templates %}<option value="{{ template.pk }}">{{ template.name }}</option>{% endfor %}</select>
+    </label>
+    <button type="submit" class="btn btn-outline">Aus Vorlage übernehmen</button>
+  </form>
+  {% endif %}
+</div></section>
+
 {% if schedules %}
 <section class="card bg-base-100 shadow-sm" aria-labelledby="h-zeitplaene"><div class="card-body">
   <h2 class="card-title" id="h-zeitplaene">Zeitpläne</h2>
