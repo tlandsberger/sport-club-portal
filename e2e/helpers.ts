@@ -78,12 +78,6 @@ export async function logout(page: Page) {
   await page.waitForLoadState("networkidle");
 }
 
-export async function acceptInvitation(page: Page, email: string) {
-  await page.goto(invitationLink(email));
-  await page.getByRole("button", { name: "Einladung annehmen" }).click();
-  await expect(page.getByRole("heading", { name: "Wie möchtest du dich anmelden?" })).toBeVisible();
-}
-
 export async function setPassword(page: Page, password: string) {
   await page.goto("/anmeldung/password/set/");
   await page.getByLabel("Passwort", { exact: true }).fill(password);

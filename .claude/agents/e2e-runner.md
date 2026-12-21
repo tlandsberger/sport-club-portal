@@ -23,24 +23,28 @@ E2E-Specs unter `e2e/` schreibst oder änderst du nur, wenn der Auftrag es verla
 
 ## Ablauf (jeder Lauf mit frischem Datenverzeichnis)
 
-1. Portal-Container starten wie im CI-Job (`PORTAL_*`-Variablen, VAPID-Testschlüssel, `PORTAL_INITIAL_ADMIN_EMAIL`),
+1. Portal-Container starten wie im CI-Job (`PORTAL_*`-Variablen, VAPID-Testschlüssel, `PORTAL_TEST_MAIL_DIR=/data/mails`, kein Administrator vorab; das Datenverzeichnis mit Unterordner `mails` vorher anlegen und `chmod -R 777`, sonst kann das Portal dort nicht schreiben),
    warten bis er `healthy` ist bzw. `curl -fsS localhost:8000/healthz` antwortet.
    Ohne Docker: dieselben `PORTAL_*`-Variablen exportieren, `PORTAL_DATA_DIR` auf ein frisches Verzeichnis,
-   `uv run python manage.py migrate`, `bootstrap_admin`, `seed_demo --force`, dann
+   `PORTAL_TEST_MAIL_DIR` auf ein Verzeichnis, `uv run python manage.py migrate`, dann
    `uv run gunicorn portal.wsgi:application --config gunicorn.conf.py` im Hintergrund; Playwright dann lokal per
    `npx playwright test` (Screenshots können vom Container abweichen – Referenzbilder so nie erzeugen).
-2. Demodaten: `docker exec <container> python manage.py seed_demo --force`.
-3. Tests im Playwright-Container mit `--trace off`:
+2. Einrichtung des leeren Portals: Code holen mit `CODE=$(docker exec <container> python manage.py setup_code)`, dann
+   `npx playwright test --project=einrichtung` mit `-e PORTAL_SETUP_CODE="$CODE"` (Befehl wie unten, nur mit
+   `--project=einrichtung`). Das legt Verein „TSV Musterstadt“ und Ada Admin an.
+3. Demodaten: `docker exec <container> python manage.py seed_demo --force`.
+4. Übrige Projekte (`anmeldung`, `chromium`, `hilfe`) im Playwright-Container mit `--trace off`:
 
    ```bash
    docker run --rm --network host -v "$PWD":/work -v <datenverzeichnis>/mails:/mails -w /work \
      -e MAIL_DIR=/mails -e CI=true <PLAYWRIGHT_IMAGE> npx playwright test --reporter=line --trace off [dateien]
    ```
 
-   Erst die betroffenen Specs, dann die ganze Suite auf einem frischen Container.
-4. Referenzbilder: `--update-snapshots`, danach ein Lauf ohne auf frischem Container. Hilfe-Screenshots:
+   Erst die betroffenen Specs (die Projekt-Abhängigkeit `anmeldung` läuft mit), dann die ganze Suite auf einem frischen
+   Container; ab Schritt 2 immer in dieser Reihenfolge, weil die Einrichtung nur bei einem Portal ohne Benutzer geht.
+5. Referenzbilder: `--update-snapshots`, danach ein Lauf ohne auf frischem Container. Hilfe-Screenshots:
    `-e HELP_SCREENSHOTS=1` und `--project=hilfe`; das Image muss die aktuellen Hilfe-Templates enthalten.
-5. Container am Ende beenden.
+6. Container am Ende beenden.
 
 ## Grenzen
 
