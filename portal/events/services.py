@@ -18,16 +18,20 @@ from django.utils import timezone
 from portal.club.models import Department
 from portal.core import audit
 from portal.core.models import Area
+from portal.people.models import FieldDefinition
 
-from . import hooks, schedules, targeting
+from . import hooks, registration, schedules, targeting
 from .models import (
     CatalogEntry,
     Criteria,
     Event,
     EventFunction,
+    EventQuestion,
     EventType,
     Occurrence,
     OccurrenceTargetGroup,
+    Participation,
+    ParticipationStatus,
     Schedule,
     TargetGroup,
     TargetGroupTemplate,
@@ -49,15 +53,20 @@ def type_usage_map(types: QuerySet[EventType]) -> dict[int, int]:
 
 
 def function_usage(function: EventFunction) -> int:
-    """Zahl der Verwendungen einer Funktion. Es gibt noch keine Modelle, die Funktionen verwenden."""
-    return 0
+    """Zahl der Verwendungen einer Funktion: Teilnahmen mit dieser Funktion (jeder Status)."""
+    return function.participations.count()
+
+
+def function_usage_map(functions: QuerySet[EventFunction]) -> dict[int, int]:
+    """``function_usage`` für viele Funktionen in einer Abfrage."""
+    return dict(functions.annotate(used=Count("participations")).values_list("pk", "used"))
 
 
 def usage_map(model: type[CatalogEntry], entries: QuerySet[Any]) -> dict[int, int]:
     """Verwendungen je Eintrag für die Katalogliste, ohne Abfrage je Zeile."""
     if model is EventType:
         return type_usage_map(entries)
-    return {entry.pk: function_usage(entry) for entry in entries}
+    return function_usage_map(entries)
 
 
 def usage(entry: CatalogEntry) -> int:
@@ -218,19 +227,32 @@ def create_event(
     return event
 
 
-@transaction.atomic
 def update_event(event: Event, before: dict[str, Any], *, by: Any) -> None:
     """Geänderte Veranstaltung speichern; ``before`` ist der ``event_snapshot`` vor der Änderung."""
-    event.full_clean()
-    event.save()
-    after = event_snapshot(event)
-    if audit.diff(before, after):
-        _log("event_update", f"{_event_text(event)} geändert", by, before, after, Event)
+    with transaction.atomic():
+        event.full_clean()
+        event.save()
+        after = event_snapshot(event)
+        if audit.diff(before, after):
+            _log("event_update", f"{_event_text(event)} geändert", by, before, after, Event)
+    if any(before.get(name) != after.get(name) for name in ("capacity", "trainers_count")):
+        registration.promote_upcoming(event, by=by)
+
+
+HAS_REGISTRATIONS = "Veranstaltung hat Anmeldungen – sage die Termine ab."
+
+
+def has_registrations(event: Event) -> bool:
+    """Gibt es Teilnahmen an Terminen der Veranstaltung, die nicht abgemeldet sind?"""
+    return Participation.objects.filter(occurrence__event=event).exclude(status=ParticipationStatus.CANCELLED).exists()
 
 
 @transaction.atomic
 def delete_event(event: Event, by: Any) -> None:
-    """Veranstaltung mit Zeitplänen und Terminen löschen."""
+    """Veranstaltung mit Zeitplänen und Terminen löschen; nicht, solange es Teilnahmen gibt, die nicht abgemeldet
+    sind (dann ``ValidationError``: Termine absagen statt löschen)."""
+    if has_registrations(event):
+        raise ValidationError(HAS_REGISTRATIONS)
     text = f"{_event_text(event)} gelöscht"
     event.delete()
     audit.log(Area.EVENTS, "event_delete", text, actor=by)
@@ -316,6 +338,8 @@ def update_occurrence(occurrence: Occurrence, fields: dict[str, Any], by: Any) -
     relevant = [name for name in NOTIFY_FIELDS if name in changed]
     if relevant and _not_over(occurrence) and not occurrence.is_cancelled:
         hooks.emit("changed", occurrence=occurrence, by=by, fields=relevant)
+    if "trainers_count" in changed:
+        registration.promote(occurrence, by=by)
 
 
 def _cancel(occurrence: Occurrence, by: Any, reason: str) -> bool:
@@ -587,3 +611,63 @@ def apply_template(event: Event, template: TargetGroupTemplate, by: Any) -> Targ
     group = _copy(template, TargetGroup(event=event, name=template.name))
     _log_group(group, "create", by, {}, criteria_snapshot(group))
     return group
+
+
+# Angaben bei der Anmeldung
+
+
+def _field_names(fields: Any) -> list[str]:
+    return sorted(field.label for field in fields)
+
+
+@transaction.atomic
+def set_registration_fields(event: Event, fields: list[FieldDefinition], *, by: Any) -> None:
+    """Abgefragte Abteilungsfelder festlegen: nur aktive Felder der veranstaltenden Abteilung; Vereinsveranstaltungen
+    haben keine (sonst ``ValidationError``). Bisher gewählte, inzwischen deaktivierte Felder bleiben stehen."""
+    if fields and event.department_id is None:
+        raise ValidationError("Vereinsveranstaltungen fragen keine Abteilungsfelder ab.")
+    if any(field.department_id != event.department_id or not field.is_active for field in fields):
+        raise ValidationError("Nur aktive Felder der veranstaltenden Abteilung lassen sich abfragen.")
+    current = list(event.registration_fields.all())
+    kept = [field for field in current if not field.is_active]
+    wanted = {field.pk: field for field in [*fields, *kept]}
+    before = _field_names(current)
+    after = _field_names(wanted.values())
+    if before == after and {field.pk for field in current} == set(wanted):
+        return
+    event.registration_fields.set(list(wanted.values()))
+    changes = {"Abgefragte Abteilungsfelder": [", ".join(before), ", ".join(after)]}
+    audit.log(Area.EVENTS, "event_update", f"{_event_text(event)} geändert", actor=by, changes=changes)
+
+
+QUESTION_FIELDS = ("label", "type", "options", "required")
+
+
+def question_snapshot(question: EventQuestion) -> dict[str, Any]:
+    values = audit.snapshot(question, QUESTION_FIELDS)
+    values["options"] = ", ".join(question.options or [])
+    return values
+
+
+@transaction.atomic
+def save_question(question: EventQuestion, before: dict[str, Any], *, by: Any) -> EventQuestion:
+    """Eigene Frage anlegen (``before`` leer) oder ändern und protokollieren. Bisherige Antworten bleiben, wie sie
+    sind."""
+    question.full_clean()
+    question.save()
+    after = question_snapshot(question)
+    changes = audit.diff(before, after, audit.labels_for(EventQuestion, QUESTION_FIELDS))
+    if before and not changes:
+        return question
+    action, verb = ("event_question_update", "geändert") if before else ("event_question_create", "angelegt")
+    text = f"Frage „{question}“ von {_event_text(question.event)} {verb}"
+    audit.log(Area.EVENTS, action, text, actor=by, changes=changes)
+    return question
+
+
+@transaction.atomic
+def delete_question(question: EventQuestion, *, by: Any) -> None:
+    """Frage löschen; Antworten an Teilnahmen bleiben gespeichert, erscheinen aber nicht mehr."""
+    text = f"Frage „{question}“ von {_event_text(question.event)} gelöscht"
+    question.delete()
+    audit.log(Area.EVENTS, "event_question_delete", text, actor=by)

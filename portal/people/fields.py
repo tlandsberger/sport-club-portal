@@ -115,6 +115,12 @@ def _display(field: FieldDefinition, value: Any, options: dict[int, str]) -> str
     return str(value)
 
 
+def display_value(field: FieldDefinition, value: Any) -> str:
+    """Anzeigewert eines gespeicherten Werts (z. B. einer Angabe bei der Anmeldung); Auswahlwerte vorab laden
+    (``prefetch_related("options")``)."""
+    return _display(field, value, {option.pk: option.label for option in field.options.all()})
+
+
 def _displayed(profile: DepartmentProfile) -> list[tuple[FieldDefinition, str]]:
     """Feld und Anzeigewert aller aktiven Felder mit Wert, in Feldreihenfolge."""
     result: list[tuple[FieldDefinition, str]] = []
@@ -258,6 +264,11 @@ def _form_field(field: FieldDefinition, required: bool, *, deleted: bool = False
     if kind == FieldType.MULTI_CHOICE:
         return forms.MultipleChoiceField(choices=choices, widget=forms.CheckboxSelectMultiple, **common)
     return forms.CharField(**common)
+
+
+def form_field(field: FieldDefinition, required: bool) -> forms.Field:
+    """Formularfeld für ein einzelnes Feld (z. B. als Angabe bei der Anmeldung)."""
+    return _form_field(field, required)
 
 
 def form_for(

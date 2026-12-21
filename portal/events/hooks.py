@@ -1,7 +1,8 @@
 """Haken der Veranstaltungen: Fachlogik meldet Ereignisse, andere Module hören mit.
 
-Namen: ``cancelled``, ``uncancelled`` (``occurrence``, ``by``), ``changed`` (zusätzlich ``fields``). Ohne Registrierung
-passiert nichts; ein Fehler in einem Callback wird nicht abgefangen.
+Namen: ``cancelled``, ``uncancelled`` (``occurrence``, ``by``), ``changed`` (zusätzlich ``fields``), ``promoted``
+(``participation``: von der Warteliste nachgerückt), ``off_target`` (``participation``, ``by``: Anmeldung außerhalb der
+Zielgruppe bei „Empfehlung“). Ohne Registrierung passiert nichts; ein Fehler in einem Callback wird nicht abgefangen.
 """
 
 from __future__ import annotations

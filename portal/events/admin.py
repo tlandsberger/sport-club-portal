@@ -2,18 +2,21 @@ from typing import Any
 
 from django import forms
 from django.contrib import admin, messages
+from django.core.exceptions import ValidationError
 from django.http import HttpRequest
 
 from portal.core.admin import PortalAdmin, ReadOnlyAdmin
 
-from . import services
+from . import registration, services
 from .models import (
     Event,
     EventFavorite,
     EventFunction,
+    EventQuestion,
     EventType,
     Occurrence,
     OccurrenceTargetGroup,
+    Participation,
     Schedule,
     TargetGroup,
     TargetGroupTemplate,
@@ -70,11 +73,20 @@ class EventAdmin(PortalAdmin):
     search_fields = ("title",)
 
     def get_readonly_fields(self, request: HttpRequest, obj: Any = None) -> Any:
-        fields = super().get_readonly_fields(request, obj)
+        """Veranstalter steht fest; abgefragte Abteilungsfelder pflegt die Seite „Angaben“ (nur Felder des
+        Veranstalters)."""
+        fields = (*super().get_readonly_fields(request, obj), "registration_fields")
         return (*fields, "department") if obj else fields
 
+    def has_delete_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        """Veranstaltungen mit Anmeldungen lassen sich nicht löschen (Termine absagen)."""
+        return super().has_delete_permission(request, obj) and not (obj and services.has_registrations(obj))
+
     def remove(self, request: HttpRequest, obj: Any) -> None:
-        services.delete_event(obj, request.user)
+        try:
+            services.delete_event(obj, request.user)
+        except ValidationError as error:  # Sammellöschung aus der Liste
+            messages.error(request, " ".join(error.messages))
 
 
 @admin.register(Schedule)
@@ -154,3 +166,26 @@ class EventFavoriteAdmin(PortalAdmin):
     search_fields = ("person__first_name", "person__last_name", "event__title")
     list_select_related = ("person", "event")
     raw_id_fields = ("person", "event")
+
+
+@admin.register(EventQuestion)
+class EventQuestionAdmin(PortalAdmin):
+    list_display = ("label", "event", "type", "required", "position")
+    list_filter = ("event__department",)
+    search_fields = ("label", "event__title")
+    list_select_related = ("event",)
+    raw_id_fields = ("event",)
+
+
+@admin.register(Participation)
+class ParticipationAdmin(ReadOnlyAdmin):
+    """Teilnahmen entstehen und ändern sich im Portal (Höchstzahl, Warteliste, Protokoll); hier nur ansehen und
+    löschen."""
+
+    list_display = ("person", "occurrence", "status", "function", "off_target")
+    list_filter = ("status", "occurrence__event__department")
+    search_fields = ("person__first_name", "person__last_name", "occurrence__event__title")
+    list_select_related = ("person", "occurrence__event", "function")
+
+    def remove(self, request: HttpRequest, obj: Any) -> None:
+        registration.delete_participation(obj, request.user)

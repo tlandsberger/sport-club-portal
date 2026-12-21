@@ -10,6 +10,7 @@
 {% block more %}{% if can_manage %}
 <li><a href="{% url 'occurrence_create' event.pk %}"><i class="bi bi-calendar-plus" aria-hidden="true"></i> Termin anlegen</a></li>
 <li><a href="{% url 'schedule_create' event.pk %}"><i class="bi bi-arrow-repeat" aria-hidden="true"></i> Zeitplan anlegen</a></li>
+<li><a href="{% url 'event_questions' event.pk %}"><i class="bi bi-ui-checks" aria-hidden="true"></i> Angaben bei der Anmeldung</a></li>
 <li><a href="{% url 'event_cancel_range' event.pk %}"><i class="bi bi-calendar-x" aria-hidden="true"></i> Zeitraum absagen</a></li>
 <li><button type="submit" form="veranstaltung-loeschen" class="text-error"><i class="bi bi-trash" aria-hidden="true"></i> Löschen</button></li>
 {% endif %}{% endblock %}
@@ -18,7 +19,7 @@
   <dialog id="loeschen-veranstaltung" class="modal" aria-labelledby="loeschen-veranstaltung-titel"{% if confirm_event %} open{% endif %}>
     <div class="modal-box">
       <h3 id="loeschen-veranstaltung-titel" class="text-lg font-bold">Veranstaltung „{{ event.title }}“ löschen?</h3>
-      <p class="py-4">Alle Zeitpläne und Termine werden mit gelöscht. Das lässt sich nicht rückgängig machen.</p>
+      <p class="py-4">Alle Zeitpläne und Termine werden mit gelöscht. Das lässt sich nicht rückgängig machen. Hat die Veranstaltung Anmeldungen, sage stattdessen die Termine ab.</p>
       <div class="modal-action">
         <a class="btn" href="{% url 'event_detail' event.pk %}" data-dialog-cancel>Abbrechen</a>
         <button class="btn btn-error" type="submit" name="confirmed" value="1">Löschen</button>

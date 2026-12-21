@@ -28,15 +28,17 @@ from portal.core import ordering
 from portal.people import rights
 
 from . import agenda as agenda_service
-from . import organizers, schedules, services, targeting, visibility
+from . import organizers, participants, registration, schedules, services, targeting, visibility
 from .forms import (
     CancelForm,
     CancelRangeForm,
     EventCreateForm,
     EventForm,
     EventFunctionForm,
+    EventQuestionForm,
     EventTypeForm,
     OccurrenceForm,
+    RegistrationFieldsForm,
     SaveAsTemplateForm,
     ScheduleForm,
     criteria_form,
@@ -46,9 +48,12 @@ from .models import (
     Criteria,
     Event,
     EventFunction,
+    EventQuestion,
     EventType,
     Occurrence,
     OccurrenceTargetGroup,
+    Participation,
+    ParticipationStatus,
     Schedule,
     TargetGroup,
     TargetGroupTemplate,
@@ -356,7 +361,11 @@ def event_delete(request: HttpRequest, pk: int) -> HttpResponse:
     if request.method != "POST" or "confirmed" not in request.POST:  # ohne JavaScript: erst die Rückfrage zeigen
         return redirect(f"{reverse('event_detail', args=[event.pk])}?loeschen=veranstaltung")
     title = event.title
-    services.delete_event(event, request.user)
+    try:
+        services.delete_event(event, request.user)
+    except ValidationError as error:
+        messages.error(request, " ".join(error.messages))
+        return redirect("event_detail", event.pk)
     messages.success(request, f"Veranstaltung „{title}“ gelöscht.")
     return redirect("event_list")
 
@@ -748,6 +757,9 @@ def occurrence_detail(request: HttpRequest, pk: int) -> HttpResponse:
             "event": event,
             "rows": agenda_service.occurrence_rows(request.user, occurrence),
             "can_manage": rights.can_manage_events(request.user, event.department),
+            "can_see_participants": participants.can_see_participants(request.user, occurrence),
+            "taken": registration.taken(occurrence),
+            "waiting": registration.waiting(occurrence),
         },
     )
 
@@ -772,3 +784,259 @@ def occurrence_favorite(request: HttpRequest, pk: int, person_pk: int) -> HttpRe
             {"occurrence": occurrence, "person": person, "favorite": on, "next": target},
         )
     return redirect(target)
+
+
+# Anmelden, Abmelden, Teilnehmerliste, Ausnahmen
+
+
+def _next(request: HttpRequest, occurrence: Occurrence) -> str:
+    """Sicheres Rücksprungziel aus ``next``, sonst die Termin-Seite."""
+    target = request.POST.get("next") or request.GET.get("next") or ""
+    if not url_has_allowed_host_and_scheme(target, {request.get_host()}, require_https=request.is_secure()):
+        return reverse("occurrence_detail", args=[occurrence.pk])
+    return target
+
+
+def _own_person(request: HttpRequest, person_pk: int) -> Any:
+    person = next((item for item in visibility.own_persons(request.user) if item.pk == person_pk), None)
+    if person is None:
+        raise Http404
+    return person
+
+
+def _registered_message(participation: Participation) -> str:
+    if participation.status == ParticipationStatus.WAITLIST:
+        return f"{participation.person} steht auf der Warteliste."
+    return f"{participation.person} ist angemeldet."
+
+
+@login_required
+def occurrence_register(request: HttpRequest, pk: int, person_pk: int) -> HttpResponse:
+    """Eigene Person anmelden; fragt die Veranstaltung etwas ab, erst das Formular der Angaben."""
+    occurrence = get_visible_occurrence(request, pk)
+    person = _own_person(request, person_pk)
+    target = _next(request, occurrence)
+    error = ""
+    try:
+        registration.check_register(occurrence, person, request.user)
+    except registration.RegistrationError as problem:
+        error = str(problem)
+    data = request.POST if request.method == "POST" else None
+    form = registration.answers_form(occurrence.event, person, data=data)
+    if request.method == "POST":
+        if error:
+            messages.error(request, error)
+            return redirect(target)
+        if form.is_valid():
+            try:
+                found = registration.register(
+                    occurrence, person, request.user, answers=form.answers(), note=form.cleaned_data["note"]
+                )
+            except registration.RegistrationError as problem:
+                messages.error(request, str(problem))
+                return redirect(target)
+            except ValidationError as problem:
+                form.add_error(None, problem)
+            else:
+                messages.success(request, _registered_message(found))
+                return redirect(target)
+    return render(
+        request,
+        "events/register.html",
+        {
+            "occurrence": occurrence,
+            "event": occurrence.event,
+            "person": person,
+            "form": form,
+            "error": error,
+            "next": target,
+            "full": occurrence.event.capacity is not None
+            and registration.taken(occurrence) >= occurrence.event.capacity,
+        },
+    )
+
+
+@require_POST
+@login_required
+def occurrence_unregister(request: HttpRequest, pk: int, person_pk: int) -> HttpResponse:
+    """Abmelden: eigene Personen bis zum Anmeldeschluss, wer den Termin leitet jede Person zu jeder Zeit."""
+    occurrence = get_visible_occurrence(request, pk)
+    participation = get_object_or_404(
+        Participation.objects.select_related("person").exclude(status=ParticipationStatus.CANCELLED),
+        occurrence=occurrence,
+        person_id=person_pk,
+    )
+    own = any(item.pk == person_pk for item in visibility.own_persons(request.user))
+    leads = participants.can_lead(request.user, occurrence)
+    if not own and not leads:
+        raise Http404
+    if participation.function_id is not None:
+        messages.error(request, "Funktionen der Übungsleiter änderst du über die Einteilung am Termin.")
+        return redirect(_next(request, occurrence))
+    force = leads and (not own or not registration.can_self_unregister(occurrence))
+    try:
+        registration.unregister(participation, request.user, force=force)
+    except registration.RegistrationError as problem:
+        messages.error(request, str(problem))
+    else:
+        messages.success(request, f"{participation.person} ist abgemeldet.")
+    return redirect(_next(request, occurrence))
+
+
+def _participants_occurrence(request: HttpRequest, pk: int) -> Occurrence:
+    """Sichtbarer Termin, dessen Teilnehmerliste der Benutzer sieht; sonst 404 bzw. 403."""
+    occurrence = get_visible_occurrence(request, pk)
+    if not participants.can_see_participants(request.user, occurrence):
+        raise PermissionDenied
+    return occurrence
+
+
+@login_required
+def occurrence_participants(request: HttpRequest, pk: int) -> HttpResponse:
+    occurrence = _participants_occurrence(request, pk)
+    found = participants.participants(occurrence)
+    return render(
+        request,
+        "events/participants.html",
+        {
+            "occurrence": occurrence,
+            "event": occurrence.event,
+            "participants": found,
+            "registered": sum(1 for item in found if item.participation.status == ParticipationStatus.REGISTERED),
+            "waiting": sum(1 for item in found if item.participation.status == ParticipationStatus.WAITLIST),
+            "can_lead": participants.can_lead(request.user, occurrence),
+        },
+    )
+
+
+@login_required
+def occurrence_participant_add(request: HttpRequest, pk: int) -> HttpResponse:
+    """„Ausnahme eintragen“: Suche (htmx, nur Name und Jahrgang), dann Angaben (optional) und Eintragen."""
+    occurrence = get_visible_occurrence(request, pk)
+    if not participants.can_lead(request.user, occurrence):
+        raise PermissionDenied
+    query = request.GET.get("suche", "")
+    candidates = registration.exception_candidates(occurrence, query, request.user)
+    if getattr(request, "htmx", False):
+        return render(
+            request,
+            "events/_candidates.html",
+            {"occurrence": occurrence, "candidates": candidates, "query": query.strip()},
+        )
+    person = None
+    form = None
+    selected = _int(request.GET.get("person", ""))
+    if selected is not None:
+        person = get_object_or_404(targeting.base_circle(occurrence), pk=selected)
+        data = request.POST if request.method == "POST" else None
+        form = registration.answers_form(occurrence.event, person, exception=True, data=data, by=request.user)
+        if request.method == "POST" and form.is_valid():
+            try:
+                found = registration.register(
+                    occurrence,
+                    person,
+                    request.user,
+                    answers=form.answers(),
+                    exception=True,
+                    note=form.cleaned_data["note"],
+                )
+            except registration.RegistrationError as problem:
+                form.add_error(None, str(problem))
+            except ValidationError as problem:
+                form.add_error(None, problem)
+            else:
+                messages.success(request, f"{found.person} ist als Ausnahme eingetragen.")
+                return redirect("occurrence_participants", occurrence.pk)
+    return render(
+        request,
+        "events/participant_add.html",
+        {
+            "occurrence": occurrence,
+            "event": occurrence.event,
+            "query": query.strip(),
+            "candidates": candidates,
+            "person": person,
+            "form": form,
+            "min_chars": registration.CANDIDATES_MIN_CHARS,
+        },
+    )
+
+
+# Angaben bei der Anmeldung
+
+
+@login_required
+def event_questions(request: HttpRequest, pk: int) -> HttpResponse:
+    """Seite „Angaben“: abgefragte Abteilungsfelder und eigene Fragen."""
+    event = _event(request, pk)
+    fields_form = None
+    if event.department is not None:
+        data = request.POST if request.method == "POST" and request.POST.get("action") == "fields" else None
+        fields_form = RegistrationFieldsForm(data, event=event)
+        if data is not None and fields_form.is_valid():
+            try:
+                services.set_registration_fields(event, list(fields_form.cleaned_data["selected"]), by=request.user)
+            except ValidationError as error:
+                fields_form.add_error(None, error)
+            else:
+                messages.success(request, "Abgefragte Abteilungsfelder gespeichert.")
+                return redirect("event_questions", event.pk)
+    confirm = request.GET.get("loeschen", "")
+    return render(
+        request,
+        "events/event_questions.html",
+        {
+            "event": event,
+            "fields_form": fields_form,
+            "has_fields": fields_form is not None and fields_form.fields["selected"].queryset.exists(),  # type: ignore[attr-defined]
+            "questions": event.questions.all(),
+            "confirm": int(confirm) if confirm.isdigit() else None,
+        },
+    )
+
+
+@login_required
+def event_question_form(request: HttpRequest, pk: int, question_pk: int | None = None) -> HttpResponse:
+    event = _event(request, pk)
+    if question_pk is None:
+        question = EventQuestion(event=event)
+        before: dict[str, Any] = {}
+    else:
+        question = get_object_or_404(EventQuestion, pk=question_pk, event=event)
+        question.event = event
+        before = services.question_snapshot(question)
+    label = question.label
+    form = EventQuestionForm(request.POST or None, instance=question)
+    if request.method == "POST" and form.is_valid():
+        services.save_question(question, before, by=request.user)
+        messages.success(request, f"Frage „{question}“ gespeichert.")
+        return redirect("event_questions", event.pk)
+    return render(
+        request,
+        "events/question_form.html",
+        {"event": event, "form": form, "is_new": question_pk is None, "label": label},
+    )
+
+
+@require_POST
+@login_required
+def event_question_delete(request: HttpRequest, pk: int, question_pk: int) -> HttpResponse:
+    event = _event(request, pk)
+    question = get_object_or_404(EventQuestion, pk=question_pk, event=event)
+    list_url = reverse("event_questions", args=[event.pk])
+    if "confirmed" not in request.POST:  # ohne JavaScript: erst die Rückfrage zeigen
+        return redirect(f"{list_url}?loeschen={question.pk}#sort-{question.pk}")
+    question.event = event
+    label = str(question)
+    services.delete_question(question, by=request.user)
+    messages.success(request, f"Frage „{label}“ gelöscht.")
+    return redirect(list_url)
+
+
+@require_POST
+@login_required
+def event_question_sort(request: HttpRequest, pk: int) -> HttpResponse:
+    event = _event(request, pk)
+    return ordering.handle(
+        request, EventQuestion, "position", "event_questions", queryset=event.questions.all(), url_args=(event.pk,)
+    )

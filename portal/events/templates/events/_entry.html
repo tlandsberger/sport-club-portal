@@ -1,4 +1,4 @@
-{# Ein Termin in „Termine“ und auf der Startseite. Erwartet entry (agenda.AgendaEntry) und next (Rücksprung der Sterne). Mit nur einer eigenen Person (entry.inline) stehen Status und Stern in der Zeile, sonst je Person darunter. #}
+{# Ein Termin in „Termine“ und auf der Startseite. Erwartet entry (agenda.AgendaEntry) und next (Rücksprung der Sterne und Knöpfe). Mit nur einer eigenen Person (entry.inline) stehen Status und Stern in der Zeile, sonst je Person darunter. #}
 {% with occurrence=entry.occurrence %}
 <li class="list-row items-start px-0">
   <div class="list-col-grow">
@@ -12,15 +12,19 @@
         <span class="text-sm">{{ row.person.display_name }}</span>
         {% include "events/_match.html" %}
         {% include "events/_favorite.html" with person=row.person favorite=row.favorite %}
+        {% include "events/_action.html" %}
+        {% include "events/_missing.html" with missing=row.missing person=row.person %}
       </li>
       {% endfor %}
     </ul>
     {% endif %}
   </div>
   {% if entry.inline %}{% for row in entry.rows %}
-  <div class="flex items-center gap-2">
+  <div class="flex flex-wrap items-center justify-end gap-2">
     {% include "events/_match.html" %}
     {% include "events/_favorite.html" with person=row.person favorite=row.favorite %}
+    {% include "events/_action.html" %}
+    {% include "events/_missing.html" with missing=row.missing person=row.person %}
   </div>
   {% endfor %}{% endif %}
 </li>

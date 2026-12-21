@@ -1,0 +1,18 @@
+{# Knopf einer eigenen Person am Termin. Erwartet occurrence, row (agenda.AgendaRow) und next (Rücksprung). Fragt die Veranstaltung etwas ab, führt „Anmelden“ zum Formular der Angaben. #}
+{% if row.action == "register" %}
+{% if row.needs_answers %}
+<a class="btn btn-primary btn-sm" href="{% url 'occurrence_register' occurrence.pk row.person.pk %}?next={{ next|urlencode }}" aria-label="{{ row.person.display_name }} anmelden: {{ occurrence.event.title }}">Anmelden</a>
+{% else %}
+<form method="post" action="{% url 'occurrence_register' occurrence.pk row.person.pk %}">{% csrf_token %}
+  <input type="hidden" name="next" value="{{ next }}">
+  <button type="submit" class="btn btn-primary btn-sm" aria-label="{{ row.person.display_name }} anmelden: {{ occurrence.event.title }}">Anmelden</button>
+</form>
+{% endif %}
+{% elif row.action == "unregister" %}
+<form method="post" action="{% url 'occurrence_unregister' occurrence.pk row.person.pk %}">{% csrf_token %}
+  <input type="hidden" name="next" value="{{ next }}">
+  <button type="submit" class="btn btn-outline btn-sm" aria-label="{{ row.person.display_name }} abmelden: {{ occurrence.event.title }}">Abmelden</button>
+</form>
+{% elif row.action == "leader_only" %}
+<span class="text-sm text-base-content/70">Nur durch Übungs- oder Abteilungsleitung</span>
+{% endif %}

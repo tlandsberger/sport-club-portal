@@ -3,7 +3,6 @@
 from datetime import time, timedelta
 
 import pytest
-from django.db.models import Q
 from django.test import Client
 from django.urls import reverse
 
@@ -105,17 +104,25 @@ def test_club_event_visible_to_all_trainers(turnen, athletics):
     assert club.pk not in seen(department_trainer.user)
 
 
-def test_participation_keeps_visible(turnen, monkeypatch):
-    """Die Teilnahme-Bedingung ergänzt Task 5 in ``_participation_q``; hier nur, dass sie wirkt."""
+def test_participation_keeps_visible(turnen):
+    """Bedingung 3: Eine Teilnahme (jeder Status) hält den Termin sichtbar, auch nach dem Austritt."""
+    from portal.events.models import ParticipationStatus
+
+    from .factories import participation
+
     yesterday = today() - timedelta(days=1)
     person = member(turnen, left=yesterday)
     kept = occurrence(event_of(turnen))
+    waiting = occurrence(event_of(turnen))
     other = occurrence(event_of(turnen))
     user = user_of(person)
     assert seen(user) == set()
-    monkeypatch.setattr(visibility, "_participation_q", lambda persons: Q(pk=kept.pk))
-    assert seen(user) == {kept.pk}
+    participation(kept, person)
+    participation(waiting, person, status=ParticipationStatus.WAITLIST)
+    participation(other, person, status=ParticipationStatus.CANCELLED)  # abgemeldet zählt nicht (R15)
+    assert seen(user) == {kept.pk, waiting.pk}
     assert other.pk not in seen(user)
+    assert set(visibility.person_occurrences(person).values_list("pk", flat=True)) == {kept.pk, waiting.pk}
 
 
 def test_managers_see_their_departments(turnen, athletics):

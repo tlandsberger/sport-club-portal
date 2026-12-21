@@ -8,13 +8,14 @@ from __future__ import annotations
 
 from typing import Any
 
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.utils import timezone
 
 from portal.core import ordering
-from portal.people.models import Gender
+from portal.people.models import FieldType, Gender
 
 
 class CatalogEntry(models.Model):
@@ -96,6 +97,13 @@ class Event(models.Model):
     capacity = models.PositiveIntegerField("Höchstzahl", null=True, blank=True, validators=[MinValueValidator(1)])
     trainers_count = models.BooleanField("Übungsleiter zählen zur Höchstzahl", default=False)
     target_mode = models.CharField("Zielgruppen gelten als", max_length=20, choices=TargetMode, default="required")
+    registration_fields = models.ManyToManyField(
+        "people.FieldDefinition",
+        blank=True,
+        related_name="+",
+        verbose_name="Abgefragte Abteilungsfelder",
+        help_text="Nur Felder der veranstaltenden Abteilung.",
+    )
     created_at = models.DateTimeField("Angelegt", auto_now_add=True)
 
     class Meta:
@@ -351,3 +359,124 @@ class EventFavorite(models.Model):
 
     def __str__(self) -> str:
         return f"{self.person} – {self.event}"
+
+
+# Teilnahme und Angaben bei der Anmeldung
+
+# Arten eigener Fragen (wie bei Abteilungsfeldern, ohne Datum).
+QUESTION_TYPES = (FieldType.TEXT, FieldType.NUMBER, FieldType.CHOICE, FieldType.MULTI_CHOICE, FieldType.BOOLEAN)
+
+
+class EventQuestion(models.Model):
+    """Eigene Frage einer Veranstaltung bei der Anmeldung; die Antwort steht nur an der Teilnahme. ``options`` hält
+    die Auswahlwerte als Texte (Auswahl und Mehrfachauswahl)."""
+
+    event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name="questions", verbose_name="Veranstaltung")
+    label = models.CharField("Frage", max_length=200)
+    type = models.CharField(
+        "Art", max_length=20, choices=[(kind.value, kind.label) for kind in QUESTION_TYPES], default=FieldType.TEXT
+    )
+    options = models.JSONField("Auswahlwerte", default=list, blank=True)
+    required = models.BooleanField("Pflichtangabe", default=False)
+    position = models.PositiveIntegerField("Reihenfolge", default=0, blank=True)
+
+    class Meta:
+        ordering = ["position", "pk"]
+        verbose_name = "Frage bei der Anmeldung"
+        verbose_name_plural = "Fragen bei der Anmeldung"
+
+    def __str__(self) -> str:
+        return self.label
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        if self._state.adding and not self.position:
+            top = EventQuestion.objects.filter(event_id=self.event_id).aggregate(top=models.Max("position"))["top"]
+            self.position = (top or 0) + 1
+        super().save(*args, **kwargs)
+
+    def clean(self) -> None:
+        choice = self.type in (FieldType.CHOICE, FieldType.MULTI_CHOICE)
+        if not isinstance(self.options, list) or not all(isinstance(item, str) for item in self.options):
+            raise ValidationError({"options": "Ungültige Auswahlwerte."})
+        if choice and not self.options:
+            raise ValidationError({"options": "Bitte gib mindestens einen Auswahlwert an."})
+        if not choice:
+            self.options = []
+
+
+class ParticipationStatus(models.TextChoices):
+    REGISTERED = "registered", "angemeldet"
+    WAITLIST = "waitlist", "Warteliste"
+    CANCELLED = "cancelled", "abgemeldet"
+
+
+class Participation(models.Model):
+    """Teilnahme einer Person an einem Termin; mit ``function`` als Übungsleiter, sonst als Teilnehmer.
+
+    ``answers`` hält die Angaben bei der Anmeldung: ``{"f<FieldDefinition-ID>": Wert, "q<EventQuestion-ID>": Wert}``,
+    Abteilungsfelder in der gespeicherten Form der Felder, eigene Fragen mit den Texten der Auswahlwerte.
+    ``registered_at`` ist der Zeitpunkt der letzten Anmeldung (Reihenfolge der Warteliste).
+    """
+
+    occurrence = models.ForeignKey(
+        Occurrence, on_delete=models.CASCADE, related_name="participations", verbose_name="Termin"
+    )
+    person = models.ForeignKey(
+        "people.Person", on_delete=models.CASCADE, related_name="event_participations", verbose_name="Person"
+    )
+    function = models.ForeignKey(
+        EventFunction,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="participations",
+        verbose_name="Funktion",
+    )
+    status = models.CharField(
+        "Status", max_length=20, choices=ParticipationStatus, default=ParticipationStatus.REGISTERED
+    )
+    registered_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        verbose_name="Angemeldet von",
+    )
+    exception_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        verbose_name="Als Ausnahme eingetragen von",
+    )
+    off_target = models.BooleanField("Außerhalb der Zielgruppe", default=False)
+    answers = models.JSONField("Angaben", default=dict, blank=True)
+    note = models.TextField("Hinweis", blank=True)
+    confirmed_at = models.DateTimeField("Stunden bestätigt am", null=True, blank=True)
+    confirmed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        verbose_name="Stunden bestätigt von",
+    )
+    minutes = models.PositiveIntegerField("Bestätigte Minuten", null=True, blank=True)
+    registered_at = models.DateTimeField("Angemeldet am", default=timezone.now)
+    created_at = models.DateTimeField("Angelegt", auto_now_add=True)
+    updated_at = models.DateTimeField("Geändert", auto_now=True)
+
+    class Meta:
+        ordering = ["registered_at", "pk"]
+        verbose_name = "Teilnahme"
+        verbose_name_plural = "Teilnahmen"
+        constraints = [models.UniqueConstraint(fields=["occurrence", "person"], name="events_one_participation")]
+
+    def __str__(self) -> str:
+        return f"{self.person} – {self.occurrence}"
+
+    @property
+    def is_active(self) -> bool:
+        return self.status != ParticipationStatus.CANCELLED

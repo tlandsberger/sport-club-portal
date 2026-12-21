@@ -15,16 +15,16 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from django.db import IntegrityError, transaction
-from django.db.models import Q
+from django.db.models import F, Q
 from django.http import Http404
 from django.utils import timezone
 
 from portal.club.models import Department
 from portal.people.models import Person
 
-from . import visibility
-from .models import Event, EventFavorite, Occurrence
-from .targeting import Match, MatchContext, match
+from . import registration, visibility
+from .models import Event, EventFavorite, EventQuestion, Occurrence, Participation, ParticipationStatus
+from .targeting import MISSING_OTHER, MISSING_SELF, Match, MatchContext, match, self_fixable
 
 CLUB = 0  # ``AgendaFilter.department`` für den Verein als Veranstalter
 PERSONAL_LIMIT = 300  # eigene Termine, die höchstens berechnet werden
@@ -48,8 +48,10 @@ class AgendaFilter:
 
 @dataclass
 class AgendaRow:
-    """Eine eigene Person an einem Termin. ``status``, ``function`` und ``action`` füllen Teilnahme und
-    Übungsleiter-Funktionen; bis dahin bleiben sie leer."""
+    """Eine eigene Person an einem Termin. ``status``: „angemeldet“ oder „Warteliste“; ``function``: Funktion als
+    Übungsleiter; ``action``: ``register`` (Anmelden), ``unregister`` (Abmelden), ``leader_only`` („Nur durch Übungs-
+    oder Abteilungsleitung“) oder leer. ``needs_answers``: Die Veranstaltung fragt bei der Anmeldung etwas ab.
+    ``missing``: Bei „vielleicht“ fehlt ein Wert, ``self`` (selbst unter „Meine Daten“ nachtragen) oder ``other``."""
 
     person: Person
     match: Match
@@ -57,6 +59,8 @@ class AgendaRow:
     status: str = ""
     function: str = ""
     action: str = ""
+    needs_answers: bool = False
+    missing: str = ""  # bei „vielleicht“: ``targeting.missing_value``
 
     @property
     def match_label(self) -> str:
@@ -97,9 +101,35 @@ class Agenda:
     truncated: bool = False
 
 
-def _participations(persons: list[Person], occurrences: list[Occurrence]) -> dict[tuple[int, int], Any]:
-    """Teilnahmen der eigenen Personen je (Person, Termin); ergänzt mit den Teilnahmen."""
-    return {}
+def _participations(persons: list[Person], occurrences: list[Occurrence]) -> dict[tuple[int, int], Participation]:
+    """Teilnahmen (jeder Status, für die Anzeige) der eigenen Personen je (Person, Termin), eine Abfrage. Für die
+    Sichtbarkeit zählen nur nicht abgemeldete (``_rows``)."""
+    if not persons or not occurrences:
+        return {}
+    rows = Participation.objects.filter(
+        person__in=[person.pk for person in persons], occurrence__in=[item.pk for item in occurrences]
+    ).select_related("function")
+    return {(row.person_id, row.occurrence_id): row for row in rows}
+
+
+def _asking(occurrences: list[Occurrence]) -> set[int]:
+    """Veranstaltungen, die bei der Anmeldung etwas abfragen (eigene Fragen oder Abteilungsfelder), höchstens zwei
+    Abfragen."""
+    event_ids = {item.event_id for item in occurrences}
+    if not event_ids:
+        return set()
+    asking = set(EventQuestion.objects.filter(event_id__in=event_ids).values_list("event_id", flat=True))
+    rest = event_ids - asking
+    if rest:
+        through = Event.registration_fields.through
+        asking |= set(
+            through.objects.filter(
+                event_id__in=rest,
+                fielddefinition__is_active=True,
+                fielddefinition__department_id=F("event__department_id"),
+            ).values_list("event_id", flat=True)
+        )
+    return asking
 
 
 def _favorites(persons: list[Person]) -> set[tuple[int, int]]:
@@ -111,17 +141,32 @@ def _rows(
     persons: list[Person],
     ctx: MatchContext,
     favorites: set[tuple[int, int]],
-    participations: dict[tuple[int, int], Any],
+    participations: dict[tuple[int, int], Participation],
     trainers: dict[int, set[int | None]],
+    asking: set[int] | None = None,
 ) -> list[AgendaRow]:
     """Zeilen der Personen, die den Termin selbst sehen (``visibility.person_sees``): Grundkreis, Teilnahme oder
-    Übungsleiter des Veranstalters. Ein Favorit wirkt nur dort."""
+    Übungsleiter des Veranstalters. Ein Favorit wirkt nur dort. Status und Knopf je Person."""
     rows = []
+    now = timezone.now()
+    active = {key for key, found in participations.items() if found.status != ParticipationStatus.CANCELLED}
     for person in persons:
-        if not visibility.person_sees(occurrence, person, ctx, trainers, participations):
+        if not visibility.person_sees(occurrence, person, ctx, trainers, active):
             continue
         favorite = (person.pk, occurrence.event_id) in favorites
-        rows.append(AgendaRow(person, match(occurrence, person, ctx), favorite))
+        row = AgendaRow(person, match(occurrence, person, ctx), favorite)
+        row.needs_answers = occurrence.event_id in (asking or set())
+        if row.match == Match.MAYBE:
+            row.missing = MISSING_SELF if self_fixable(occurrence, person, ctx) else MISSING_OTHER
+        found = participations.get((person.pk, occurrence.pk))
+        if found is not None and found.status != ParticipationStatus.CANCELLED:
+            row.status = found.get_status_display()
+            row.function = found.function.name if found.function else ""
+            if found.function_id is None and registration.can_self_unregister(occurrence, now):
+                row.action = "unregister"
+        else:
+            row.action = registration.can_self_register(occurrence, row.match, now)
+        rows.append(row)
     return rows
 
 
@@ -165,9 +210,10 @@ def _build(user: Any, flt: AgendaFilter, *, personal_limit: int, more_limit: int
     ctx = MatchContext.build(persons, personal + rest)
     participations = _participations(persons, personal + rest)
     trainers = visibility.trainer_scopes(persons)
+    asking = _asking(personal + rest)
     inline = len(persons) == 1
     entries = [
-        AgendaEntry(occurrence, _rows(occurrence, persons, ctx, favorites, participations, trainers), inline)
+        AgendaEntry(occurrence, _rows(occurrence, persons, ctx, favorites, participations, trainers, asking), inline)
         for occurrence in personal + rest
     ]
     result.truncated = len(personal) >= personal_limit or (bool(more_limit) and len(rest) >= more_limit)
@@ -207,19 +253,21 @@ def occurrence_rows(user: Any, occurrence: Occurrence) -> list[AgendaRow]:
     ctx = MatchContext.build(persons, [occurrence])
     participations = _participations(persons, [occurrence])
     trainers = visibility.trainer_scopes(persons)
-    return _rows(occurrence, persons, ctx, _favorites(persons), participations, trainers)
+    asking = _asking([occurrence])
+    return _rows(occurrence, persons, ctx, _favorites(persons), participations, trainers, asking)
 
 
 def set_favorite(person: Person, event: Event, on: bool, by: Any) -> None:
-    """Favorit setzen oder entfernen; nur für eigene Personen und Veranstaltungen, die die Person selbst sieht
-    (``visibility.person_q``: mindestens ein Termin), sonst 404. Ohne Protokoll: eine Vorliebe, keine Vereinsdaten."""
+    """Favorit setzen oder entfernen; nur für eigene Personen, sonst 404. Setzen nur bei Veranstaltungen, die die
+    Person selbst sieht (``visibility.person_q``: mindestens ein Termin), sonst 404; Entfernen geht immer, auch wenn
+    die Veranstaltung nicht mehr sichtbar ist. Ohne Protokoll: eine Vorliebe, keine Vereinsdaten."""
     if person.pk not in {item.pk for item in visibility.own_persons(by)}:
-        raise Http404
-    if not visibility.person_occurrences(person).filter(event=event).exists():
         raise Http404
     if not on:
         EventFavorite.objects.filter(person=person, event=event).delete()
         return
+    if not visibility.person_occurrences(person).filter(event=event).exists():
+        raise Http404
     try:
         with transaction.atomic():
             EventFavorite.objects.get_or_create(person=person, event=event)

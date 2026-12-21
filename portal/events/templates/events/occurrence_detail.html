@@ -7,7 +7,9 @@
 {% block heading_extra %}{% if occurrence.is_cancelled %}<span class="badge badge-soft badge-error">abgesagt</span>{% elif occurrence.is_modified %}<span class="badge badge-ghost">geändert</span>{% endif %}{% if event.event_type %}<span class="badge badge-ghost">{{ event.event_type }}</span>{% endif %}{% endblock %}
 {% block intro %}{{ occurrence.starts_at|date:"l, d.m.Y, H:i" }}–{{ occurrence.ends_at|date:"H:i" }} · {{ event.department|organizer_name }}{% endblock %}
 {% block primary %}{% if can_manage %}<a class="btn btn-primary" href="{% url 'occurrence_edit' occurrence.pk %}"><i class="bi bi-pencil" aria-hidden="true"></i> Bearbeiten</a>{% endif %}{% endblock %}
-{% block more %}{% if can_manage %}
+{% block more %}{% if can_see_participants %}
+<li><a href="{% url 'occurrence_participants' occurrence.pk %}"><i class="bi bi-person-lines-fill" aria-hidden="true"></i> Teilnehmer</a></li>
+{% endif %}{% if can_manage %}
 <li><a href="{% url 'event_detail' event.pk %}"><i class="bi bi-calendar-event" aria-hidden="true"></i> Veranstaltung verwalten</a></li>
 <li><a href="{% url 'occurrence_target_groups' occurrence.pk %}"><i class="bi bi-people" aria-hidden="true"></i> Zielgruppen und wer passt</a></li>
 {% if occurrence.is_cancelled %}
@@ -27,6 +29,9 @@
   <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
     <dt class="text-base-content/70">Wann</dt><dd>{{ occurrence.starts_at|date:"l, d.m.Y, H:i" }}–{{ occurrence.ends_at|date:"H:i" }} Uhr</dd>
     <dt class="text-base-content/70">Ort</dt><dd>{% if event.location_url and not occurrence.location %}<a class="link" href="{{ event.location_url }}">{{ occurrence.place|default:"Ort ansehen" }}</a>{% else %}{{ occurrence.place|default:"–" }}{% endif %}</dd>
+    {% if event.capacity %}
+    <dt class="text-base-content/70">Plätze</dt><dd>{{ taken }} von {{ event.capacity }} belegt{% if waiting %} · {{ waiting }} auf der Warteliste{% endif %}</dd>
+    {% endif %}
     {% if occurrence.registration_opens_at or occurrence.registration_closes_at %}
     <dt class="text-base-content/70">Anmeldung</dt><dd>{% if occurrence.registration_opens_at %}ab {{ occurrence.registration_opens_at|date:"d.m.Y, H:i" }}{% endif %}{% if occurrence.registration_opens_at and occurrence.registration_closes_at %} · {% endif %}{% if occurrence.registration_closes_at %}bis {{ occurrence.registration_closes_at|date:"d.m.Y, H:i" }}{% endif %}</dd>
     {% endif %}
@@ -44,6 +49,7 @@
       <div class="list-col-grow">{{ row.person.display_name }}</div>
       {% include "events/_match.html" %}
       {% include "events/_favorite.html" with person=row.person favorite=row.favorite next=request.get_full_path %}
+      {% include "events/_action.html" with next=request.get_full_path %}
     </li>
     {% endfor %}
   </ul>

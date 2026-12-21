@@ -55,3 +55,23 @@ def occurrence(event: Event, days: int = 7, at: time = time(18), day: date | Non
 
 def group(event: Event, **criteria) -> TargetGroup:
     return TargetGroup.objects.create(event=event, **criteria)
+
+
+def client_of(user):
+    from django.test import Client
+
+    client = Client()
+    client.force_login(user)
+    return client
+
+
+def function_of(department=None, name="Trainer"):
+    from portal.events.models import EventFunction
+
+    return EventFunction.objects.create(department=department, name=name)
+
+
+def participation(occurrence_: Occurrence, person: Person, **fields):
+    from portal.events.models import Participation
+
+    return Participation.objects.create(occurrence=occurrence_, person=person, **fields)

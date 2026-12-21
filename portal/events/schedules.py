@@ -12,7 +12,7 @@ from django.db import transaction
 from django.db.models import F, Q
 from django.utils import timezone
 
-from .models import Occurrence, Repeat, Schedule
+from .models import Occurrence, ParticipationStatus, Repeat, Schedule
 
 HORIZON_MONTHS = 12
 ONE_DAY = timedelta(days=1)
@@ -114,13 +114,14 @@ def ensure_generated(today: date | None = None) -> None:
 
 
 def is_touched(occurrence: Occurrence) -> bool:
-    """Hat der Termin etwas, das beim Neu-Erzeugen nicht verloren gehen darf? Spätere Module (Teilnahmen, bestätigte
-    Stunden) ergänzen hier ihre Bedingungen."""
+    """Hat der Termin etwas, das beim Neu-Erzeugen nicht verloren gehen darf? Dazu zählen Teilnahmen, die nicht
+    abgemeldet sind; spätere Module (bestätigte Stunden) ergänzen hier ihre Bedingungen."""
     return (
         occurrence.is_cancelled
         or occurrence.is_modified
         or occurrence.trainers_count is not None
         or occurrence.custom_target_groups
+        or occurrence.participations.exclude(status=ParticipationStatus.CANCELLED).exists()
     )
 
 

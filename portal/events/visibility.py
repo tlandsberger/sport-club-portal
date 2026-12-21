@@ -4,7 +4,7 @@ Ein Benutzer sieht einen Termin, wenn für ihn selbst oder eine vertretene Perso
 
 1. aktives Mitglied der veranstaltenden Abteilung,
 2. bei einer Vereinsveranstaltung aktives Vereinsmitglied,
-3. eine Teilnahme am Termin (``_participation_q``, ergänzt mit den Teilnahmen),
+3. eine Teilnahme am Termin (angemeldet oder Warteliste, auch mit Funktion; abgemeldete zählen nicht),
 4. Übungsleiter des Veranstalters (Abteilung: Rolle in dieser Abteilung; Verein: Rolle im Verein oder in einer aktiven
    Abteilung).
 
@@ -24,7 +24,7 @@ from django.utils import timezone
 from portal.people import rights
 from portal.people.models import ClubMembership, DepartmentMembership, Person, Representation, RoleAssignment, RoleKind
 
-from .models import Event, Occurrence
+from .models import Event, Occurrence, Participation, ParticipationStatus
 from .targeting import MatchContext, in_base_circle
 
 
@@ -58,8 +58,11 @@ def _active_on_day(model: type[ClubMembership] | type[DepartmentMembership], per
 
 
 def _participation_q(persons: Q) -> Q:
-    """Bedingung 3: Teilnahme am Termin (jeder Status). Ohne Teilnahmen trifft sie nie zu."""
-    return Q(pk__in=[])
+    """Bedingung 3: Teilnahme am Termin, angemeldet oder auf der Warteliste (abgemeldete zählen nicht)."""
+    rows = Participation.objects.filter(persons, occurrence_id=OuterRef("pk")).exclude(
+        status=ParticipationStatus.CANCELLED
+    )
+    return Q(Exists(rows))
 
 
 def _member_q(persons: Q) -> Q:
@@ -122,7 +125,7 @@ def person_sees(
     participations: Container[tuple[int, int]],
 ) -> bool:
     """Wie ``person_q`` für einen Termin, aus vorab geladenen Daten (``MatchContext``, ``trainer_scopes``,
-    Teilnahmen je (Person, Termin)); ``occurrence.event.department`` vorab laden."""
+    nicht abgemeldete Teilnahmen je (Person, Termin)); ``occurrence.event.department`` vorab laden."""
     department = occurrence.event.department
     if department is not None and not department.is_active:
         return False

@@ -17,6 +17,7 @@ from .models import (
     Criteria,
     Event,
     EventFunction,
+    EventQuestion,
     EventType,
     Occurrence,
     OccurrenceTargetGroup,
@@ -471,3 +472,52 @@ def criteria_form(group: Criteria) -> type[CriteriaForm]:
     if isinstance(group, TargetGroupTemplate):
         return TargetGroupTemplateForm
     return TargetGroupForm
+
+
+# Angaben bei der Anmeldung
+
+
+class RegistrationFieldsForm(forms.Form):
+    """Abgefragte Abteilungsfelder: Auswahl aus den aktiven Feldern der veranstaltenden Abteilung."""
+
+    selected = forms.ModelMultipleChoiceField(
+        label="Abteilungsfelder",
+        queryset=FieldDefinition.objects.none(),
+        required=False,
+        widget=forms.CheckboxSelectMultiple,
+        help_text="Vorbelegt aus dem Abteilungsprofil; selbst änderbare Felder werden dort übernommen.",
+    )
+
+    def __init__(self, *args: Any, event: Event, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        field = self.fields["selected"]
+        field.queryset = FieldDefinition.objects.filter(  # type: ignore[attr-defined]
+            department_id=event.department_id or 0, is_active=True
+        )
+        field.initial = list(event.registration_fields.filter(is_active=True).values_list("pk", flat=True))
+
+
+class EventQuestionForm(forms.ModelForm):
+    """Eigene Frage; Auswahlwerte als Text, ein Wert je Zeile (gespeichert als Liste an ``instance.options``)."""
+
+    options = forms.CharField(
+        label="Auswahlwerte",
+        required=False,
+        widget=forms.Textarea(attrs={"rows": 4}),
+        help_text="Nur bei Auswahl und Mehrfachauswahl: ein Wert je Zeile.",
+    )
+
+    class Meta:
+        model = EventQuestion
+        fields = ("label", "type", "required")
+        help_texts = {"required": "Muss bei der Anmeldung ausgefüllt werden (nicht bei Ausnahmen)."}
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.fields["options"].initial = "\n".join(self.instance.options or [])
+
+    def clean(self) -> dict[str, Any]:
+        cleaned = super().clean() or {}
+        lines = [line.strip() for line in (cleaned.get("options") or "").splitlines()]
+        self.instance.options = list(dict.fromkeys(line for line in lines if line))
+        return cleaned
