@@ -11,6 +11,7 @@ class Area(models.TextChoices):
     PEOPLE = "people", "Personen"
     ACCOUNTS = "accounts", "Benutzer und Anmeldung"
     CLUB = "club", "Verein und Abteilungen"
+    EVENTS = "events", "Veranstaltungen"
     NOTIFICATIONS = "notifications", "Benachrichtigungen"
     ADMIN = "admin", "Technische Verwaltung"
 

@@ -1,0 +1,18 @@
+{% extends "layouts/page.html" %}
+{% load events help %}
+{% block title %}{% if is_new %}{{ catalog.singular }} anlegen{% else %}{{ catalog.singular }} „{{ name }}“{% endif %}{% endblock %}
+{% block width %}narrow{% endblock %}
+{% block back_url %}{{ list_url }}{% endblock %}
+{% block back_label %}{{ catalog.title }}{% endblock %}
+{% block heading %}{% if is_new %}{{ catalog.singular }} anlegen{% else %}{{ catalog.singular }} „{{ name }}“{% endif %}{% endblock %}
+{% block heading_extra %}{% help_link "veranstaltungen" %}{% endblock %}
+{% block intro %}Für {{ department|organizer_name }}.{% endblock %}
+{% block page %}
+<div class="card bg-base-100 shadow-sm"><div class="card-body">
+  <form method="post" class="flex flex-col gap-4" novalidate>{% csrf_token %}
+    {{ form }}
+    <div class="flex flex-wrap gap-2"><button type="submit" class="btn btn-primary">{% if is_new %}Anlegen{% else %}Speichern{% endif %}</button>
+      <a class="btn" href="{{ list_url }}">Abbrechen</a></div>
+  </form>
+</div></div>
+{% endblock %}

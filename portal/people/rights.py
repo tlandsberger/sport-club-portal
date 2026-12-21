@@ -368,6 +368,42 @@ def can_edit_branding(user: AnyUser, department: Department | None) -> bool:
     return can_configure_department(user, department)
 
 
+# Veranstaltungen. ``department=None`` steht für den Verein als Veranstalter.
+
+
+def can_manage_events(user: AnyUser, department: Department | None) -> bool:
+    """Veranstaltungen des Veranstalters verwalten: Leiter oder Administrator der (aktiven) Abteilung bzw. des Vereins;
+    Vereinsveranstaltungen nur der Verein."""
+    if department is None:
+        return is_club_manager(user)
+    return managed_departments(user).filter(pk=department.pk).exists()
+
+
+def can_configure_events(user: AnyUser, department: Department | None) -> bool:
+    """Arten und Funktionen pflegen: Administrator der Abteilung bzw. Vereinsadministrator."""
+    if department is None:
+        return is_club_admin(user)
+    return can_configure_department(user, department)
+
+
+def is_trainer_for(person: Person, department: Department | None) -> bool:
+    """Übungsleiter des Veranstalters: bei einer Abteilung mit der Rolle in dieser Abteilung, beim Verein mit
+    irgendeiner Rolle Übungsleiter. Rollen in inaktiven Abteilungen zählen nicht."""
+    roles = RoleAssignment.objects.filter(
+        Q(department__isnull=True) | Q(department__is_active=True), person=person, kind=RoleKind.TRAINER
+    )
+    if department is not None:
+        roles = roles.filter(department=department)
+    return roles.exists()
+
+
+def event_organizers(user: AnyUser) -> list[Department | None]:
+    """Veranstalter, deren Veranstaltungen der Benutzer verwaltet: zuerst der Verein (``None``), dann die
+    Abteilungen."""
+    club: list[Department | None] = [None] if can_manage_events(user, None) else []
+    return club + list(managed_departments(user))
+
+
 # Freigaben
 
 

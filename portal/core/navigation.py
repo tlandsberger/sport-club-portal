@@ -58,6 +58,18 @@ def groups(context: Any) -> list[Group]:
                 active=("people:create", "people:detail", "people:edit", "people:department_fields"),
             )
         )
+    if can("can_manage_club") or can("can_manage_any_events"):  # der Verein verwaltet immer
+        manage.items.append(
+            Item(
+                "Veranstaltungen",
+                "bi-calendar-event",
+                "event_list",
+                "Veranstaltungen, Arten und Funktionen.",
+                active=tuple(
+                    f"event_{kind}{suffix}" for kind in ("type", "function") for suffix in ("s", "_create", "_edit")
+                ),
+            )
+        )
     club_pages = (
         "club_appearance",
         "club_departments",

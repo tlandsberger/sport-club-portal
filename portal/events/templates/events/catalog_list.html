@@ -1,0 +1,33 @@
+{% extends "layouts/page.html" %}
+{% load events %}
+{% block title %}{{ catalog.title }} – {{ department|organizer_name }}{% endblock %}
+{% block back_url %}{% url 'event_list' %}{% endblock %}
+{% block back_label %}Veranstaltungen{% endblock %}
+{% block heading %}{{ catalog.title }} – {{ department|organizer_name }}{% endblock %}
+{% block primary %}<a class="btn btn-primary" href="{{ create_url }}"><i class="bi bi-plus-lg" aria-hidden="true"></i> {{ catalog.singular }} anlegen</a>{% endblock %}
+{% block intro %}{{ catalog.intro }}{% endblock %}
+{% block page %}
+<section class="card bg-base-100 shadow-sm" aria-labelledby="h-liste"><div class="card-body">
+  <h2 class="card-title" id="h-liste">{{ rows|length }} {% if rows|length == 1 %}{{ catalog.singular }}{% else %}{{ catalog.title }}{% endif %}</h2>
+  {% if rows %}
+  <form id="reihenfolge" method="post" action="{{ sort_url }}" hidden>{% csrf_token %}</form>
+  <ul class="list" data-sortable-url="{{ sort_url }}">
+    {% for entry, edit_url, delete_url, blocked in rows %}
+    <li class="list-row items-center px-0" id="sort-{{ entry.pk }}">
+      {% include "partials/sort_buttons.html" with pk=entry.pk name=entry.name %}
+      <div class="list-col-grow">
+        <a class="link link-hover font-semibold" href="{{ edit_url }}">{{ entry.name }}</a>
+        {% if not entry.is_active %}<span class="badge badge-ghost badge-sm">inaktiv</span>{% endif %}
+        {% if entry.is_billable %}<span class="badge badge-ghost badge-sm">abrechnungsrelevant</span>{% endif %}
+      </div>
+      {% include "partials/row_delete.html" with pk=entry.pk name=entry.name kind=catalog.singular url=delete_url list_url=list_url confirm=confirm blocked=blocked %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% include "partials/sort_status.html" %}
+  {% else %}
+  <p class="text-base-content/70">Noch keine {{ catalog.title }}.</p>
+  {% endif %}
+</div></section>
+{% endblock %}
+{% block scripts %}{% include "partials/sort_scripts.html" %}{% endblock %}

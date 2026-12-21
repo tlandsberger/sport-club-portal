@@ -50,6 +50,7 @@ INSTALLED_APPS = [
     "portal.club",
     "portal.people",
     "portal.notifications",
+    "portal.events",
     "portal.help",
     "django.contrib.admin",
     "django.contrib.auth",
@@ -104,6 +105,7 @@ TEMPLATES = [
                 "portal.core.context_processors.portal",
                 "portal.club.context_processors.club",
                 "portal.people.context_processors.people",
+                "portal.events.context_processors.events",
             ],
         },
     }
