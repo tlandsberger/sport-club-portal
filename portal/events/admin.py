@@ -7,8 +7,10 @@ from django.http import HttpRequest
 
 from portal.core.admin import PortalAdmin, ReadOnlyAdmin
 
-from . import registration, services, trainers
+from . import closures, registration, services, trainers
 from .models import (
+    Closure,
+    ClosurePeriod,
     Event,
     EventFavorite,
     EventFunction,
@@ -79,6 +81,13 @@ class EventAdmin(PortalAdmin):
         fields = (*super().get_readonly_fields(request, obj), "registration_fields")
         return (*fields, "department") if obj else fields
 
+    def save_model(self, request: HttpRequest, obj: Any, form: forms.ModelForm, change: bool) -> None:
+        """Änderungen laufen über ``services.update_event`` (Protokoll, Nachrücken bei höherer Höchstzahl, Haken)."""
+        old = Event.objects.filter(pk=obj.pk).first() if change else None
+        super().save_model(request, obj, form, change)
+        if old is not None:
+            services.update_event(obj, services.event_snapshot(old), by=request.user)
+
     def has_delete_permission(self, request: HttpRequest, obj: Any = None) -> bool:
         """Veranstaltungen mit Anmeldungen lassen sich nicht löschen (Termine absagen)."""
         return super().has_delete_permission(request, obj) and not (obj and services.has_registrations(obj))
@@ -117,6 +126,8 @@ class OccurrenceAdmin(PortalAdmin):
         "ends_at",
         "cancelled_at",
         "cancel_reason",
+        "closure_period",
+        "closure_exempt",
         "is_modified",
     )
     list_display = ("event", "starts_at", "cancelled_at", "is_modified")
@@ -127,6 +138,12 @@ class OccurrenceAdmin(PortalAdmin):
     def get_readonly_fields(self, request: HttpRequest, obj: Any = None) -> Any:
         fields = super().get_readonly_fields(request, obj)
         return (*fields, *self.service_fields) if obj else fields
+
+    def save_model(self, request: HttpRequest, obj: Any, form: forms.ModelForm, change: bool) -> None:
+        """Zählen Übungsleiter nicht mehr zur Höchstzahl, rücken Wartende nach (wie ``services.update_occurrence``)."""
+        super().save_model(request, obj, form, change)
+        if change and "trainers_count" in form.changed_data:
+            registration.promote(obj, by=request.user)
 
 
 class CriteriaAdmin(ReadOnlyAdmin):
@@ -204,3 +221,26 @@ class ScheduleTrainerAdmin(ReadOnlyAdmin):
 
     def remove(self, request: HttpRequest, obj: Any) -> None:
         trainers.remove_schedule_trainer(obj, request.user)
+
+
+@admin.register(Closure)
+class ClosureAdmin(ReadOnlyAdmin):
+    """Ferien und Feiertage entstehen im Portal (Abgleich mit den Terminen); hier nur ansehen und löschen."""
+
+    list_display = ("name", "department")
+    list_filter = ("department",)
+    search_fields = ("name",)
+
+    def remove(self, request: HttpRequest, obj: Any) -> None:
+        closures.delete_closure(obj, request.user)
+
+
+@admin.register(ClosurePeriod)
+class ClosurePeriodAdmin(ReadOnlyAdmin):
+    list_display = ("name", "closure", "first", "last")
+    list_filter = ("closure__department",)
+    search_fields = ("name", "closure__name")
+    list_select_related = ("closure",)
+
+    def remove(self, request: HttpRequest, obj: Any) -> None:
+        closures.delete_periods([obj], request.user)

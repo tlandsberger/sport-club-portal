@@ -744,7 +744,9 @@ def section(user: Any, occurrence: Occurrence) -> TrainerSection:
 
 
 def _future(schedule: Schedule) -> QuerySet[Occurrence]:
-    return schedule.occurrences.filter(starts_at__gt=timezone.now(), cancelled_at__isnull=True).select_related("event")
+    """Künftige Termine des Zeitplans; wegen Ferien abgesagte zählen mit, sie können wieder stattfinden."""
+    active = Q(cancelled_at__isnull=True) | Q(closure_period__isnull=False)
+    return schedule.occurrences.filter(active, starts_at__gt=timezone.now()).select_related("event")
 
 
 def save_schedule_trainer(schedule: Schedule, person: Person, function: EventFunction, by: Any) -> ScheduleTrainer:

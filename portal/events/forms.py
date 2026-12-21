@@ -11,9 +11,10 @@ from django.utils import timezone
 from portal.club.models import Department
 from portal.people.models import FieldDefinition, FieldType, Gender, Person
 
-from . import organizers, schedules, services, targeting, trainers
+from . import closures, organizers, schedules, services, targeting, trainers
 from .models import (
     MAX_HOURS_BEFORE,
+    Closure,
     Criteria,
     Event,
     EventFunction,
@@ -285,6 +286,48 @@ class EventCreateForm(EventForm):
         return mode, None, None
 
 
+class ClosurePeriodForm(forms.Form):
+    """Zeitraum von Hand anlegen."""
+
+    layout = (("first", "last"),)
+
+    closure_name = forms.CharField(
+        label="Eintrag",
+        max_length=100,
+        help_text="Zum Beispiel „Herbstferien“ oder „Feiertage“.",
+        widget=forms.TextInput(attrs={"list": "eintraege"}),
+    )
+    name = forms.CharField(label="Bezeichnung", max_length=200)
+    first = forms.DateField(label="Von", widget=DATE_WIDGET)
+    last = forms.DateField(label="Bis", widget=DATE_WIDGET)
+
+    def clean(self) -> dict[str, Any]:
+        data: dict[str, Any] = super().clean() or {}
+        if data.get("first") and data.get("last") and data["last"] < data["first"]:
+            self.add_error("last", "Das Ende liegt vor dem Beginn.")
+        return data
+
+
+class ClosureImportForm(forms.Form):
+    """Kalenderdatei hochladen; die gelesenen Zeilen stehen danach in ``rows``."""
+
+    file = forms.FileField(
+        label="Kalenderdatei (.ics, höchstens 1 MB)",
+        widget=forms.FileInput(attrs={"accept": ".ics,text/calendar"}),
+    )
+    rows: list[closures.Row]
+
+    def clean_file(self) -> Any:
+        upload = self.cleaned_data["file"]
+        if upload.size > closures.MAX_BYTES:
+            raise forms.ValidationError("Die Datei ist zu groß (höchstens 1 MB).")
+        try:
+            self.rows = closures.parse(upload.read())
+        except closures.ClosureFileError as error:
+            raise forms.ValidationError(str(error)) from error
+        return upload
+
+
 class ScheduleForm(forms.ModelForm):
     layout = (
         ("start_time", "end_time"),
@@ -302,6 +345,23 @@ class ScheduleForm(forms.ModelForm):
             "valid_until": DATE_WIDGET,
         }
 
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        department_id = self.instance.event.department_id
+        entries = Closure.objects.filter(Q(department__isnull=True) | Q(department=department_id))
+        if not entries.exists():
+            return
+        field = forms.ModelMultipleChoiceField(
+            label="Fällt aus in",
+            queryset=entries.select_related("department"),
+            required=False,
+            widget=forms.CheckboxSelectMultiple,
+            initial=list(self.instance.closures.all()) if self.instance.pk else [],
+        )
+        if department_id is not None:
+            field.label_from_instance = lambda obj: f"{obj} ({organizer_name(obj.department)})"  # type: ignore[method-assign]
+        self.fields["closures"] = field
+
     def clean(self) -> dict[str, Any]:
         data: dict[str, Any] = super().clean() or {}
         if data.get("repeat") == Repeat.MONTH:
@@ -312,6 +372,9 @@ class ScheduleForm(forms.ModelForm):
         if opens is not None and closes is not None and closes >= opens:
             self.add_error("closes_hours_before", "Die Anmeldung muss nach dem Öffnen schließen.")
         return data
+
+
+OUT_OF_RANGE = "Gib ein Datum ab 1900 an."
 
 
 class OccurrenceForm(forms.Form):
@@ -349,8 +412,12 @@ class OccurrenceForm(forms.Form):
         day, start, end = data.get("date"), data.get("start_time"), data.get("end_time")
         if start and end and end <= start:
             self.add_error("end_time", END_BEFORE_START)
+        if day and day < schedules.FIRST_DAY:
+            self.add_error("date", OUT_OF_RANGE)
+            return data
         if day and day != self.current_day and day > schedules.horizon():
             self.add_error("date", services.TOO_FAR)
+            return data
         window = data
         if self.occurrence and day and start:
             # Prüfen, was gespeichert wird: Ein verschobener Beginn nimmt das Anmeldefenster mit.

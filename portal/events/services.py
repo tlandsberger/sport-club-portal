@@ -20,9 +20,12 @@ from portal.core import audit
 from portal.core.models import Area
 from portal.people.models import FieldDefinition
 
+from . import closures as closure_service
 from . import hooks, registration, schedules, targeting, trainers
 from .models import (
     CatalogEntry,
+    Closure,
+    ClosurePeriod,
     Criteria,
     Event,
     EventFunction,
@@ -291,21 +294,28 @@ def delete_event(event: Event, by: Any) -> None:
 
 
 @transaction.atomic
-def save_schedule(schedule: Schedule, before: dict[str, Any], *, by: Any) -> list[Occurrence]:
-    """Zeitplan anlegen (``before`` leer) oder ändern und die Termine erzeugen. Liefert die zukünftigen Termine, die
-    eine Änderung nicht ersetzen konnte."""
+def save_schedule(
+    schedule: Schedule, before: dict[str, Any], *, by: Any, closures: list[Closure] | None = None
+) -> list[Occurrence]:
+    """Zeitplan anlegen (``before`` leer) oder ändern und die Termine erzeugen. ``closures``: „Fällt aus in“
+    (``None`` lässt die Auswahl). Liefert die zukünftigen Termine, die eine Änderung nicht ersetzen konnte."""
     schedule.full_clean()
     is_new = schedule.pk is None
     schedule.save()
+    # Vor dem Erzeugen: Neue Termine entstehen gleich abgesagt, wenn sie in die Ferien fallen.
+    closures_changed = closures is not None and closure_service.assign(schedule, closures, by)
     after = schedule_snapshot(schedule)
     if is_new:
         _log("schedule_create", f"Zeitplan für {_event_text(schedule.event)} angelegt", by, {}, after, Schedule)
         schedules.generate(schedule)
         return []
-    if not audit.diff(before, after):
-        return []
-    _log("schedule_update", f"Zeitplan für {_event_text(schedule.event)} geändert", by, before, after, Schedule)
-    return schedules.regenerate(schedule)
+    kept: list[Occurrence] = []
+    if audit.diff(before, after):
+        _log("schedule_update", f"Zeitplan für {_event_text(schedule.event)} geändert", by, before, after, Schedule)
+        kept = schedules.regenerate(schedule)
+    if closures_changed:
+        closure_service.sync([schedule], by=by)
+    return kept
 
 
 @transaction.atomic
@@ -378,49 +388,66 @@ def update_occurrence(occurrence: Occurrence, fields: dict[str, Any], by: Any) -
         registration.promote(occurrence, by=by)
 
 
-def _cancel(occurrence: Occurrence, by: Any, reason: str) -> bool:
-    if occurrence.is_cancelled:
+def _cancel(occurrence: Occurrence, by: Any, reason: str, closure_period: ClosurePeriod | None = None) -> bool:
+    """Liefert, ob der Termin neu abgesagt ist. Eine Absage von Hand übernimmt eine Absage durch Ferien: Sie bleibt
+    dann auch ohne den Zeitraum bestehen."""
+    taken_over = closure_period is None and occurrence.closure_period_id is not None
+    if occurrence.is_cancelled and not taken_over:
         return False
-    occurrence.cancelled_at = timezone.now()
+    newly = not occurrence.is_cancelled
+    occurrence.cancelled_at = occurrence.cancelled_at or timezone.now()
     occurrence.cancel_reason = reason
-    occurrence.save(update_fields=["cancelled_at", "cancel_reason"])
+    occurrence.closure_period = closure_period
+    occurrence.save(update_fields=["cancelled_at", "cancel_reason", "closure_period"])
     changes = {"Grund": ["", reason]} if reason else {}
     audit.log(Area.EVENTS, "occurrence_cancel", f"Termin „{occurrence}“ abgesagt", actor=by, changes=changes)
-    return True
+    return newly
 
 
-def cancel(occurrence: Occurrence, by: Any, *, reason: str = "", notify: bool = True) -> None:
+def cancel(
+    occurrence: Occurrence,
+    by: Any,
+    *,
+    reason: str = "",
+    notify: bool = True,
+    closure_period: ClosurePeriod | None = None,
+) -> None:
     with transaction.atomic():
-        done = _cancel(occurrence, by, reason)
+        done = _cancel(occurrence, by, reason, closure_period)
     if done and notify:
         hooks.emit("cancelled", occurrence=occurrence, by=by)
 
 
 def cancel_range(event: Event, first: date, last: date, by: Any, *, reason: str = "") -> int:
-    """Alle noch nicht beendeten Termine vom ``first`` bis ``last`` absagen; liefert ihre Zahl."""
+    """Alle noch nicht beendeten Termine vom ``first`` bis ``last`` absagen; liefert ihre Zahl (einschließlich der
+    wegen Ferien ausgefallenen, die damit von Hand abgesagt sind)."""
     with transaction.atomic():
         found = event.occurrences.filter(
-            cancelled_at__isnull=True,
+            Q(cancelled_at__isnull=True) | Q(closure_period__isnull=False),
             ends_at__gt=timezone.now(),
             starts_at__gte=schedules.local_datetime(first, time.min),
             starts_at__lte=schedules.local_datetime(last, time.max),
         ).select_related("event")
-        cancelled = [occurrence for occurrence in found if _cancel(occurrence, by, reason)]
+        affected = list(found)
+        cancelled = [occurrence for occurrence in affected if _cancel(occurrence, by, reason)]
     for occurrence in cancelled:
         hooks.emit("cancelled", occurrence=occurrence, by=by)
-    return len(cancelled)
+    return len(affected)
 
 
-def uncancel(occurrence: Occurrence, by: Any) -> None:
-    """Die Absage zurücknehmen: Der Termin findet statt."""
+def uncancel(occurrence: Occurrence, by: Any, *, notify: bool = True, exempt: bool = False) -> None:
+    """Die Absage zurücknehmen: Der Termin findet statt. ``exempt``: trotz Ferien, der Abgleich sagt ihn nicht
+    wieder ab."""
     with transaction.atomic():
         if not occurrence.is_cancelled:
             return
         occurrence.cancelled_at = None
         occurrence.cancel_reason = ""
-        occurrence.save(update_fields=["cancelled_at", "cancel_reason"])
+        occurrence.closure_period = None
+        occurrence.closure_exempt = occurrence.closure_exempt or exempt
+        occurrence.save(update_fields=["cancelled_at", "cancel_reason", "closure_period", "closure_exempt"])
         audit.log(Area.EVENTS, "occurrence_uncancel", f"Termin „{occurrence}“ findet statt", actor=by)
-    if _not_over(occurrence):
+    if notify and _not_over(occurrence):
         hooks.emit("uncancelled", occurrence=occurrence, by=by)
 
 

@@ -130,6 +130,18 @@ urlpatterns = [
         views.target_group_template_delete,
         name="target_group_template_delete",
     ),
+    path("veranstalter/<str:scope>/ferien-und-feiertage/", views.closure_list, name="closure_list"),
+    path("veranstalter/<str:scope>/ferien-und-feiertage/import/", views.closure_import, name="closure_import"),
+    path(
+        "veranstalter/<str:scope>/ferien-und-feiertage/zeitraum/<int:pk>/loeschen/",
+        views.closure_period_delete,
+        name="closure_period_delete",
+    ),
+    path(
+        "veranstalter/<str:scope>/ferien-und-feiertage/<int:pk>/loeschen/",
+        views.closure_delete,
+        name="closure_delete",
+    ),
     *_catalog("arten", "event_type", views.TYPES),
     *_catalog("funktionen", "event_function", views.FUNCTIONS),
 ]

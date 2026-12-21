@@ -5,7 +5,10 @@ Namen: ``cancelled``, ``uncancelled`` (``occurrence``, ``by``), ``changed`` (zus
 Zielgruppe bei „Empfehlung“), ``handed_over`` (``participation`` der neuen Person, ``previous_person``, ``by``:
 übertragen oder vertreten), ``trainer_missing`` (``occurrence``, ``by``: vor dem Termin der letzte abrechnungsrelevante
 Übungsleiter ausgetragen), ``function_changed`` (``participation``, ``by``, ``action``: „assigned“ oder „removed“, wenn
-jemand anderes die Person einteilt oder austrägt; erst nach dem Commit). Ohne Registrierung passiert nichts; ein Fehler
+jemand anderes die Person einteilt oder austrägt; erst nach dem Commit), ``closures_changed`` (``cancelled`` und
+``restored`` als Listen aus (Termin, Name des Eintrags, Name des Zeitraums), ``by``: ein gebündelter Haken je
+Abgleich mit Ferien und
+Feiertagen statt ``cancelled``/``uncancelled``; erst nach dem Commit). Ohne Registrierung passiert nichts; ein Fehler
 in einem Callback wird nicht abgefangen.
 """
 

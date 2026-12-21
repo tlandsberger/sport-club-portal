@@ -5,17 +5,31 @@ Zeiten sind Ortszeit (``Europe/Berlin``), auch über die Zeitumstellung.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from datetime import UTC, date, datetime, time, timedelta
 
 from django.db import transaction
 from django.db.models import F, Q
 from django.utils import timezone
 
-from .models import Occurrence, Participation, ParticipationStatus, Repeat, Schedule, ScheduleTrainer
+from .models import (
+    ClosurePeriod,
+    Occurrence,
+    Participation,
+    ParticipationStatus,
+    Repeat,
+    Schedule,
+    ScheduleTrainer,
+)
 
 HORIZON_MONTHS = 12
 ONE_DAY = timedelta(days=1)
+# Tage, mit denen sich rechnen lässt (Zeitzone, Nachbartage); Eingaben außerhalb sind Fehler bzw. fallen auf heute.
+FIRST_DAY, LAST_DAY = date(1900, 1, 1), date(9998, 12, 31)
+
+
+def in_range(day: date) -> bool:
+    return FIRST_DAY <= day <= LAST_DAY
 
 
 def horizon(today: date | None = None) -> date:
@@ -64,10 +78,31 @@ def schedule_dates(schedule: Schedule, start: date, end: date) -> Iterator[date]
         day += timedelta(weeks=1)
 
 
+def closure_periods(schedule_ids: Iterable[int]) -> dict[int, list[ClosurePeriod]]:
+    """Zeiträume je Zeitplan aus den gewählten Einträgen („Fällt aus in“)."""
+    rows = Schedule.closures.through.objects.filter(schedule_id__in=list(schedule_ids)).values_list(
+        "schedule_id", "closure_id"
+    )
+    selected: dict[int, set[int]] = {}
+    for schedule_id, closure_id in rows:
+        selected.setdefault(schedule_id, set()).add(closure_id)
+    if not selected:
+        return {}
+    wanted = set().union(*selected.values())
+    periods = list(ClosurePeriod.objects.filter(closure_id__in=wanted).select_related("closure"))
+    return {key: [item for item in periods if item.closure_id in ids] for key, ids in selected.items()}
+
+
+def covering(periods: Iterable[ClosurePeriod], day: date) -> ClosurePeriod | None:
+    """Der erste Zeitraum, in dem ``day`` liegt."""
+    return next((period for period in periods if period.first <= day <= period.last), None)
+
+
 @transaction.atomic
 def generate(schedule: Schedule, today: date | None = None) -> int:
     """Fehlende Termine von heute (bzw. „Gültig ab“) bis zum Horizont anlegen; liefert deren Zahl. Heute entsteht
-    kein Termin, dessen Beginn schon vorbei ist."""
+    kein Termin, dessen Beginn schon vorbei ist. Fällt ein Termin in Ferien oder auf einen Feiertag, entsteht er
+    abgesagt (ohne Haken: Es gibt noch niemanden, der davon wissen muss)."""
     today = today or timezone.localdate()
     end = horizon(today)
     start = max(schedule.valid_from, today)
@@ -77,6 +112,7 @@ def generate(schedule: Schedule, today: date | None = None) -> int:
     existing = set(schedule.occurrences.filter(scheduled_on__gte=start).values_list("scheduled_on", flat=True))
     now = timezone.now()
     current_day = timezone.localdate()
+    periods = closure_periods([schedule.pk]).get(schedule.pk, [])
     new = []
     for day in schedule_dates(schedule, start, end):
         if day in existing:
@@ -84,6 +120,7 @@ def generate(schedule: Schedule, today: date | None = None) -> int:
         starts_at = local_datetime(day, schedule.start_time)
         if day == current_day and starts_at <= now:
             continue
+        closed = covering(periods, day)
         new.append(
             Occurrence(
                 event_id=schedule.event_id,
@@ -93,6 +130,9 @@ def generate(schedule: Schedule, today: date | None = None) -> int:
                 ends_at=local_datetime(day, schedule.end_time),
                 registration_opens_at=hours_before(starts_at, schedule.opens_hours_before),
                 registration_closes_at=hours_before(starts_at, schedule.closes_hours_before),
+                closure_period=closed,
+                cancelled_at=now if closed else None,
+                cancel_reason=closed.name if closed else "",
             )
         )
     Occurrence.objects.bulk_create(new)
@@ -103,17 +143,30 @@ def generate(schedule: Schedule, today: date | None = None) -> int:
 
 
 def _add_trainers(schedule: Schedule, days: list[date]) -> None:
-    """Die fest eingeteilten Übungsleiter des Zeitplans mit ihrer Funktion an neuen Terminen eintragen. Protokolliert
-    ist die feste Einteilung selbst (``trainers.save_schedule_trainer``)."""
-    fixed = list(schedule.trainers.values_list("person_id", "function_id"))
-    if not fixed or not days:
+    """Die fest eingeteilten Übungsleiter des Zeitplans mit ihrer Funktion an neuen Terminen eintragen, soweit sie die
+    Funktion noch übernehmen dürfen (``trainers.function_unavailable``). Fällt dadurch jeder abrechnungsrelevante weg,
+    bekommen die neuen, nicht abgesagten Termine „Übungsleiter fehlt“ (wie ``trainers._update_missing``, ohne
+    Nachricht; die Erinnerung vor dem Termin folgt). Protokolliert ist die feste Einteilung selbst
+    (``trainers.save_schedule_trainer``)."""
+    from . import trainers
+
+    if not days:
         return
-    created = schedule.occurrences.filter(scheduled_on__in=days).values_list("pk", flat=True)
+    available, unavailable = trainers.available_schedule_trainers(schedule)
+    if not available and not unavailable:
+        return
+    created = list(schedule.occurrences.filter(scheduled_on__in=days).values_list("pk", flat=True))
     Participation.objects.bulk_create(
-        Participation(occurrence_id=pk, person_id=person_id, function_id=function_id)
+        Participation(occurrence_id=pk, person_id=entry.person_id, function_id=entry.function_id)
         for pk in created
-        for person_id, function_id in fixed
+        for entry in available
     )
+    lost_billable = any(entry.function.is_billable for entry in unavailable)
+    if lost_billable and not any(entry.function.is_billable for entry in available):
+        now = timezone.now()
+        Occurrence.objects.filter(pk__in=created, cancelled_at__isnull=True, starts_at__gt=now).update(
+            trainer_missing_since=now
+        )
 
 
 def ensure_generated(today: date | None = None) -> None:
@@ -131,9 +184,11 @@ def ensure_generated(today: date | None = None) -> None:
 def is_touched(occurrence: Occurrence) -> bool:
     """Hat der Termin etwas, das beim Neu-Erzeugen nicht verloren gehen darf? Dazu zählen Teilnahmen, die nicht
     abgemeldet sind, ausgetragene Übungsleiter, bestätigte Stunden und „Übungsleiter fehlt“. Die fest eingeteilten
-    Übungsleiter des Zeitplans mit ihrer Funktion zählen nicht: Sie entstehen beim Neu-Erzeugen wieder."""
+    Übungsleiter des Zeitplans mit ihrer Funktion zählen nicht: Sie entstehen beim Neu-Erzeugen wieder. Eine Absage
+    durch Ferien zählt nicht (der Abgleich verwaltet sie), „Findet doch statt“ dagegen schon."""
     if (
-        occurrence.is_cancelled
+        (occurrence.is_cancelled and occurrence.closure_period_id is None)
+        or occurrence.closure_exempt
         or occurrence.is_modified
         or occurrence.trainers_count is not None
         or occurrence.custom_target_groups

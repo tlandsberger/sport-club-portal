@@ -30,10 +30,22 @@ from portal.people import rights
 from portal.people.models import Person
 
 from . import agenda as agenda_service
-from . import organizers, participants, registration, schedules, services, targeting, trainers, visibility
+from . import (
+    closures,
+    organizers,
+    participants,
+    registration,
+    schedules,
+    services,
+    targeting,
+    trainers,
+    visibility,
+)
 from .forms import (
     CancelForm,
     CancelRangeForm,
+    ClosureImportForm,
+    ClosurePeriodForm,
     EventCreateForm,
     EventForm,
     EventFunctionForm,
@@ -47,6 +59,8 @@ from .forms import (
 )
 from .models import (
     CatalogEntry,
+    Closure,
+    ClosurePeriod,
     Criteria,
     Event,
     EventFunction,
@@ -210,6 +224,129 @@ def catalog_sort(request: HttpRequest, scope: str, *, catalog: Catalog) -> HttpR
     )
 
 
+# Ferien und Feiertage
+
+
+def _closure_organizer(request: HttpRequest, scope: str) -> Department | None:
+    department = organizers.parse_scope(scope)
+    _require(request, department)
+    return department
+
+
+def _closure_page(
+    request: HttpRequest, scope: str, department: Department | None, form: ClosurePeriodForm
+) -> HttpResponse:
+    entries = Closure.objects.filter(department=department).prefetch_related("periods")
+    return render(
+        request,
+        "events/closure_list.html",
+        {
+            "department": department,
+            "scope": scope,
+            "entries": entries,
+            "form": form,
+            "list_url": reverse("closure_list", args=[scope]),
+            "confirm": request.GET.get("loeschen", ""),
+        },
+    )
+
+
+@login_required
+def closure_list(request: HttpRequest, scope: str) -> HttpResponse:
+    department = _closure_organizer(request, scope)
+    form = ClosurePeriodForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        data = form.cleaned_data
+        period = closures.add_period(
+            department, data["closure_name"], data["name"], data["first"], data["last"], request.user
+        )
+        messages.success(request, f"Zeitraum „{period.name}“ angelegt.")
+        return redirect("closure_list", scope)
+    return _closure_page(request, scope, department, form)
+
+
+CLOSURE_SESSION_KEY = "events_closure_import"
+
+
+def _stored_rows(request: HttpRequest, scope: str) -> list[closures.Row]:
+    """Zeilen der hochgeladenen Datei aus der Sitzung, nur für denselben Veranstalter."""
+    state = request.session.get(CLOSURE_SESSION_KEY)
+    if not isinstance(state, dict) or state.get("scope") != scope:
+        return []
+    return [
+        closures.Row(name, date.fromisoformat(first), date.fromisoformat(last), uid, recurring)
+        for name, first, last, uid, recurring in state["rows"]
+    ]
+
+
+@login_required
+def closure_import(request: HttpRequest, scope: str) -> HttpResponse:
+    department = _closure_organizer(request, scope)
+    step = request.POST.get("step", "")
+    rows = _stored_rows(request, scope)
+    form = ClosureImportForm()
+    if step == "upload":
+        form = ClosureImportForm(request.POST, request.FILES)
+        if form.is_valid():
+            request.session[CLOSURE_SESSION_KEY] = {
+                "scope": scope,
+                "rows": [
+                    [row.name, row.first.isoformat(), row.last.isoformat(), row.uid, row.recurring] for row in form.rows
+                ],
+            }
+            return redirect("closure_import", scope)
+        rows = []
+    elif step == "apply":
+        if not rows:
+            return redirect("closure_import", scope)
+        count = closures.import_rows(department, rows, request.user)
+        del request.session[CLOSURE_SESSION_KEY]
+        messages.success(request, f"{count} {'Zeitraum' if count == 1 else 'Zeiträume'} übernommen.")
+        return redirect("closure_list", scope)
+    elif step == "reset":
+        request.session.pop(CLOSURE_SESSION_KEY, None)
+        return redirect("closure_import", scope)
+    return render(
+        request,
+        "events/closure_import.html",
+        {
+            "department": department,
+            "scope": scope,
+            "form": form,
+            "preview": closures.preview(department, rows) if rows else None,
+        },
+    )
+
+
+@require_POST
+@login_required
+def closure_period_delete(request: HttpRequest, scope: str, pk: int) -> HttpResponse:
+    department = _closure_organizer(request, scope)
+    period = get_object_or_404(
+        ClosurePeriod.objects.select_related("closure__department"), pk=pk, closure__department=department
+    )
+    list_url = reverse("closure_list", args=[scope])
+    if "confirmed" not in request.POST:  # ohne JavaScript: erst die Rückfrage zeigen
+        return redirect(f"{list_url}?loeschen=z{period.pk}")
+    closures.delete_periods([period], request.user)
+    messages.success(request, f"Zeitraum „{period.name}“ gelöscht.")
+    return redirect(list_url)
+
+
+@require_POST
+@login_required
+def closure_delete(request: HttpRequest, scope: str, pk: int) -> HttpResponse:
+    department = _closure_organizer(request, scope)
+    closure = get_object_or_404(Closure.objects.select_related("department"), pk=pk, department=department)
+    list_url = reverse("closure_list", args=[scope])
+    if "confirmed" not in request.POST:
+        return redirect(f"{list_url}?loeschen=e{closure.pk}")
+    name = closure.name
+    closures.delete_closure(closure, request.user)
+    messages.success(request, f"Eintrag „{name}“ gelöscht.")
+    return redirect(list_url)
+
+
 # Veranstaltungen
 
 PAST_SHOWN = 20
@@ -285,6 +422,7 @@ def event_list(request: HttpRequest) -> HttpResponse:
             "sections": sections,
             "selected": selected,
             "filters": [(item, organizers.scope_of(item)) for item in available] if len(available) > 1 else [],
+            "manageable": [(item, organizers.scope_of(item)) for item in available],
             "configurable": [
                 (item, organizers.scope_of(item))
                 for item in available
@@ -397,7 +535,8 @@ def schedule_form(request: HttpRequest, pk: int, schedule_pk: int | None = None)
         before = services.schedule_snapshot(schedule)
     form = ScheduleForm(request.POST or None, instance=schedule)
     if request.method == "POST" and form.is_valid():
-        kept = services.save_schedule(schedule, before, by=request.user)
+        chosen = list(form.cleaned_data.get("closures", []))
+        kept = services.save_schedule(schedule, before, by=request.user, closures=chosen)
         messages.success(request, "Zeitplan gespeichert.")
         _warn_kept(request, kept)
         return redirect("event_detail", event.pk)
@@ -533,7 +672,7 @@ def occurrence_uncancel(request: HttpRequest, pk: int) -> HttpResponse:
     occurrence = _lead_occurrence(request, pk)
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
-    services.uncancel(occurrence, request.user)
+    closures.exempt(occurrence, request.user)
     messages.success(request, "Der Termin findet statt.")
     return redirect(_after_lead(request, occurrence))
 
@@ -943,6 +1082,7 @@ def occurrence_register(request: HttpRequest, pk: int, person_pk: int) -> HttpRe
             "form": form,
             "error": error,
             "next": target,
+            "missing": "" if error else targeting.missing_value(occurrence, person),
             "full": occurrence.event.capacity is not None
             and registration.taken(occurrence) >= occurrence.event.capacity,
         },
@@ -1254,9 +1394,10 @@ def _month(value: str) -> date:
     """„JJJJ-MM“ aus der URL, sonst der aktuelle Monat."""
     year, _, month = value.partition("-")
     try:
-        return date(int(year), int(month), 1)
+        found = date(int(year), int(month), 1)
     except ValueError:
-        return timezone.localdate().replace(day=1)
+        found = None
+    return found if found and schedules.in_range(found) else timezone.localdate().replace(day=1)
 
 
 @login_required
@@ -1291,6 +1432,8 @@ def day_plan(request: HttpRequest) -> HttpResponse:
     try:
         day = date.fromisoformat(request.GET.get("tag", ""))
     except ValueError:
+        day = timezone.localdate()
+    if not schedules.in_range(day):
         day = timezone.localdate()
     schedules.ensure_generated()
     occurrences = trainers.day_plan(request.user, day)

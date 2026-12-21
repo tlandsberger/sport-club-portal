@@ -1,10 +1,11 @@
 {% extends "layouts/page.html" %}
-{% load static %}
+{% load help static %}
 {% block title %}{% if is_new %}Zeitplan anlegen{% else %}Zeitplan bearbeiten{% endif %}{% endblock %}
 {% block width %}narrow{% endblock %}
 {% block back_url %}{% url 'event_detail' event.pk %}{% endblock %}
 {% block back_label %}{{ event.title }}{% endblock %}
 {% block heading %}{% if is_new %}Zeitplan anlegen{% else %}Zeitplan bearbeiten{% endif %}{% endblock %}
+{% block heading_extra %}{% help_link "veranstaltungen" %}{% endblock %}
 {% block intro %}{% if is_new %}Die Termine entstehen für die nächsten 12 Monate.{% else %}Zukünftige Termine entstehen neu. Abgesagte und geänderte Termine bleiben, wie sie sind.{% endif %}{% endblock %}
 {% block page %}
 <div class="card bg-base-100 shadow-sm"><div class="card-body">
@@ -18,6 +19,7 @@
       <div class="grid gap-x-4 sm:grid-cols-2">{{ form.start_time.as_field_group }}{{ form.end_time.as_field_group }}</div>
       <div class="grid gap-x-4 sm:grid-cols-2">{{ form.valid_from.as_field_group }}{{ form.valid_until.as_field_group }}</div>
       <div class="grid gap-x-4 sm:grid-cols-2">{{ form.opens_hours_before.as_field_group }}{{ form.closes_hours_before.as_field_group }}</div>
+      {% if form.closures %}{{ form.closures.as_field_group }}{% endif %}
     </div>
     <div class="flex flex-wrap gap-2"><button type="submit" class="btn btn-primary">{% if is_new %}Anlegen{% else %}Speichern{% endif %}</button>
       <a class="btn" href="{% url 'event_detail' event.pk %}">Abbrechen</a></div>

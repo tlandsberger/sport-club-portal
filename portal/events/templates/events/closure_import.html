@@ -1,0 +1,46 @@
+{% extends "layouts/page.html" %}
+{% load events help %}
+{% block title %}Kalender importieren – {{ department|organizer_name }}{% endblock %}
+{% block width %}narrow{% endblock %}
+{% block back_url %}{% url 'closure_list' scope %}{% endblock %}
+{% block back_label %}Ferien und Feiertage{% endblock %}
+{% block heading %}Kalender importieren – {{ department|organizer_name }}{% endblock %}
+{% block heading_extra %}{% help_link "veranstaltungen" %}{% endblock %}
+{% block intro %}{% if preview %}Vorschau. Es wird noch nichts gespeichert.{% else %}Ferien und Feiertage aus einer iCal-Datei übernehmen.{% endif %}{% endblock %}
+{% block page %}
+{% if preview %}
+<div class="flex flex-col gap-4">
+  {% if preview.recurring %}
+  <div class="alert alert-soft alert-error" role="alert"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i><span>Wiederholungen werden nicht übernommen, nur der erste Termin: {{ preview.recurring|join:", " }}.</span></div>
+  {% endif %}
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-neu"><div class="card-body">
+    <h2 class="card-title" id="h-neu">Neu ({{ preview.new|length }})</h2>
+    {% include "events/_closure_items.html" with items=preview.new %}
+  </div></section>
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-geaendert"><div class="card-body">
+    <h2 class="card-title" id="h-geaendert">Geändert ({{ preview.changed|length }})</h2>
+    {% include "events/_closure_items.html" with items=preview.changed %}
+  </div></section>
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-vorhanden"><div class="card-body">
+    <h2 class="card-title" id="h-vorhanden">Vorhanden ({{ preview.existing|length }})</h2>
+    {% include "events/_closure_items.html" with items=preview.existing %}
+  </div></section>
+  <div class="flex flex-wrap gap-2">
+    <form method="post">{% csrf_token %}<input type="hidden" name="step" value="apply"><button type="submit" class="btn btn-primary"{% if not preview.new and not preview.changed %} disabled{% endif %}>Importieren</button></form>
+    <form method="post">{% csrf_token %}<input type="hidden" name="step" value="reset"><button type="submit" class="btn btn-ghost">Abbrechen</button></form>
+  </div>
+</div>
+{% else %}
+<div class="card bg-base-100 shadow-sm"><div class="card-body">
+  <form method="post" enctype="multipart/form-data" class="flex flex-col gap-4" novalidate>{% csrf_token %}
+    <input type="hidden" name="step" value="upload">
+    {{ form.file.as_field_group }}
+    <p class="text-sm text-base-content/70">Einträge mit „ferien“ im Namen werden nach Ferienart zusammengefasst, alle anderen landen unter „Feiertage“.</p>
+    <div class="flex flex-wrap gap-2">
+      <button type="submit" class="btn btn-primary">Hochladen</button>
+      <a class="btn" href="{% url 'closure_list' scope %}">Abbrechen</a>
+    </div>
+  </form>
+</div></div>
+{% endif %}
+{% endblock %}

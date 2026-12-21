@@ -146,6 +146,52 @@ class WeekOfMonth(models.IntegerChoices):
 MAX_HOURS_BEFORE = 8784
 
 
+class Closure(models.Model):
+    """Benannte Gruppe von Zeiträumen, in denen Termine ausfallen (z. B. „Herbstferien“), je Veranstalter. Welche
+    Zeitpläne sie nutzen, steht in ``Schedule.closures``."""
+
+    department = models.ForeignKey(
+        "club.Department",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="+",
+        verbose_name="Abteilung",
+        help_text="Leer = Verein.",
+    )
+    name = models.CharField("Name", max_length=100)
+
+    class Meta:
+        ordering = ["name", "pk"]
+        verbose_name = "Ferien-Eintrag"
+        verbose_name_plural = "Ferien und Feiertage"
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class ClosurePeriod(models.Model):
+    """Zeitraum eines Eintrags, ``first`` bis ``last`` einschließlich. ``uid`` stammt aus dem Kalender-Import."""
+
+    closure = models.ForeignKey(Closure, on_delete=models.CASCADE, related_name="periods", verbose_name="Eintrag")
+    name = models.CharField("Bezeichnung", max_length=200)
+    first = models.DateField("Von")
+    last = models.DateField("Bis")
+    uid = models.CharField("Kennung im Kalender", max_length=255, blank=True)
+
+    class Meta:
+        ordering = ["first", "last", "pk"]
+        verbose_name = "Zeitraum"
+        verbose_name_plural = "Zeiträume"
+
+    def __str__(self) -> str:
+        return self.name
+
+    def clean(self) -> None:
+        if self.first and self.last and self.last < self.first:
+            raise ValidationError({"last": "Das Ende liegt vor dem Beginn."})
+
+
 class Schedule(models.Model):
     """Zeitplan einer Veranstaltung; die Termine daraus erzeugt ``schedules.generate``."""
 
@@ -164,6 +210,7 @@ class Schedule(models.Model):
     closes_hours_before = models.PositiveIntegerField(
         "Anmeldung schließt (Stunden vorher)", null=True, blank=True, validators=[MaxValueValidator(MAX_HOURS_BEFORE)]
     )
+    closures = models.ManyToManyField(Closure, blank=True, related_name="schedules", verbose_name="Fällt aus in")
     generated_until = models.DateField("Termine erzeugt bis", null=True, blank=True, editable=False)
 
     class Meta:
@@ -237,6 +284,14 @@ class Occurrence(models.Model):
     is_modified = models.BooleanField("Abweichend", default=False)
     cancelled_at = models.DateTimeField("Abgesagt am", null=True, blank=True)
     cancel_reason = models.CharField("Grund der Absage", max_length=200, blank=True)
+    closure_period = models.ForeignKey(
+        ClosurePeriod,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="occurrences",
+        verbose_name="Abgesagt wegen",
+    )
     closure_exempt = models.BooleanField("Findet trotz Ferien statt", default=False)
     trainer_missing_since = models.DateTimeField("Übungsleiter fehlt seit", null=True, blank=True)
     custom_target_groups = models.BooleanField("Eigene Zielgruppen", default=False)
