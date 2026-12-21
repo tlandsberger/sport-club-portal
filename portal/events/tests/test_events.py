@@ -4,6 +4,7 @@ from datetime import date, time, timedelta
 
 import pytest
 from django.core.exceptions import ValidationError
+from django.db import transaction
 from django.urls import reverse
 from django.utils import timezone
 
@@ -76,20 +77,35 @@ def record(*names):
 # Hooks
 
 
-def test_hooks_order_and_errors():
-    hooks.emit("nobody")
+def test_hooks_order_and_errors(django_capture_on_commit_callbacks):
+    with django_capture_on_commit_callbacks(execute=True):
+        hooks.emit("nobody")
     calls = []
     hooks.connect("x", lambda value: calls.append(("a", value)))
     hooks.connect("x", lambda value: calls.append(("b", value)))
-    hooks.emit("x", value=1)
+    with django_capture_on_commit_callbacks(execute=True):
+        hooks.emit("x", value=1)
     assert calls == [("a", 1), ("b", 1)]
 
     def fail(value):
         raise RuntimeError("kaputt")
 
     hooks.connect("x", fail)
-    with pytest.raises(RuntimeError):
+    with pytest.raises(RuntimeError), django_capture_on_commit_callbacks(execute=True):
         hooks.emit("x", value=2)
+
+
+def test_hooks_fire_only_after_commit(django_capture_on_commit_callbacks):
+    calls = []
+    hooks.connect("x", lambda: calls.append(1))
+    with django_capture_on_commit_callbacks(execute=True):
+        hooks.emit("x")
+        assert calls == []
+    assert calls == [1]
+    with django_capture_on_commit_callbacks(execute=True), pytest.raises(RuntimeError), transaction.atomic():
+        hooks.emit("x")
+        raise RuntimeError("Abbruch")
+    assert calls == [1]
 
 
 # Anlegen
@@ -142,12 +158,14 @@ def test_admin_adds_inactive_department(client_for):
 # Ändern, Absagen
 
 
-def test_update_occurrence_marks_modified_and_emits(turnen):
+def test_update_occurrence_marks_modified_and_emits(turnen, django_capture_on_commit_callbacks):
     occurrence = create(turnen).occurrences.get()
     calls = record("changed")
-    services.update_occurrence(occurrence, {"note": "Matten mitbringen"}, None)
+    with django_capture_on_commit_callbacks(execute=True):
+        services.update_occurrence(occurrence, {"note": "Matten mitbringen"}, None)
     assert occurrence.is_modified and not calls
-    services.update_occurrence(occurrence, {"location": "Stadion"}, None)
+    with django_capture_on_commit_callbacks(execute=True):
+        services.update_occurrence(occurrence, {"location": "Stadion"}, None)
     assert [(name, kwargs["fields"]) for name, kwargs in calls] == [("changed", ["location"])]
     assert calls[0][1]["occurrence"] == occurrence
 
@@ -160,24 +178,29 @@ def test_update_occurrence_without_change_does_nothing(turnen):
     assert "occurrence_update" not in actions()
 
 
-def test_cancel_notify_and_uncancel(turnen):
+def test_cancel_notify_and_uncancel(turnen, django_capture_on_commit_callbacks):
     occurrence = create(turnen).occurrences.get()
     calls = record("cancelled", "uncancelled")
-    services.cancel(occurrence, None, reason="Halle gesperrt")
+    with django_capture_on_commit_callbacks(execute=True):
+        services.cancel(occurrence, None, reason="Halle gesperrt")
     occurrence.refresh_from_db()
     assert occurrence.cancelled_at and occurrence.cancel_reason == "Halle gesperrt"
-    services.cancel(occurrence, None)  # zweimal absagen ändert nichts
-    services.uncancel(occurrence, None)
-    services.uncancel(occurrence, None)
+    with django_capture_on_commit_callbacks(execute=True):
+        services.cancel(occurrence, None)  # zweimal absagen ändert nichts
+    with django_capture_on_commit_callbacks(execute=True):
+        services.uncancel(occurrence, None)
+    with django_capture_on_commit_callbacks(execute=True):
+        services.uncancel(occurrence, None)
     occurrence.refresh_from_db()
     assert occurrence.cancelled_at is None and occurrence.cancel_reason == ""
     assert [name for name, _ in calls] == ["cancelled", "uncancelled"]
     calls.clear()
-    services.cancel(occurrence, None, notify=False)
+    with django_capture_on_commit_callbacks(execute=True):
+        services.cancel(occurrence, None, notify=False)
     assert not calls
 
 
-def test_cancel_range_and_uncancel(turnen):
+def test_cancel_range_and_uncancel(turnen, django_capture_on_commit_callbacks):
     event = create(turnen, "weekly")
     past = Occurrence.objects.create(
         event=event, starts_at=timezone.now() - timedelta(days=2), ends_at=timezone.now() - timedelta(days=2, hours=-1)
@@ -186,14 +209,19 @@ def test_cancel_range_and_uncancel(turnen):
     first, last = today() - timedelta(days=5), today() + timedelta(days=14)
     upcoming = event.occurrences.filter(ends_at__gt=timezone.now())
     inside = [o for o in upcoming if timezone.localtime(o.starts_at).date() <= last]
-    assert services.cancel_range(event, first, last, None) == len(inside) > 0
+    with django_capture_on_commit_callbacks(execute=True):
+        count = services.cancel_range(event, first, last, None)
+    assert count == len(inside) > 0
     assert len(calls) == len(inside)
-    assert services.cancel_range(event, first, last, None) == 0
+    with django_capture_on_commit_callbacks(execute=True):
+        again = services.cancel_range(event, first, last, None)
+    assert again == 0 and len(calls) == len(inside)
     past.refresh_from_db()
     assert past.cancelled_at is None
     assert event.occurrences.filter(cancelled_at__isnull=True).count() > 0
     cancelled = event.occurrences.filter(cancelled_at__isnull=False).first()
-    services.uncancel(cancelled, None)
+    with django_capture_on_commit_callbacks(execute=True):
+        services.uncancel(cancelled, None)
     assert cancelled.cancelled_at is None
 
 
@@ -278,23 +306,28 @@ def test_type_list_usage_has_no_query_per_row(client_for, turnen, django_assert_
 # Haken nur für laufende und kommende Termine
 
 
-def test_no_uncancelled_or_changed_for_finished(turnen):
+def test_no_uncancelled_or_changed_for_finished(turnen, django_capture_on_commit_callbacks):
     event = create(turnen, "later")
     past = services.add_occurrence(
         event, {"starts_at": timezone.now() - timedelta(days=2), "ends_at": timezone.now() - timedelta(days=1)}, None
     )
     calls = record("uncancelled", "changed")
-    services.update_occurrence(past, {"location": "Stadion"}, None)
-    services.cancel(past, None)
-    services.uncancel(past, None)
+    with django_capture_on_commit_callbacks(execute=True):
+        services.update_occurrence(past, {"location": "Stadion"}, None)
+    with django_capture_on_commit_callbacks(execute=True):
+        services.cancel(past, None)
+    with django_capture_on_commit_callbacks(execute=True):
+        services.uncancel(past, None)
     assert not calls
 
 
-def test_no_changed_for_cancelled(turnen):
+def test_no_changed_for_cancelled(turnen, django_capture_on_commit_callbacks):
     occurrence = create(turnen).occurrences.get()
-    services.cancel(occurrence, None)
+    with django_capture_on_commit_callbacks(execute=True):
+        services.cancel(occurrence, None)
     calls = record("changed")
-    services.update_occurrence(occurrence, {"location": "Stadion"}, None)
+    with django_capture_on_commit_callbacks(execute=True):
+        services.update_occurrence(occurrence, {"location": "Stadion"}, None)
     assert not calls
 
 

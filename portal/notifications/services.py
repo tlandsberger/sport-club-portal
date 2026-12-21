@@ -144,16 +144,21 @@ def notify_person(
     *,
     department: Department | None = None,
     kind: str = "person",
+    actions: Iterable[Action] = (),
+    exclude: User | None = None,
 ) -> None:
     """Benachrichtigt eine Person: ihren eigenen Benutzer, sonst die Benutzer ihrer Vertreter.
 
     Der Schlüssel gilt je Empfänger (``<key>:<benutzer>``). Bei Mails steht der Name von Abteilung bzw. Verein
-    (Branding) vor dem Titel, der Kopf der Mail zeigt das Branding der Abteilung.
+    (Branding) vor dem Titel, der Kopf der Mail zeigt das Branding der Abteilung. ``exclude`` (z. B. wer selbst
+    gehandelt hat) bekommt nichts.
     """
-    users = list(recipients(person))
+    skipped = getattr(exclude, "pk", None)
+    users = [user for user in recipients(person) if user.pk != skipped]
     if not users:
         return
     prefix = branding.effective(department).name
+    action_list = list(actions)
     for user in users:
         notify(
             user,
@@ -164,6 +169,7 @@ def notify_person(
             url=url,
             mail_prefix=prefix,
             department=department,
+            actions=action_list,
         )
 
 

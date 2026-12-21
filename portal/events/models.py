@@ -296,6 +296,7 @@ class Occurrence(models.Model):
     trainer_missing_since = models.DateTimeField("Übungsleiter fehlt seit", null=True, blank=True)
     custom_target_groups = models.BooleanField("Eigene Zielgruppen", default=False)
     trainers_count = models.BooleanField("Übungsleiter zählen zur Höchstzahl", null=True, blank=True)
+    created_at = models.DateTimeField("Angelegt", default=timezone.now, editable=False)
 
     class Meta:
         ordering = ["starts_at", "pk"]

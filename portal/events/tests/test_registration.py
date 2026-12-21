@@ -119,7 +119,7 @@ def test_required_mode_blocks_non_matching(turnen):
     assert unregister_url(occ, fits) in text
 
 
-def test_recommended_sets_off_target(turnen):
+def test_recommended_sets_off_target(turnen, django_capture_on_commit_callbacks):
     event = event_of(turnen)
     event.target_mode = TargetMode.RECOMMENDED
     event.save()
@@ -133,7 +133,8 @@ def test_recommended_sets_off_target(turnen):
     calls = capture("off_target")
     rows = {row.person.pk: row for row in agenda.occurrence_rows(user, occ)}
     assert rows[too_old.pk].action == "register"
-    found = registration.register(occ, too_old, user, answers={})
+    with django_capture_on_commit_callbacks(execute=True):
+        found = registration.register(occ, too_old, user, answers={})
     assert found.off_target and found.status == REGISTERED
     assert calls == [{"participation": found, "by": user}]
     assert not registration.register(occ, fits, user, answers={}).off_target
@@ -195,7 +196,7 @@ def test_register_twice_refused(turnen):
         registration.register(occ, person, user, answers={})
 
 
-def test_capacity_and_waitlist_and_promote(turnen):
+def test_capacity_and_waitlist_and_promote(turnen, django_capture_on_commit_callbacks):
     event = event_of(turnen)
     event.capacity = 2
     event.save()
@@ -204,20 +205,24 @@ def test_capacity_and_waitlist_and_promote(turnen):
     users = [user_of(person) for person in persons]
     calls = capture("promoted")
     for person, user in zip(persons, users, strict=True):
-        registration.register(occ, person, user, answers={})
+        with django_capture_on_commit_callbacks(execute=True):
+            registration.register(occ, person, user, answers={})
     assert [status_of(occ, person) for person in persons] == [REGISTERED, REGISTERED, WAITLIST, WAITLIST]
     rows = agenda.occurrence_rows(users[2], occ)
     assert rows[0].status == "Warteliste" and rows[0].action == "unregister"
-    registration.unregister(Participation.objects.get(occurrence=occ, person=persons[0]), users[0])
+    with django_capture_on_commit_callbacks(execute=True):
+        registration.unregister(Participation.objects.get(occurrence=occ, person=persons[0]), users[0])
     assert status_of(occ, persons[0]) == CANCELLED
     assert status_of(occ, persons[2]) == REGISTERED  # zuerst auf der Warteliste
     assert status_of(occ, persons[3]) == WAITLIST
     assert [call["participation"].person for call in calls] == [persons[2]]
     # Wer sich wieder anmeldet, kommt ans Ende der Warteliste.
-    registration.register(occ, persons[0], users[0], answers={})
+    with django_capture_on_commit_callbacks(execute=True):
+        registration.register(occ, persons[0], users[0], answers={})
     assert status_of(occ, persons[0]) == WAITLIST
     event.capacity = 4
-    services.update_event(event, services.event_snapshot(Event.objects.get(pk=event.pk)), by=None)
+    with django_capture_on_commit_callbacks(execute=True):
+        services.update_event(event, services.event_snapshot(Event.objects.get(pk=event.pk)), by=None)
     assert status_of(occ, persons[3]) == REGISTERED and status_of(occ, persons[0]) == REGISTERED
     assert Participation.objects.filter(occurrence=occ).count() == 4
 
@@ -504,17 +509,20 @@ def test_trainer_lead_window(turnen, users, client_for):
         assert client_for("turnen_head").get(add_url).status_code == 200
 
 
-def test_admin_delete_participation_promotes(turnen, users, client_for):
+def test_admin_delete_participation_promotes(turnen, users, client_for, django_capture_on_commit_callbacks):
     event = event_of(turnen)
     event.capacity = 1
     event.save()
     occ = occurrence(event)
     first, second = member(turnen, first="Ada"), member(turnen, first="Ben")
-    found = registration.register(occ, first, user_of(first), answers={})
-    registration.register(occ, second, user_of(second), answers={})
+    with django_capture_on_commit_callbacks(execute=True):
+        found = registration.register(occ, first, user_of(first), answers={})
+    with django_capture_on_commit_callbacks(execute=True):
+        registration.register(occ, second, user_of(second), answers={})
     calls = capture("promoted")
     client = client_for("club_admin")
-    client.post(reverse("admin:events_participation_delete", args=[found.pk]), {"post": "yes"})
+    with django_capture_on_commit_callbacks(execute=True):
+        client.post(reverse("admin:events_participation_delete", args=[found.pk]), {"post": "yes"})
     assert not Participation.objects.filter(pk=found.pk).exists()
     assert status_of(occ, second) == REGISTERED and len(calls) == 1
     assert AuditEntry.objects.filter(person_id=first.pk, action="participation_delete").exists()

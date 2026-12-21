@@ -30,43 +30,50 @@ def active_row(occ, person):
     return Participation.objects.filter(occurrence=occ, person=person).exclude(status="cancelled").first()
 
 
-def test_hand_over_substitute_withdraw_rights(turnen, users, client_for):
+def test_hand_over_substitute_withdraw_rights(turnen, users, client_for, django_capture_on_commit_callbacks):
     occ = occurrence(event_of(turnen))
     function = function_of(turnen)
     theo, ole, ina = users["trainer"], trainer(turnen, first="Ole"), trainer(turnen, first="Ina")
     handed = capture("handed_over")
-    row = trainers.set_function(occ, theo.person, function, by=theo)
+    with django_capture_on_commit_callbacks(execute=True):
+        row = trainers.set_function(occ, theo.person, function, by=theo)
     # andere Übungsleiter dürfen nicht übertragen oder austragen, nur vertreten
-    with pytest.raises(PermissionDenied):
+    with pytest.raises(PermissionDenied), django_capture_on_commit_callbacks(execute=True):
         trainers.hand_over(row, ina.person, by=ole)
-    with pytest.raises(PermissionDenied):
+    with pytest.raises(PermissionDenied), django_capture_on_commit_callbacks(execute=True):
         trainers.withdraw(row, by=ole)
-    with pytest.raises(TrainerError):
+    with pytest.raises(TrainerError), django_capture_on_commit_callbacks(execute=True):
         trainers.substitute(row, theo.person, by=theo)  # eigene Zeile
-    with pytest.raises(PermissionDenied):
+    with pytest.raises(PermissionDenied), django_capture_on_commit_callbacks(execute=True):
         trainers.substitute(row, ina.person, by=ole)  # nur sich selbst
-    with pytest.raises(TrainerError):
+    with pytest.raises(TrainerError), django_capture_on_commit_callbacks(execute=True):
         trainers.substitute(row, users["parent"].person, by=users["parent"])  # kein Übungsleiter
-    taken = trainers.substitute(row, ole.person, by=ole)
+    with django_capture_on_commit_callbacks(execute=True):
+        taken = trainers.substitute(row, ole.person, by=ole)
     assert taken.person == ole.person and taken.function == function
     row.refresh_from_db()
     assert row.status == ParticipationStatus.CANCELLED
     assert handed[-1]["previous_person"] == theo.person and handed[-1]["participation"] == taken
     # eigene Zeile übertragen
-    with pytest.raises(TrainerError):
+    with pytest.raises(TrainerError), django_capture_on_commit_callbacks(execute=True):
         trainers.hand_over(taken, member(turnen, first="Mo"), by=ole)  # darf die Funktion nicht übernehmen
-    given = trainers.hand_over(taken, ina.person, by=ole)
+    with django_capture_on_commit_callbacks(execute=True):
+        given = trainers.hand_over(taken, ina.person, by=ole)
     assert given.person == ina.person and len(handed) == 2
     # Leitung überträgt und trägt aus
-    back = trainers.hand_over(given, theo.person, by=users["turnen_head"])
-    trainers.withdraw(back, by=users["turnen_head"])
+    with django_capture_on_commit_callbacks(execute=True):
+        back = trainers.hand_over(given, theo.person, by=users["turnen_head"])
+    with django_capture_on_commit_callbacks(execute=True):
+        trainers.withdraw(back, by=users["turnen_head"])
     assert not Participation.objects.filter(occurrence=occ, function__isnull=False).exclude(status="cancelled")
     # Ansichten
-    row = trainers.set_function(occ, theo.person, function, by=theo)
+    with django_capture_on_commit_callbacks(execute=True):
+        row = trainers.set_function(occ, theo.person, function, by=theo)
     hand_over_url = reverse("trainer_hand_over", args=[occ.pk, row.pk])
     assert client_of(ole).get(hand_over_url).status_code == 403
     assert client_for("trainer").get(hand_over_url).status_code == 200
-    response = client_for("trainer").post(hand_over_url, {"person": ina.person.pk})
+    with django_capture_on_commit_callbacks(execute=True):
+        response = client_for("trainer").post(hand_over_url, {"person": ina.person.pk})
     assert response.status_code == 302 and active_row(occ, ina.person).function == function
     row = active_row(occ, ina.person)
     substitute_url = reverse("trainer_substitute", args=[occ.pk, row.pk])
@@ -97,37 +104,47 @@ def test_participant_switched_by_hand_over(turnen, users):
     assert active_row(occ, waiting).status == ParticipationStatus.REGISTERED
 
 
-def test_last_billable_withdraw_marks_missing_and_notifies(turnen, users, client_for):
+def test_last_billable_withdraw_marks_missing_and_notifies(
+    turnen, users, client_for, django_capture_on_commit_callbacks
+):
     occ = occurrence(event_of(turnen))
     function = billable(turnen)
     helper = function_of(turnen, name="Helfer")
     theo, ole = users["trainer"], trainer(turnen, first="Ole")
     missing = capture("trainer_missing")
-    row = trainers.set_function(occ, theo.person, function, by=theo)
-    trainers.set_function(occ, ole.person, helper, by=ole)
+    with django_capture_on_commit_callbacks(execute=True):
+        row = trainers.set_function(occ, theo.person, function, by=theo)
+    with django_capture_on_commit_callbacks(execute=True):
+        trainers.set_function(occ, ole.person, helper, by=ole)
     assert trainers.leaves_without_billable(row)
     url = reverse("trainer_withdraw", args=[occ.pk, row.pk])
     assert "letzte" in client_for("trainer").get(url).text
-    trainers.withdraw(row, by=theo)
+    with django_capture_on_commit_callbacks(execute=True):
+        trainers.withdraw(row, by=theo)
     occ.refresh_from_db()
     assert occ.trainer_missing_since is not None
     assert len(missing) == 1 and missing[0]["occurrence"] == occ and missing[0]["by"] == theo
     # wieder eingetragen: nicht mehr fehlend
-    row = trainers.set_function(occ, theo.person, function, by=theo)
+    with django_capture_on_commit_callbacks(execute=True):
+        row = trainers.set_function(occ, theo.person, function, by=theo)
     occ.refresh_from_db()
     assert occ.trainer_missing_since is None
     # zwei abrechnungsrelevante: kein Fehlen
     second = trainer(turnen, first="Ina")
-    trainers.set_function(occ, second.person, function, by=second)
+    with django_capture_on_commit_callbacks(execute=True):
+        trainers.set_function(occ, second.person, function, by=second)
     assert not trainers.leaves_without_billable(row)
-    trainers.withdraw(row, by=theo)
+    with django_capture_on_commit_callbacks(execute=True):
+        trainers.withdraw(row, by=theo)
     occ.refresh_from_db()
     assert occ.trainer_missing_since is None and len(missing) == 1
     # nach Beginn: keine Nachricht
     past = occurrence(event_of(turnen), days=-1)
-    late = trainers.set_function(past, theo.person, function, by=users["turnen_head"])
+    with django_capture_on_commit_callbacks(execute=True):
+        late = trainers.set_function(past, theo.person, function, by=users["turnen_head"])
     assert not trainers.leaves_without_billable(late)
-    trainers.withdraw(late, by=users["turnen_head"])
+    with django_capture_on_commit_callbacks(execute=True):
+        trainers.withdraw(late, by=users["turnen_head"])
     past.refresh_from_db()
     assert past.trainer_missing_since is None and len(missing) == 1
 

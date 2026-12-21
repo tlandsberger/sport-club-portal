@@ -260,11 +260,14 @@ def test_regenerate_keeps_exempt_and_recancels_others(turnen, users):
 def test_exempt_not_recancelled(turnen, users, events_seen, client_for, django_capture_on_commit_callbacks):
     head = users["turnen_head"]
     schedule = weekly(event_of(turnen))
-    period = closures.add_period(turnen, "Herbstferien", "Herbst", days(8), days(8), head)
-    closures.set_schedule_closures(schedule, [period.closure], head)
+    with django_capture_on_commit_callbacks(execute=True):
+        period = closures.add_period(turnen, "Herbstferien", "Herbst", days(8), days(8), head)
+    with django_capture_on_commit_callbacks(execute=True):
+        closures.set_schedule_closures(schedule, [period.closure], head)
     events_seen.clear()
     occurrence = at(schedule, 8)
-    response = client_for("turnen_head").post(reverse("occurrence_uncancel", args=[occurrence.pk]))
+    with django_capture_on_commit_callbacks(execute=True):
+        response = client_for("turnen_head").post(reverse("occurrence_uncancel", args=[occurrence.pk]))
     assert response.status_code == 302
     occurrence = at(schedule, 8)
     assert occurrence.cancelled_at is None and occurrence.closure_exempt and occurrence.closure_period is None
@@ -273,10 +276,14 @@ def test_exempt_not_recancelled(turnen, users, events_seen, client_for, django_c
         closures.sync(by=head)
     assert at(schedule, 8).cancelled_at is None and schedules.is_touched(at(schedule, 8))
     # Von Hand abgesagt, während ein Zeitraum gilt: „Findet statt“ nimmt den Termin ebenfalls aus.
-    services.cancel(at(schedule, 15), head)
-    closures.add_period(turnen, "Herbstferien", "Herbst 2", days(15), days(15), head)
-    closures.exempt(at(schedule, 15), head)
-    closures.sync(by=head)
+    with django_capture_on_commit_callbacks(execute=True):
+        services.cancel(at(schedule, 15), head)
+    with django_capture_on_commit_callbacks(execute=True):
+        closures.add_period(turnen, "Herbstferien", "Herbst 2", days(15), days(15), head)
+    with django_capture_on_commit_callbacks(execute=True):
+        closures.exempt(at(schedule, 15), head)
+    with django_capture_on_commit_callbacks(execute=True):
+        closures.sync(by=head)
     assert at(schedule, 15).cancelled_at is None and at(schedule, 15).closure_exempt
 
 

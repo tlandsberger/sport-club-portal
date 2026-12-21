@@ -2,8 +2,9 @@
 
 Abgleich: Kommende Termine eines Zeitplans, die in einen Zeitraum eines gewählten Eintrags fallen, werden abgesagt und
 merken sich den Zeitraum (``Occurrence.closure_period``); fällt er weg, finden sie wieder statt. Von Hand abgesagte
-Termine und solche mit „Findet doch statt“ (``closure_exempt``) bleiben unberührt. Statt einzelner Haken folgt je
-Abgleich ein gebündeltes ``closures_changed`` (nach dem Commit).
+Termine, solche mit „Findet doch statt“ (``closure_exempt``) und von der Leitung geänderte oder verlegte
+(``is_modified``, Ruling R31: bewusster Ersatztermin) werden nicht abgesagt. Statt einzelner Haken folgt je
+Abgleich ein gebündeltes ``closures_changed``.
 
 Rechte prüfen die Views (``rights.can_manage_events``). ``by`` ist der handelnde Benutzer.
 """
@@ -349,7 +350,7 @@ def sync(schedules: Iterable[Schedule] | None = None, by: Any = None, *, removed
         day = timezone.localdate(occurrence.starts_at)
         period = schedule_service.covering(candidates, day)
         if current is None:
-            if period and not occurrence.is_cancelled and not occurrence.closure_exempt:
+            if period and not (occurrence.is_cancelled or occurrence.closure_exempt or occurrence.is_modified):
                 services.cancel(occurrence, by, reason=period.name, notify=False, closure_period=period)
                 cancelled.append((occurrence, period.closure.name, period.name))
         elif period is None:
@@ -361,7 +362,7 @@ def sync(schedules: Iterable[Schedule] | None = None, by: Any = None, *, removed
             occurrence.closure_period, occurrence.cancel_reason = period, period.name
             occurrence.save(update_fields=["closure_period", "cancel_reason"])
     if cancelled or restored:
-        transaction.on_commit(lambda: hooks.emit("closures_changed", cancelled=cancelled, restored=restored, by=by))
+        hooks.emit("closures_changed", cancelled=cancelled, restored=restored, by=by)
 
 
 def exempt(occurrence: Occurrence, by: Any) -> None:

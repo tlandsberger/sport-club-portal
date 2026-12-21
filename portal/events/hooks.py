@@ -5,17 +5,22 @@ Namen: ``cancelled``, ``uncancelled`` (``occurrence``, ``by``), ``changed`` (zus
 Zielgruppe bei „Empfehlung“), ``handed_over`` (``participation`` der neuen Person, ``previous_person``, ``by``:
 übertragen oder vertreten), ``trainer_missing`` (``occurrence``, ``by``: vor dem Termin der letzte abrechnungsrelevante
 Übungsleiter ausgetragen), ``function_changed`` (``participation``, ``by``, ``action``: „assigned“ oder „removed“, wenn
-jemand anderes die Person einteilt oder austrägt; erst nach dem Commit), ``closures_changed`` (``cancelled`` und
+jemand anderes die Person einteilt oder austrägt), ``location_changed`` (``event``, ``occurrences``, ``by``: neuer Ort
+der Veranstaltung, mit den kommenden Terminen ohne eigenen Ort), ``closures_changed`` (``cancelled`` und
 ``restored`` als Listen aus (Termin, Name des Eintrags, Name des Zeitraums), ``by``: ein gebündelter Haken je
 Abgleich mit Ferien und
-Feiertagen statt ``cancelled``/``uncancelled``; erst nach dem Commit). Ohne Registrierung passiert nichts; ein Fehler
-in einem Callback wird nicht abgefangen.
+Feiertagen statt ``cancelled``/``uncancelled``).
+
+Alle Haken feuern erst nach dem Commit (``transaction.on_commit``): Bricht eine Transaktion ab, passiert nichts. Ohne
+Registrierung passiert nichts; ein Fehler in einem Callback wird nicht abgefangen.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
 from typing import Any
+
+from django.db import transaction
 
 _callbacks: dict[str, list[Callable[..., Any]]] = {}
 
@@ -28,9 +33,13 @@ def connect(name: str, callback: Callable[..., Any]) -> None:
 
 
 def emit(name: str, **kwargs: Any) -> None:
-    """Alle Callbacks zu ``name`` in Reihenfolge der Anmeldung aufrufen."""
-    for callback in list(_callbacks.get(name, [])):
-        callback(**kwargs)
+    """Nach dem Commit alle Callbacks zu ``name`` in Reihenfolge der Anmeldung aufrufen (ohne Transaktion sofort)."""
+
+    def run() -> None:
+        for callback in list(_callbacks.get(name, [])):
+            callback(**kwargs)
+
+    transaction.on_commit(run)
 
 
 def snapshot() -> dict[str, list[Callable[..., Any]]]:

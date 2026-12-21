@@ -28,6 +28,7 @@ from .models import (
     ClosurePeriod,
     Criteria,
     Event,
+    EventFavorite,
     EventFunction,
     EventQuestion,
     EventType,
@@ -268,6 +269,11 @@ def update_event(event: Event, before: dict[str, Any], *, by: Any) -> None:
             _log("event_update", f"{_event_text(event)} geändert", by, before, after, Event)
     if any(before.get(name) != after.get(name) for name in ("capacity", "trainers_count")):
         registration.promote_upcoming(event, by=by)
+    if before.get("location") != after.get("location"):
+        upcoming = event.occurrences.filter(location="", cancelled_at__isnull=True, ends_at__gt=timezone.now())
+        affected = list(upcoming.order_by("starts_at", "pk"))
+        if affected:
+            hooks.emit("location_changed", event=event, occurrences=affected, by=by)
 
 
 HAS_REGISTRATIONS = "Veranstaltung hat Anmeldungen – sage die Termine ab."
@@ -734,3 +740,49 @@ def delete_question(question: EventQuestion, *, by: Any) -> None:
     text = f"Frage „{question}“ von {_event_text(question.event)} gelöscht"
     question.delete()
     audit.log(Area.EVENTS, "event_question_delete", text, actor=by)
+
+
+# Auskunft (Spec 7, Ruling R30)
+
+
+def _moment(value: datetime | None) -> str | None:
+    return timezone.localtime(value).isoformat() if value else None
+
+
+def export_person(person: Any) -> dict[str, Any]:
+    """Daten der Person aus den Veranstaltungen für die Auskunft: Teilnahmen (Termin, Veranstaltung, Status, Funktion,
+    Angaben, Hinweis, bestätigte Stunden) und Favoriten; feste Zahl Abfragen."""
+    rows = list(
+        Participation.objects.filter(person=person)
+        .select_related("occurrence__event__department", "function")
+        .order_by("occurrence__starts_at", "pk")
+    )
+    sources = registration.answer_sources(rows)
+    favorites = EventFavorite.objects.filter(person=person).select_related("event__department").order_by("pk")
+    return {
+        "Teilnahmen": [
+            {
+                "Veranstaltung": row.occurrence.event.title,
+                "Veranstalter": _organizer_text(row.occurrence.event.department),
+                "Beginn": _moment(row.occurrence.starts_at),
+                "Ende": _moment(row.occurrence.ends_at),
+                "Status": row.get_status_display(),
+                "Funktion": row.function.name if row.function else None,
+                "Außerhalb der Zielgruppe": row.off_target,
+                "Angaben": dict(registration.answer_texts(row, sources)),
+                "Hinweis": row.note,
+                "Angemeldet am": _moment(row.registered_at),
+                "Bestätigte Minuten": row.minutes,
+                "Stunden bestätigt am": _moment(row.confirmed_at),
+            }
+            for row in rows
+        ],
+        "Favoriten": [
+            {
+                "Veranstaltung": favorite.event.title,
+                "Veranstalter": _organizer_text(favorite.event.department),
+                "Angelegt": _moment(favorite.created_at),
+            }
+            for favorite in favorites
+        ],
+    }

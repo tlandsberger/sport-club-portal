@@ -113,14 +113,22 @@ def _offered(function: EventFunction, event: Event) -> bool:
     return not types or event.event_type_id in types
 
 
-def function_unavailable(person: Person, function: EventFunction, event: Event) -> str | None:
-    """Warum die Person die Funktion an der Veranstaltung nicht übernehmen darf (für die Oberfläche), sonst ``None``."""
+def _function_unavailable(function: EventFunction, event: Event) -> str | None:
+    """Warum die Funktion an der Veranstaltung nicht vergeben werden kann, sonst ``None``."""
     if function.department_id != event.department_id:
         return f"Die Funktion „{function}“ gehört zu einem anderen Veranstalter."
     if not function.is_active:
         return f"Die Funktion „{function}“ ist deaktiviert."
     if not _offered(function, event):
         return f"Die Funktion „{function}“ gibt es für diese Art von Veranstaltung nicht."
+    return None
+
+
+def function_unavailable(person: Person, function: EventFunction, event: Event) -> str | None:
+    """Warum die Person die Funktion an der Veranstaltung nicht übernehmen darf (für die Oberfläche), sonst ``None``."""
+    reason = _function_unavailable(function, event)
+    if reason:
+        return reason
     if not rights.is_trainer_for(person, event.department):
         return f"{person} ist kein Übungsleiter des Veranstalters."
     if not has_access(person):
@@ -152,6 +160,31 @@ def access_ids(person_ids: Any) -> set[int]:
     """IDs der Personen mit aktivem, eingerichtetem Benutzer (wie ``has_access``), in einer Abfrage."""
     users = User.objects.filter(person_id__in=person_ids, is_active=True)
     return set(set_up_users(users).values_list("person_id", flat=True))
+
+
+def available_schedule_trainers(schedule: Schedule) -> tuple[list[ScheduleTrainer], list[ScheduleTrainer]]:
+    """Feste Einteilungen des Zeitplans, aufgeteilt in die, für die ``function_unavailable`` nichts meldet, und die
+    übrigen (Rolle oder Zugang weg, Funktion deaktiviert …); feste Zahl Abfragen."""
+    event = schedule.event
+    entries = list(schedule.trainers.select_related("function").prefetch_related("function__event_types"))
+    if not entries:
+        return [], []
+    person_ids = [entry.person_id for entry in entries]
+    roles = visibility.trainer_roles().filter(person_id__in=person_ids)
+    if event.department_id is not None:
+        roles = roles.filter(department_id=event.department_id)
+    trainer_ids = set(roles.values_list("person_id", flat=True))
+    allowed = access_ids(person_ids)
+    available: list[ScheduleTrainer] = []
+    unavailable: list[ScheduleTrainer] = []
+    for entry in entries:
+        ok = (
+            _function_unavailable(entry.function, event) is None
+            and entry.person_id in trainer_ids
+            and entry.person_id in allowed
+        )
+        (available if ok else unavailable).append(entry)
+    return available, unavailable
 
 
 def eligible_for(department: Any) -> list[Person]:
@@ -256,11 +289,6 @@ def _assign(occurrence: Occurrence, person: Person, function: EventFunction, by:
     return row, freed
 
 
-def _emit_on_commit(name: str, **kwargs: Any) -> None:
-    """Haken erst nach dem Commit: Bricht eine äußere Transaktion ab (z. B. ``create_event``), feuert nichts."""
-    transaction.on_commit(lambda: hooks.emit(name, **kwargs))
-
-
 def _promote(occurrence: Occurrence, freed: bool, by: Any) -> None:
     if freed:
         registration.promote(occurrence, by=by)
@@ -297,7 +325,7 @@ def set_function(occurrence: Occurrence, person: Person, function: EventFunction
         _update_missing(occurrence, had)
     _promote(occurrence, freed, by)
     if not _is_own(by, person.pk):
-        _emit_on_commit("function_changed", participation=row, by=by, action="assigned")
+        hooks.emit("function_changed", participation=row, by=by, action="assigned")
     return row
 
 
@@ -329,7 +357,7 @@ def _withdraw(participation: Participation, by: Any) -> None:
         missing = _update_missing(occurrence, had)
     _promote(occurrence, registration.counts_trainers(occurrence), by)
     if not _is_own(by, participation.person_id):
-        _emit_on_commit("function_changed", participation=participation, by=by, action="removed")
+        hooks.emit("function_changed", participation=participation, by=by, action="removed")
     if missing:
         hooks.emit("trainer_missing", occurrence=occurrence, by=by)
 
