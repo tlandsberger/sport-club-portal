@@ -124,6 +124,7 @@ def test_unused_entry_is_deleted_and_logged(client_for, turnen, kind):
 def test_used_entry_only_deactivated(client_for, turnen, monkeypatch, kind):
     monkeypatch.setattr(services, f"{kind}_usage", lambda entry: 2)
     entry = make(kind, turnen)
+    monkeypatch.setattr(services, "usage_map", lambda model, entries: {entry.pk: 2})  # Liste: gesammelt
     client = client_for("turnen_admin")
     assert "löschen (nicht möglich)" in client.get(url(kind, "", turnen.pk)).content.decode()
     response = client.post(url(kind, "delete", turnen.pk, entry.pk), {"confirmed": "1"}, follow=True)

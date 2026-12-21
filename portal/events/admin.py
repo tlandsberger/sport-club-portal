@@ -7,7 +7,7 @@ from django.http import HttpRequest
 from portal.core.admin import PortalAdmin
 
 from . import services
-from .models import EventFunction, EventType
+from .models import Event, EventFunction, EventType, Occurrence, Schedule
 
 
 class CatalogAdmin(PortalAdmin):
@@ -51,3 +51,56 @@ class EventTypeAdmin(CatalogAdmin):
 class EventFunctionAdmin(CatalogAdmin):
     form = EventFunctionAdminForm
     list_display = ("name", "department", "position", "is_billable", "is_active")
+
+
+@admin.register(Event)
+class EventAdmin(PortalAdmin):
+    list_display = ("title", "department", "event_type")
+    list_filter = ("department",)
+    search_fields = ("title",)
+
+    def get_readonly_fields(self, request: HttpRequest, obj: Any = None) -> Any:
+        fields = super().get_readonly_fields(request, obj)
+        return (*fields, "department") if obj else fields
+
+    def remove(self, request: HttpRequest, obj: Any) -> None:
+        services.delete_event(obj, request.user)
+
+
+@admin.register(Schedule)
+class ScheduleAdmin(PortalAdmin):
+    """Neue Zeitpläne und geänderte Zeiten im Portal anlegen, damit die Termine entstehen."""
+
+    list_display = ("event", "weekday", "start_time", "valid_from", "valid_until")
+    allow_add = False
+
+    def has_change_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        return False
+
+    def remove(self, request: HttpRequest, obj: Any) -> None:
+        services.delete_schedule(obj, request.user)
+
+
+@admin.register(Occurrence)
+class OccurrenceAdmin(PortalAdmin):
+    """Termine entstehen im Portal; Zeit und Absage ändern sich dort, damit Protokoll und Haken greifen."""
+
+    allow_add = False
+    service_fields = (
+        "event",
+        "schedule",
+        "scheduled_on",
+        "starts_at",
+        "ends_at",
+        "cancelled_at",
+        "cancel_reason",
+        "is_modified",
+    )
+    list_display = ("event", "starts_at", "cancelled_at", "is_modified")
+    list_filter = ("event__department",)
+    search_fields = ("event__title",)
+    list_select_related = ("event",)
+
+    def get_readonly_fields(self, request: HttpRequest, obj: Any = None) -> Any:
+        fields = super().get_readonly_fields(request, obj)
+        return (*fields, *self.service_fields) if obj else fields

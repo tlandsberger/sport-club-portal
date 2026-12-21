@@ -1,0 +1,12 @@
+<li class="list-row items-center px-0">
+  <div class="list-col-grow">
+    <a class="link link-hover font-semibold" href="{% url 'occurrence_edit' occurrence.pk %}">{{ occurrence.starts_at|date:"D, d.m.Y, H:i" }}–{{ occurrence.ends_at|date:"H:i" }}</a>
+    {% if occurrence.is_cancelled %}<span class="badge badge-soft badge-error badge-sm">abgesagt</span>{% elif occurrence.is_modified %}<span class="badge badge-ghost badge-sm">geändert</span>{% endif %}
+    <div class="text-sm text-base-content/70">{{ occurrence.place }}{% if occurrence.cancel_reason %} · {{ occurrence.cancel_reason }}{% endif %}{% if occurrence.note %} · {{ occurrence.note }}{% endif %}</div>
+  </div>
+  {% if occurrence.is_cancelled %}
+  <form method="post" action="{% url 'occurrence_uncancel' occurrence.pk %}">{% csrf_token %}<button class="btn btn-outline btn-sm" aria-label="Findet statt: {{ occurrence.starts_at|date:'d.m.Y, H:i' }}">Findet statt</button></form>
+  {% else %}
+  <a class="btn btn-outline btn-sm" href="{% url 'occurrence_cancel' occurrence.pk %}" aria-label="{% if occurrence.has_started %}Hat nicht stattgefunden{% else %}Absagen{% endif %}: {{ occurrence.starts_at|date:'d.m.Y, H:i' }}">{% if occurrence.has_started %}Hat nicht stattgefunden{% else %}Absagen{% endif %}</a>
+  {% endif %}
+</li>

@@ -1,0 +1,79 @@
+{% extends "layouts/page.html" %}
+{% load events static %}
+{% block title %}{{ event.title }}{% endblock %}
+{% block back_url %}{% url 'event_list' %}{% endblock %}
+{% block back_label %}Veranstaltungen{% endblock %}
+{% block heading %}{{ event.title }}{% endblock %}
+{% block heading_extra %}{% if event.event_type %}<span class="badge badge-ghost">{{ event.event_type }}</span>{% endif %}{% endblock %}
+{% block primary %}<a class="btn btn-primary" href="{% url 'event_edit' event.pk %}"><i class="bi bi-pencil" aria-hidden="true"></i> Bearbeiten</a>{% endblock %}
+{% block intro %}{{ event.department|organizer_name }}{% endblock %}
+{% block more %}
+<li><a href="{% url 'occurrence_create' event.pk %}"><i class="bi bi-calendar-plus" aria-hidden="true"></i> Termin anlegen</a></li>
+<li><a href="{% url 'schedule_create' event.pk %}"><i class="bi bi-arrow-repeat" aria-hidden="true"></i> Zeitplan anlegen</a></li>
+<li><a href="{% url 'event_cancel_range' event.pk %}"><i class="bi bi-calendar-x" aria-hidden="true"></i> Zeitraum absagen</a></li>
+<li><button type="submit" form="veranstaltung-loeschen" class="text-error"><i class="bi bi-trash" aria-hidden="true"></i> Löschen</button></li>
+{% endblock %}
+{% block more_forms %}
+<form id="veranstaltung-loeschen" method="post" action="{% url 'event_delete' event.pk %}" data-confirm-dialog="loeschen-veranstaltung">{% csrf_token %}
+  <dialog id="loeschen-veranstaltung" class="modal" aria-labelledby="loeschen-veranstaltung-titel"{% if confirm_event %} open{% endif %}>
+    <div class="modal-box">
+      <h3 id="loeschen-veranstaltung-titel" class="text-lg font-bold">Veranstaltung „{{ event.title }}“ löschen?</h3>
+      <p class="py-4">Alle Zeitpläne und Termine werden mit gelöscht. Das lässt sich nicht rückgängig machen.</p>
+      <div class="modal-action">
+        <a class="btn" href="{% url 'event_detail' event.pk %}" data-dialog-cancel>Abbrechen</a>
+        <button class="btn btn-error" type="submit" name="confirmed" value="1">Löschen</button>
+      </div>
+    </div>
+  </dialog>
+</form>
+{% endblock %}
+{% block page %}
+<div class="flex flex-col gap-6">
+<section class="card bg-base-100 shadow-sm" aria-labelledby="h-daten"><div class="card-body">
+  <h2 class="card-title" id="h-daten">Daten</h2>
+  <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+    <dt class="text-base-content/70">Ort</dt><dd>{% if event.location_url %}<a class="link" href="{{ event.location_url }}">{{ event.location|default:"Ort ansehen" }}</a>{% else %}{{ event.location|default:"–" }}{% endif %}</dd>
+    <dt class="text-base-content/70">Höchstzahl</dt><dd>{{ event.capacity|default:"unbegrenzt" }}{% if event.capacity and event.trainers_count %} (mit Übungsleitern){% endif %}</dd>
+    <dt class="text-base-content/70">Zielgruppen</dt><dd>gelten als {{ event.get_target_mode_display }}</dd>
+  </dl>
+  {% if event.description %}<p class="whitespace-pre-line">{{ event.description }}</p>{% endif %}
+</div></section>
+
+{% if schedules %}
+<section class="card bg-base-100 shadow-sm" aria-labelledby="h-zeitplaene"><div class="card-body">
+  <h2 class="card-title" id="h-zeitplaene">Zeitpläne</h2>
+  <ul class="list">
+    {% for schedule in schedules %}
+    <li class="list-row items-center px-0">
+      <div class="list-col-grow">
+        <a class="link link-hover font-semibold" href="{% url 'schedule_edit' event.pk schedule.pk %}">{{ schedule }}</a>
+        <div class="text-sm text-base-content/70">ab {{ schedule.valid_from|date:"d.m.Y" }}{% if schedule.valid_until %} bis {{ schedule.valid_until|date:"d.m.Y" }}{% endif %}</div>
+      </div>
+      {% url 'schedule_delete' event.pk schedule.pk as delete_url %}{% url 'event_detail' event.pk as detail_url %}
+      {% include "partials/row_delete.html" with pk=schedule.pk name=schedule.rhythm kind="Zeitplan" url=delete_url list_url=detail_url confirm=confirm blocked="" %}
+    </li>
+    {% endfor %}
+  </ul>
+</div></section>
+{% endif %}
+
+<section class="card bg-base-100 shadow-sm" aria-labelledby="h-termine"><div class="card-body">
+  <h2 class="card-title" id="h-termine">Kommende Termine</h2>
+  {% if upcoming %}
+  <ul class="list">
+    {% for occurrence in upcoming %}{% include "events/_occurrence_row.html" %}{% endfor %}
+  </ul>
+  {% else %}<p class="text-base-content/70">Keine kommenden Termine.</p>{% endif %}
+</div></section>
+
+{% if past %}
+<section class="card bg-base-100 shadow-sm" aria-labelledby="h-vergangen"><div class="card-body">
+  <h2 class="card-title" id="h-vergangen">Vergangene Termine</h2>
+  <ul class="list">
+    {% for occurrence in past %}{% include "events/_occurrence_row.html" %}{% endfor %}
+  </ul>
+</div></section>
+{% endif %}
+</div>
+{% endblock %}
+{% block scripts %}<script src="{% static 'js/confirm-dialog.js' %}" defer></script>{% endblock %}

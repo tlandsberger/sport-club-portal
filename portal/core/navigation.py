@@ -64,9 +64,11 @@ def groups(context: Any) -> list[Group]:
                 "Veranstaltungen",
                 "bi-calendar-event",
                 "event_list",
-                "Veranstaltungen, Arten und Funktionen.",
-                active=tuple(
-                    f"event_{kind}{suffix}" for kind in ("type", "function") for suffix in ("s", "_create", "_edit")
+                "Veranstaltungen und Termine, Arten und Funktionen.",
+                active=(
+                    *(f"event_{kind}{suffix}" for kind in ("type", "function") for suffix in ("s", "_create", "_edit")),
+                    *("event_create", "event_detail", "event_edit", "event_cancel_range"),
+                    *("schedule_create", "schedule_edit", "occurrence_create", "occurrence_edit", "occurrence_cancel"),
                 ),
             )
         )

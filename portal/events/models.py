@@ -1,4 +1,4 @@
-"""Kataloge je Veranstalter: Veranstaltungsarten und Funktionen der Übungsleiter.
+"""Kataloge je Veranstalter (Veranstaltungsarten, Funktionen der Übungsleiter), Veranstaltungen, Zeitpläne und Termine.
 
 Veranstalter ist ``department``; leer steht für den Verein. Eindeutige Namen je Veranstalter prüft ``clean`` (also die
 Formulare), weil SQLite ``nulls_distinct`` nicht kennt. Die Kataloge haben keine Startwerte.
@@ -9,7 +9,9 @@ from __future__ import annotations
 from typing import Any
 
 from django.core.exceptions import ValidationError
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
+from django.utils import timezone
 
 from portal.core import ordering
 
@@ -64,3 +66,180 @@ class EventFunction(CatalogEntry):
     class Meta(CatalogEntry.Meta):
         verbose_name = "Funktion"
         verbose_name_plural = "Funktionen"
+
+
+class TargetMode(models.TextChoices):
+    REQUIRED = "required", "Vorgabe"
+    RECOMMENDED = "recommended", "Empfehlung"
+
+
+class Event(models.Model):
+    """Veranstaltung eines Veranstalters; die Termine stehen in ``Occurrence``."""
+
+    department = models.ForeignKey(
+        "club.Department",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="+",
+        verbose_name="Abteilung",
+        help_text="Leer = Verein.",
+    )
+    event_type = models.ForeignKey(
+        EventType, on_delete=models.PROTECT, null=True, blank=True, related_name="events", verbose_name="Art"
+    )
+    title = models.CharField("Name", max_length=200)
+    description = models.TextField("Beschreibung", blank=True)
+    location = models.CharField("Ort", max_length=200, blank=True)
+    location_url = models.URLField("Link zum Ort", blank=True)
+    capacity = models.PositiveIntegerField("Höchstzahl", null=True, blank=True, validators=[MinValueValidator(1)])
+    trainers_count = models.BooleanField("Übungsleiter zählen zur Höchstzahl", default=False)
+    target_mode = models.CharField("Zielgruppen gelten als", max_length=20, choices=TargetMode, default="required")
+    created_at = models.DateTimeField("Angelegt", auto_now_add=True)
+
+    class Meta:
+        ordering = ["title", "pk"]
+        verbose_name = "Veranstaltung"
+        verbose_name_plural = "Veranstaltungen"
+
+    def __str__(self) -> str:
+        return self.title
+
+    def clean(self) -> None:
+        if self.event_type and self.event_type.department_id != self.department_id:
+            raise ValidationError({"event_type": "Diese Art gehört zu einem anderen Veranstalter."})
+
+
+class Weekday(models.IntegerChoices):
+    MONDAY = 0, "Montag"
+    TUESDAY = 1, "Dienstag"
+    WEDNESDAY = 2, "Mittwoch"
+    THURSDAY = 3, "Donnerstag"
+    FRIDAY = 4, "Freitag"
+    SATURDAY = 5, "Samstag"
+    SUNDAY = 6, "Sonntag"
+
+
+class Repeat(models.TextChoices):
+    WEEKS = "weeks", "Alle x Wochen"
+    MONTH = "month", "Einmal im Monat"
+
+
+class WeekOfMonth(models.IntegerChoices):
+    FIRST = 1, "1."
+    SECOND = 2, "2."
+    THIRD = 3, "3."
+    FOURTH = 4, "4."
+    LAST = -1, "letzter"
+
+
+# Anmeldefenster höchstens ein Jahr (366 Tage) vor dem Termin; größere Werte sprengen die Datumsrechnung.
+MAX_HOURS_BEFORE = 8784
+
+
+class Schedule(models.Model):
+    """Zeitplan einer Veranstaltung; die Termine daraus erzeugt ``schedules.generate``."""
+
+    event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name="schedules", verbose_name="Veranstaltung")
+    weekday = models.PositiveSmallIntegerField("Wochentag", choices=Weekday)
+    repeat = models.CharField("Rhythmus", max_length=10, choices=Repeat, default=Repeat.WEEKS)
+    interval = models.PositiveSmallIntegerField("Alle … Wochen", default=1, validators=[MinValueValidator(1)])
+    week_of_month = models.SmallIntegerField("Welche Woche im Monat", choices=WeekOfMonth, null=True, blank=True)
+    start_time = models.TimeField("Von")
+    end_time = models.TimeField("Bis")
+    valid_from = models.DateField("Gültig ab")
+    valid_until = models.DateField("Gültig bis", null=True, blank=True)
+    opens_hours_before = models.PositiveIntegerField(
+        "Anmeldung öffnet (Stunden vorher)", null=True, blank=True, validators=[MaxValueValidator(MAX_HOURS_BEFORE)]
+    )
+    closes_hours_before = models.PositiveIntegerField(
+        "Anmeldung schließt (Stunden vorher)", null=True, blank=True, validators=[MaxValueValidator(MAX_HOURS_BEFORE)]
+    )
+    generated_until = models.DateField("Termine erzeugt bis", null=True, blank=True, editable=False)
+
+    class Meta:
+        ordering = ["weekday", "start_time", "pk"]
+        verbose_name = "Zeitplan"
+        verbose_name_plural = "Zeitpläne"
+
+    def __str__(self) -> str:
+        return f"{self.rhythm}, {self.start_time:%H:%M}–{self.end_time:%H:%M}"
+
+    @property
+    def rhythm(self) -> str:
+        day = self.get_weekday_display()
+        if self.repeat == Repeat.MONTH:
+            return f"{self.get_week_of_month_display()} {day} im Monat"
+        return f"Jede Woche {day}" if self.interval == 1 else f"Alle {self.interval} Wochen {day}"
+
+    def clean(self) -> None:
+        errors = {}
+        if self.start_time and self.end_time and self.end_time <= self.start_time:
+            errors["end_time"] = "Das Ende muss nach dem Beginn liegen."
+        if self.valid_from and self.valid_until and self.valid_until < self.valid_from:
+            errors["valid_until"] = "„Gültig bis“ liegt vor „Gültig ab“."
+        if self.repeat == Repeat.MONTH and self.week_of_month is None:
+            errors["week_of_month"] = "Bitte wähle die Woche im Monat."
+        if errors:
+            raise ValidationError(errors)
+
+
+class Occurrence(models.Model):
+    """Ein Termin. Leerer ``location`` heißt: Ort der Veranstaltung."""
+
+    event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name="occurrences", verbose_name="Veranstaltung")
+    schedule = models.ForeignKey(
+        Schedule,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="occurrences",
+        verbose_name="Zeitplan",
+    )
+    # Tag, für den der Zeitplan den Termin erzeugt hat; bleibt beim Verschieben, damit er nicht erneut entsteht.
+    scheduled_on = models.DateField("Tag laut Zeitplan", null=True, blank=True, editable=False)
+    starts_at = models.DateTimeField("Beginn")
+    ends_at = models.DateTimeField("Ende")
+    location = models.CharField("Ort", max_length=200, blank=True)
+    note = models.TextField("Hinweis", blank=True)
+    registration_opens_at = models.DateTimeField("Anmeldung öffnet", null=True, blank=True)
+    registration_closes_at = models.DateTimeField("Anmeldung schließt", null=True, blank=True)
+    is_modified = models.BooleanField("Abweichend", default=False)
+    cancelled_at = models.DateTimeField("Abgesagt am", null=True, blank=True)
+    cancel_reason = models.CharField("Grund der Absage", max_length=200, blank=True)
+    closure_exempt = models.BooleanField("Findet trotz Ferien statt", default=False)
+    trainer_missing_since = models.DateTimeField("Übungsleiter fehlt seit", null=True, blank=True)
+    custom_target_groups = models.BooleanField("Eigene Zielgruppen", default=False)
+    trainers_count = models.BooleanField("Übungsleiter zählen zur Höchstzahl", null=True, blank=True)
+
+    class Meta:
+        ordering = ["starts_at", "pk"]
+        verbose_name = "Termin"
+        verbose_name_plural = "Termine"
+        constraints = [models.UniqueConstraint(fields=["schedule", "scheduled_on"], name="events_one_per_day")]
+        indexes = [models.Index(fields=["starts_at"])]
+
+    def __str__(self) -> str:
+        return f"{self.event} am {timezone.localtime(self.starts_at):%d.%m.%Y %H:%M}"
+
+    @property
+    def place(self) -> str:
+        return self.location or self.event.location
+
+    @property
+    def is_cancelled(self) -> bool:
+        return self.cancelled_at is not None
+
+    @property
+    def has_started(self) -> bool:
+        return self.starts_at <= timezone.now()
+
+    def clean(self) -> None:
+        errors = {}
+        if self.starts_at and self.ends_at and self.ends_at <= self.starts_at:
+            errors["ends_at"] = "Das Ende muss nach dem Beginn liegen."
+        opens, closes = self.registration_opens_at, self.registration_closes_at
+        if opens and closes and closes <= opens:
+            errors["registration_closes_at"] = "Die Anmeldung muss nach dem Öffnen schließen."
+        if errors:
+            raise ValidationError(errors)

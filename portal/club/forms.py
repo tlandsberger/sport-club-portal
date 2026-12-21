@@ -8,6 +8,7 @@ from django.core.validators import RegexValidator
 from . import branding
 from .images import normalize_upload
 from .models import Club, Department, MailSecurity, MailSettings, Pictogram
+from .services import deactivation_error
 
 IMAGE_ACCEPT = "image/png,image/jpeg,image/webp"
 IMAGE_HELP = "PNG, JPEG oder WebP, höchstens 5 MB. Das Portal speichert das Bild neu als PNG."
@@ -169,6 +170,13 @@ class DepartmentForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         if self.instance.pk is None:
             del self.fields["is_active"]
+
+    def clean_is_active(self) -> bool:
+        active: bool = self.cleaned_data["is_active"]
+        # ``instance`` trägt hier noch den gespeicherten Stand.
+        if self.instance.pk and self.instance.is_active and not active and (error := deactivation_error(self.instance)):
+            raise forms.ValidationError(error)
+        return active
 
 
 class PictogramForm(forms.Form):

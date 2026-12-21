@@ -1,0 +1,16 @@
+{% extends "layouts/page.html" %}
+{% block title %}{{ heading }}{% endblock %}
+{% block width %}narrow{% endblock %}
+{% block back_url %}{% url 'event_detail' event.pk %}{% endblock %}
+{% block back_label %}{{ event.title }}{% endblock %}
+{% block heading %}{{ heading }}{% endblock %}
+{% block intro %}{% if occurrence %}{{ event.title }} am {{ occurrence.starts_at|date:"d.m.Y, H:i" }}.{% else %}Alle noch nicht beendeten Termine in diesem Zeitraum werden abgesagt.{% endif %}{% endblock %}
+{% block page %}
+<div class="card bg-base-100 shadow-sm"><div class="card-body">
+  <form method="post" class="flex flex-col gap-4" novalidate>{% csrf_token %}
+    {{ form }}
+    <div class="flex flex-wrap gap-2"><button type="submit" class="btn btn-error">{% if occurrence and occurrence.has_started %}Speichern{% else %}Absagen{% endif %}</button>
+      <a class="btn" href="{% url 'event_detail' event.pk %}">Abbrechen</a></div>
+  </form>
+</div></div>
+{% endblock %}
