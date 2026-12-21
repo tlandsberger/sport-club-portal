@@ -220,30 +220,13 @@ STORAGES = {
     },
 }
 
-# Mail: SMTP (IONOS) in Produktion; ohne Host auf die Konsole bzw. in Dateien (Tests, E2E).
-DEFAULT_FROM_EMAIL = env("EMAIL_FROM", "Vereinsportal <portal@localhost>")
+# Mail: Der Versand wird im Portal unter „Verein“ eingestellt; das Backend entscheidet bei jedem Versand. Nur für
+# Tests und E2E: ``PORTAL_TEST_MAIL_DIR`` schreibt Mails als Dateien und ignoriert die Einstellung.
+DEFAULT_FROM_EMAIL = "portal@localhost"  # nur Fallback, die Absenderadresse steht in den Mail-Einstellungen
 SERVER_EMAIL = DEFAULT_FROM_EMAIL
 EMAIL_SUBJECT_PREFIX = "[Vereinsportal] "
-if env("EMAIL_HOST"):
-    _mailer = {
-        "BACKEND": "django.core.mail.backends.smtp.EmailBackend",
-        "OPTIONS": {
-            "host": env("EMAIL_HOST"),
-            "port": int(env("EMAIL_PORT", "587") or 587),
-            "username": env("EMAIL_USER", ""),
-            "password": env("EMAIL_PASSWORD", ""),
-            "use_tls": env_bool("EMAIL_USE_TLS", True),
-            "timeout": 20,
-        },
-    }
-elif env("EMAIL_FILE_PATH"):
-    _mailer = {
-        "BACKEND": "django.core.mail.backends.filebased.EmailBackend",
-        "OPTIONS": {"file_path": env("EMAIL_FILE_PATH")},
-    }
-else:
-    _mailer = {"BACKEND": "django.core.mail.backends.console.EmailBackend"}
-MAILERS = {"default": _mailer}
+TEST_MAIL_DIR = env("TEST_MAIL_DIR")
+MAILERS = {"default": {"BACKEND": "portal.club.mail.PortalEmailBackend"}}
 
 LOGGING = {
     "version": 1,

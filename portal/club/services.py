@@ -8,7 +8,7 @@ from typing import Any
 from django.conf import settings
 from django.db.models import Count, Q, QuerySet
 
-from .models import Club, Department
+from .models import Club, Department, MailSettings
 
 REQUEST_CLUB_ATTR = "_portal_club"
 
@@ -40,9 +40,10 @@ def is_multi_department() -> bool:
 
 
 def mail_sender() -> str:
-    """Absender aller Mails: Absendername des Vereins mit der Adresse aus ``PORTAL_EMAIL_FROM``."""
-    name, address = parseaddr(str(settings.DEFAULT_FROM_EMAIL))
-    return formataddr((Club.load().mail_sender_name or name, address))
+    """Absender aller Mails: Absendername des Vereins mit der Absenderadresse aus den Mail-Einstellungen."""
+    address = MailSettings.load().from_address or parseaddr(str(settings.DEFAULT_FROM_EMAIL))[1]
+    club = Club.load()
+    return formataddr((club.mail_sender_name or club.name, address))
 
 
 def approval_gaps() -> list[Department]:
