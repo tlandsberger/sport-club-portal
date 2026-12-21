@@ -1,0 +1,7 @@
+{% extends "account/email/base_message.txt" %}
+{% block content %}{% autoescape off %}an deinem Zugang zum Vereinsportal wurde gerade Folgendes geändert:
+
+{% block notification_message %}{% endblock notification_message %}
+
+Warst du das nicht? Dann melde dich bitte umgehend {% if club.contact_email %}bei {{ club.contact_email }}{% else %}beim Verein{% endif %}.
+Zeitpunkt: {{ timestamp }}{% if user_agent %} · Browser: {{ user_agent }}{% endif %}{% if ip %} · IP-Adresse: {{ ip }}{% endif %}{% endautoescape %}{% endblock %}

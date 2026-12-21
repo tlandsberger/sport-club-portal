@@ -1,0 +1,7 @@
+{% autoescape off %}Hallo,
+
+{% block content %}{% endblock content %}
+
+Viele Grüße
+{% include "email/_footer.txt" %}
+{% endautoescape %}

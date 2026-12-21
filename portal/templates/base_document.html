@@ -1,0 +1,34 @@
+{% load static branding %}<!doctype html>
+<html lang="de" data-theme="portal-light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>{% block title %}Vereinsportal{% endblock %} – {{ club_brand.name }}</title>
+  <meta name="description" content="Vereinsportal – {{ club_brand.name }}">
+  <meta name="theme-color" content="{{ theme_color }}">
+  <meta name="htmx-config" content='{"includeIndicatorStyles": false}'>
+  <script src="{% static 'js/theme-init.js' %}"></script>
+  <link rel="manifest" href="{% url 'manifest' %}">
+  {# Favicon und App-Icon immer aus dem Erscheinungsbild des Vereins, auch auf Seiten einer Abteilung. #}
+  {% if club.app_icon %}
+  <link rel="icon" href="{% icon_url 'favicon-32.png' %}" type="image/png" sizes="32x32">
+  <link rel="apple-touch-icon" href="{% icon_url 'apple-touch-icon.png' %}">
+  {% endif %}
+  <link rel="stylesheet" href="{% static 'vendor/app.css' %}">
+  {# Farben des Vereins als eigene Datei (CSP ohne Inline-Styles), nach app.css, damit sie die Standardfarben überschreiben. #}
+  {% if club_brand.css_url %}<link rel="stylesheet" href="{{ club_brand.css_url }}">{% endif %}
+  <link rel="stylesheet" href="{% static 'vendor/bootstrap-icons/bootstrap-icons.min.css' %}">
+  {% block head %}{% endblock %}
+</head>
+<body class="min-h-screen bg-base-200 text-base-content">
+  <a class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 btn btn-primary" href="#inhalt">Zum Inhalt springen</a>
+  {% block body %}{% endblock %}
+  {% include "partials/install_prompt.html" %}
+
+  <script src="{% static 'vendor/htmx/htmx.min.js' %}"></script>
+  <script src="{% static 'js/app.js' %}"></script>
+  <script src="{% static 'js/install.js' %}"></script>
+  <script src="{% static 'js/push-notifications.js' %}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

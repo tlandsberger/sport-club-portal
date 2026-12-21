@@ -1,0 +1,431 @@
+"""Personen, Mitgliedschaften, Rollen und Vertreter. Jede Änderung wird protokolliert (Bereich ``people``)."""
+
+from __future__ import annotations
+
+from collections.abc import Collection, Iterable
+from datetime import date
+from typing import TYPE_CHECKING, Any
+
+from django.db import transaction
+from django.db.models import F, Q
+from django.utils import timezone
+
+from portal.club.models import Department
+from portal.club.services import is_multi_department
+from portal.core import audit
+from portal.core.models import Area
+
+from .models import (
+    CLUB_KINDS,
+    DEPARTMENT_KINDS,
+    ClubMembership,
+    DepartmentMembership,
+    DepartmentProfile,
+    Person,
+    Representation,
+    RoleAssignment,
+    RoleKind,
+)
+
+if TYPE_CHECKING:
+    from portal.accounts.models import User
+
+
+ADULT_AGE = 18
+
+
+class MembershipError(ValueError):
+    """Eine Änderung ist fachlich nicht möglich; die Meldung ist für Benutzer gedacht."""
+
+
+def _fmt(day: date) -> str:
+    return day.strftime("%d.%m.%Y")
+
+
+def _log(action: str, text: str, person: Person, by: User | None, changes: dict[str, Any] | None = None) -> None:
+    audit.log(Area.PEOPLE, action, text, actor=by, person_id=person.pk, changes=changes)
+
+
+# Personen
+
+
+def _how(how: str) -> str:
+    return f" ({how})" if how else ""
+
+
+def create_person(data: dict[str, Any], by: User | None, *, how: str = "") -> Person:
+    fields = (*Person.CORE_FIELDS, *Person.CONTACT_FIELDS)
+    with transaction.atomic():
+        person = Person.objects.create(**{k: v for k, v in data.items() if k in fields})
+        changes = audit.diff({}, audit.snapshot(person, fields), audit.labels_for(Person, fields))
+        _log("person_create", f"Person „{person}“ angelegt{_how(how)}", person, by, changes)
+    return person
+
+
+def update_person(
+    person: Person, data: dict[str, Any], by: User | None, *, fields: tuple[str, ...], how: str = ""
+) -> Person:
+    """Rumpf- und Kontaktdaten ändern; ``fields`` nennt, welche Felder aus ``data`` übernommen werden dürfen (nur
+    ``Person.CORE_FIELDS`` und ``Person.CONTACT_FIELDS``, sonst ``ValueError``)."""
+    allowed = {*Person.CORE_FIELDS, *Person.CONTACT_FIELDS}
+    if unknown := [name for name in fields if name not in allowed]:
+        raise ValueError(f"Diese Felder lassen sich hier nicht ändern: {', '.join(unknown)}")
+    names = [name for name in fields if name in data]
+    with transaction.atomic():
+        before = audit.snapshot(person, names)
+        for name in names:
+            setattr(person, name, data[name])
+        person.save()
+        changes = audit.diff(before, audit.snapshot(person, names), audit.labels_for(Person, names))
+        if changes:
+            _log("person_update", f"Person „{person}“ geändert{_how(how)}", person, by, changes)
+    return person
+
+
+def find_duplicates(first_name: str, last_name: str, birth_date: date | None) -> list[Person]:
+    if birth_date is None:
+        return []
+    return list(
+        Person.objects.filter(
+            first_name__iexact=first_name.strip(), last_name__iexact=last_name.strip(), birth_date=birth_date
+        )
+    )
+
+
+# Vereinsmitgliedschaft
+
+
+def join_club(
+    person: Person, joined_on: date, by: User | None, *, member_number: str | None = None, how: str = ""
+) -> ClubMembership:
+    number = (member_number or "").strip() or None
+    with transaction.atomic():
+        membership = ClubMembership.objects.filter(person=person).first()
+        if membership is not None:
+            if membership.left_on is None or membership.left_on >= joined_on:
+                raise MembershipError(
+                    f"{person} ist bereits Vereinsmitglied; der neue Eintritt am {_fmt(joined_on)} "
+                    "überschneidet sich mit der bestehenden Mitgliedschaft."
+                )
+            membership.joined_on = joined_on
+            membership.left_on = None
+        else:
+            membership = ClubMembership(person=person, joined_on=joined_on)
+        if number:
+            if ClubMembership.objects.filter(member_number=number).exclude(pk=membership.pk).exists():
+                raise MembershipError(f"Die Mitgliedsnummer {number} ist schon vergeben.")
+            membership.member_number = number
+        membership.save()
+        _log("club_join", f"{person} ist am {_fmt(joined_on)} in den Verein eingetreten{_how(how)}", person, by)
+    return membership
+
+
+def set_member_number(person: Person, member_number: str | None, by: User | None, *, how: str = "") -> ClubMembership:
+    """Mitgliedsnummer setzen oder (leer) entfernen."""
+    number = (member_number or "").strip() or None
+    membership = ClubMembership.objects.filter(person=person).first()
+    if membership is None:
+        raise MembershipError(f"{person} ist kein Vereinsmitglied.")
+    if number and ClubMembership.objects.filter(member_number=number).exclude(pk=membership.pk).exists():
+        raise MembershipError(f"Die Mitgliedsnummer {number} ist schon vergeben.")
+    with transaction.atomic():
+        before = audit.snapshot(membership, ["member_number"])
+        membership.member_number = number
+        membership.save()
+        changes = audit.diff(
+            before, audit.snapshot(membership, ["member_number"]), audit.labels_for(ClubMembership, ["member_number"])
+        )
+        if changes:
+            _log("club_number", f"Mitgliedsnummer von {person} geändert{_how(how)}", person, by, changes)
+    return membership
+
+
+def leave_club(person: Person, left_on: date, by: User | None) -> None:
+    membership = ClubMembership.objects.filter(person=person).first()
+    if membership is None:
+        raise MembershipError(f"{person} ist kein Vereinsmitglied.")
+    if membership.left_on is not None:
+        raise MembershipError(f"{person} ist bereits am {_fmt(membership.left_on)} aus dem Verein ausgetreten.")
+    if left_on < membership.joined_on:
+        raise MembershipError(f"Der Austritt darf nicht vor dem Eintritt ({_fmt(membership.joined_on)}) liegen.")
+    open_periods = person.department_memberships.filter(Q(left_on__isnull=True) | Q(left_on__gt=left_on))
+    if open_periods.filter(joined_on__gt=left_on).exists():
+        raise MembershipError("Der Austritt liegt vor dem Eintritt in eine Abteilung.")
+    with transaction.atomic():
+        membership.left_on = left_on
+        membership.save()
+        for period in open_periods:
+            period.left_on = left_on
+            period.save()
+        _log("club_leave", f"{person} ist am {_fmt(left_on)} aus dem Verein ausgetreten", person, by)
+        # Am Austrittstag ist die Person noch Mitglied. Liegt der Austritt schon zurück, enden die Abteilungsrollen
+        # sofort, sonst nimmt sie der tägliche Job ``remove_roles_after_leaving`` am Tag nach dem Austritt.
+        if left_on < timezone.localdate():
+            for role in person.role_assignments.filter(department__isnull=False):
+                remove_role(role, by)
+
+
+def remove_roles_after_leaving(today: date | None = None) -> int:
+    """Täglicher Job: Abteilungsrollen von Personen entziehen, deren Vereinsaustritt vor ``today`` liegt (also am Tag
+    nach dem Austritt). Nur Rollen, die es am Austrittstag schon gab: Rollen, die ehemalige Mitglieder danach bekommen
+    (z. B. als externe Übungsleiter), bleiben. Protokolliert ohne handelnde Person („automatisch“); liefert die Zahl
+    der entzogenen Rollen."""
+    day = today or timezone.localdate()
+    roles = RoleAssignment.objects.filter(
+        department__isnull=False,
+        person__club_membership__left_on__isnull=False,
+        person__club_membership__left_on__lt=day,
+        created_at__date__lte=F("person__club_membership__left_on"),
+    ).select_related("person", "department")
+    count = 0
+    for role in roles:
+        remove_role(role, None, how="automatisch nach Vereinsaustritt")
+        count += 1
+    return count
+
+
+def remove_roles_after_leaving_job() -> None:
+    """Für den Zeitplaner (``register_daily``)."""
+    remove_roles_after_leaving()
+
+
+# Abteilungsmitgliedschaft
+
+
+def join_department(
+    person: Person, department: Department, joined_on: date, by: User | None, *, how: str = ""
+) -> DepartmentMembership:
+    club = ClubMembership.objects.filter(person=person).first()
+    if club is None or (club.left_on is not None and joined_on > club.left_on):
+        raise MembershipError(f"{person} muss Vereinsmitglied sein, um einer Abteilung beizutreten.")
+    if joined_on < club.joined_on:
+        raise MembershipError(
+            f"Der Abteilungseintritt am {_fmt(joined_on)} liegt vor dem Vereinseintritt ({_fmt(club.joined_on)})."
+        )
+    with transaction.atomic():
+        clash = (
+            DepartmentMembership.objects.filter(person=person, department=department)
+            .filter(Q(left_on__isnull=True) | Q(left_on__gte=joined_on))
+            .first()
+        )
+        if clash is not None:
+            until = _fmt(clash.left_on) if clash.left_on else "heute offen"
+            raise MembershipError(
+                f"Die Mitgliedschaft in {department} ab {_fmt(joined_on)} überschneidet sich mit der Zeit "
+                f"vom {_fmt(clash.joined_on)} bis {until}."
+            )
+        membership = DepartmentMembership.objects.create(
+            person=person, department=department, joined_on=joined_on, left_on=club.left_on
+        )
+        DepartmentProfile.objects.get_or_create(person=person, department=department)
+        _log("department_join", f"{person} ist am {_fmt(joined_on)} in {department} eingetreten{_how(how)}", person, by)
+    return membership
+
+
+def leave_department(membership: DepartmentMembership, left_on: date, by: User | None) -> None:
+    if membership.left_on is not None:
+        raise MembershipError(f"Die Mitgliedschaft in {membership.department} ist bereits beendet.")
+    club = ClubMembership.objects.filter(person=membership.person).first()
+    if club is not None and club.left_on is not None and left_on > club.left_on:
+        raise MembershipError(f"Der Austritt darf nicht nach dem Vereinsaustritt ({_fmt(club.left_on)}) liegen.")
+    if left_on < membership.joined_on:
+        raise MembershipError(f"Der Austritt darf nicht vor dem Eintritt ({_fmt(membership.joined_on)}) liegen.")
+    with transaction.atomic():
+        membership.left_on = left_on
+        membership.save()
+        _log(
+            "department_leave",
+            f"{membership.person} ist am {_fmt(left_on)} aus {membership.department} ausgetreten",
+            membership.person,
+            by,
+        )
+
+
+def person_departments(person: Person, on: date | None = None) -> list[Department]:
+    day = on or timezone.localdate()
+    rows = (
+        person.department_memberships.filter(joined_on__lte=day)
+        .filter(Q(left_on__isnull=True) | Q(left_on__gte=day))
+        .select_related("department")
+    )
+    found: list[Department] = []
+    for row in rows:
+        if row.department not in found:
+            found.append(row.department)
+    return found
+
+
+# Rollen
+
+
+def _sync_staff(person: Person, *, grant: bool) -> None:
+    """Vereinsadministratoren haben Zugang zur technischen Verwaltung. Abgefragt wird frisch aus der Datenbank, weil
+    ``person.user`` veraltet sein kann (z. B. Benutzer erst nach dem Laden der Person angelegt)."""
+    from django.contrib.auth import get_user_model
+
+    if not grant and person.role_assignments.filter(kind=RoleKind.CLUB_ADMIN).exists():
+        return
+    get_user_model().objects.filter(person=person).update(is_staff=grant, is_superuser=grant)
+
+
+def sync_staff(person: Person) -> None:
+    """Zugang zur technischen Verwaltung (``is_staff``/``is_superuser``) an die Rolle Vereinsadministrator angleichen,
+    z. B. nachdem die technische Verwaltung Rollen an den Services vorbei geändert hat."""
+    _sync_staff(person, grant=person.role_assignments.filter(kind=RoleKind.CLUB_ADMIN).exists())
+
+
+def assign_role(
+    person: Person,
+    kind: str,
+    department: Department | None,
+    by: User | None,
+    *,
+    allows_self_approval: bool = False,
+) -> RoleAssignment:
+    kind = RoleKind(kind)
+    if kind in CLUB_KINDS and department is not None:
+        raise MembershipError(f"Die Rolle {kind.label} gilt für den ganzen Verein, nicht für eine Abteilung.")
+    if kind in DEPARTMENT_KINDS and department is None:
+        raise MembershipError(f"Die Rolle {kind.label} braucht eine Abteilung.")
+    if allows_self_approval and kind != RoleKind.DEPARTMENT_HEAD:
+        raise MembershipError("Eigene Abrechnungen freigeben darf nur ein Abteilungsleiter.")
+    if RoleAssignment.objects.filter(person=person, kind=kind, department=department).exists():
+        raise MembershipError(f"{person} hat die Rolle {_label(kind, department)} schon.")
+    with transaction.atomic():
+        role = RoleAssignment.objects.create(
+            person=person, kind=kind, department=department, allows_self_approval=allows_self_approval
+        )
+        if kind == RoleKind.CLUB_ADMIN:
+            _sync_staff(person, grant=True)
+        _log("role_assign", f"{person}: Rolle {_label(kind, department)} vergeben", person, by)
+    return role
+
+
+def remove_role(assignment: RoleAssignment, by: User | None, *, how: str = "") -> None:
+    person = assignment.person
+    kind = RoleKind(assignment.kind)
+    label = _label(kind, assignment.department)
+    with transaction.atomic():
+        assignment.delete()
+        if kind == RoleKind.CLUB_ADMIN:
+            _sync_staff(person, grant=False)
+        _log("role_remove", f"{person}: Rolle {label} entzogen{_how(how)}", person, by)
+
+
+def _label(kind: RoleKind, department: Department | None, *, with_department: bool = True) -> str:
+    if department is not None and with_department:
+        return f"{kind.label} ({department})"
+    return str(kind.label)
+
+
+def _role_in_scope(role: RoleAssignment, departments: Collection[int] | None) -> bool:
+    """Rollen ohne Abteilung sind immer sichtbar, Abteilungsrollen nur in ``departments`` (``None`` = alle)."""
+    return departments is None or role.department_id is None or role.department_id in departments
+
+
+def role_labels(person: Person, departments: Collection[int] | None = None) -> list[str]:
+    """Rollen der Person als Text; mit ``departments`` (IDs) nur Abteilungsrollen dieser Abteilungen."""
+    multi = is_multi_department()
+    return [
+        _label(RoleKind(role.kind), role.department, with_department=multi)
+        for role in person.role_assignments.select_related("department")
+        if _role_in_scope(role, departments)
+    ]
+
+
+def active_members(*, clubwide: bool, departments: Collection[int] | None = None, on: date | None = None) -> Any:
+    """IDs (als Unterabfrage) der heute aktiven Vereinsmitglieder bzw. Abteilungsmitglieder (irgendeiner Abteilung
+    bzw. einer aus ``departments``)."""
+    day = on or timezone.localdate()
+    if clubwide:
+        rows: Any = ClubMembership.objects.all()
+    else:
+        rows = DepartmentMembership.objects.all()
+        if departments is not None:
+            rows = rows.filter(department__in=departments)
+    return rows.filter(joined_on__lte=day).filter(Q(left_on__isnull=True) | Q(left_on__gte=day)).values("person_id")
+
+
+def person_rows(
+    persons: Iterable[Person],
+    departments: Collection[int] | None = None,
+    on: date | None = None,
+    *,
+    unrestricted: Collection[int] = (),
+) -> list[dict[str, Any]]:
+    """Für Listen: je Person Rollen (wie ``role_labels``) und aktive Abteilungen, mit wenigen Abfragen. Mit
+    ``departments`` (IDs) nur Abteilungsrollen und Abteilungen daraus, außer bei Personen aus ``unrestricted``
+    (IDs, z. B. die eigene und vertretene Personen; wie ``rights.visible_departments``). ``persons`` sollte
+    ``role_assignments__department`` und ``department_memberships__department`` vorab laden."""
+    day = on or timezone.localdate()
+    multi = is_multi_department()
+    rows: list[dict[str, Any]] = []
+    for person in persons:
+        scope = None if person.pk in unrestricted else departments
+        roles = [
+            _label(RoleKind(role.kind), role.department, with_department=multi)
+            for role in person.role_assignments.all()
+            if _role_in_scope(role, scope)
+        ]
+        active: list[Department] = []
+        for period in person.department_memberships.all():
+            in_scope = scope is None or period.department_id in scope
+            if in_scope and period.is_active(day) and period.department not in active:
+                active.append(period.department)
+        rows.append({"person": person, "roles": roles, "departments": active})
+    return rows
+
+
+# Vertreter
+
+
+def is_adult(person: Person, on: date | None = None) -> bool:
+    """Hat die Person den 18. Geburtstag erreicht? Ohne Geburtsdatum: ``False``."""
+    born = person.birth_date
+    if born is None:
+        return False
+    day = on or timezone.localdate()
+    return (day.year - born.year - ((day.month, day.day) < (born.month, born.day))) >= ADULT_AGE
+
+
+def link_representative(representative: Person, represented: Person, by: User | None) -> Representation:
+    """Vertreter verknüpfen; vertreten werden vorerst nur Minderjährige (Geburtsdatum nötig)."""
+    if representative.pk == represented.pk:
+        raise MembershipError("Eine Person kann sich nicht selbst vertreten.")
+    if represented.birth_date is None:
+        raise MembershipError("Für eine Vertretung braucht die Person ein Geburtsdatum.")
+    if is_adult(represented):
+        raise MembershipError(f"{represented} ist volljährig; Volljährige können nicht vertreten werden.")
+    if Representation.objects.filter(representative=representative, represented=represented).exists():
+        raise MembershipError(f"{representative} vertritt {represented} bereits.")
+    with transaction.atomic():
+        rep = Representation.objects.create(representative=representative, represented=represented)
+        _log("representative_link", f"{representative} wird Vertreter von {represented}", represented, by)
+        _log("representative_link", f"{representative} wird Vertreter von {represented}", representative, by)
+    return rep
+
+
+def unlink_representative(rep: Representation, by: User | None) -> None:
+    representative, represented = rep.representative, rep.represented
+    with transaction.atomic():
+        rep.delete()
+        _log("representative_unlink", f"{representative} ist nicht mehr Vertreter von {represented}", represented, by)
+        _log(
+            "representative_unlink", f"{representative} ist nicht mehr Vertreter von {represented}", representative, by
+        )
+
+
+def _active_user(person: Person) -> User | None:
+    user: User | None = getattr(person, "user", None)
+    return user if user is not None and getattr(user, "is_active", True) else None
+
+
+def recipients(person: Person) -> list[User]:
+    """Eigener aktiver Benutzer, sonst die aktiven Benutzer der Vertreter."""
+    own = _active_user(person)
+    if own is not None:
+        return [own]
+    users: Iterable[User | None] = (
+        _active_user(rep.representative) for rep in person.representatives.select_related("representative")
+    )
+    return [user for user in users if user is not None]

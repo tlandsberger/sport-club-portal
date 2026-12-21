@@ -1,0 +1,12 @@
+{
+  "name": "{{ club.name|escapejs }}",
+  "short_name": "{{ club.short_name|default:club.name|escapejs }}",
+  "description": "Vereinsportal – {{ club.name|escapejs }}",
+  "lang": "de",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "{{ theme_color|escapejs }}",
+  "theme_color": "{{ theme_color|escapejs }}",
+  "icons": {{ icons_json|safe }}
+}

@@ -1,0 +1,16 @@
+{% extends "layouts/page.html" %}
+{% block title %}{% if department %}Abteilung „{{ department }}“{% else %}Abteilung anlegen{% endif %}{% endblock %}
+{% block width %}narrow{% endblock %}
+{% block back_url %}{% url 'club_departments' %}{% endblock %}
+{% block back_label %}Abteilungen{% endblock %}
+{% block heading %}{% if department %}Abteilung „{{ department }}“{% else %}Abteilung anlegen{% endif %}{% endblock %}
+{% block intro %}{% if department %}Name und Status der Abteilung. Löschen geht nicht; deaktiviere die Abteilung stattdessen.{% else %}Die neue Abteilung kommt ans Ende der Liste.{% endif %}{% endblock %}
+{% block page %}
+<div class="card bg-base-100 shadow-sm"><div class="card-body">
+  <form method="post" class="flex flex-col gap-4" novalidate>{% csrf_token %}
+    {{ form }}
+    <div class="flex flex-wrap gap-2"><button type="submit" class="btn btn-primary">{% if department %}Speichern{% else %}Anlegen{% endif %}</button>
+      <a class="btn" href="{% url 'club_departments' %}">Abbrechen</a></div>
+  </form>
+</div></div>
+{% endblock %}

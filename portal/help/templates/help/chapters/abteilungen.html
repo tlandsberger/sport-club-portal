@@ -1,0 +1,26 @@
+{% load help %}
+<p>Jede Abteilung kann eigene Felder zu ihren Mitgliedern erfassen und, wenn der Verein es erlaubt, ein eigenes Erscheinungsbild haben. Beides richtet der Abteilungsadministrator seiner Abteilung ein. Der Vereinsadministrator darf es in jeder Abteilung.</p>
+<p>Abteilungsadministratoren ohne Vereinsrolle finden den Bereich unter <strong>Abteilungen</strong> im Menü. Dort stehen ihre Abteilungen mit den Knöpfen <strong>Erscheinungsbild</strong> und <strong>Eigene Felder</strong>. Der Vereinsadministrator erreicht beides über <strong>Verein</strong> → <strong>Abteilungen</strong> oder in der <a href="{% url 'help_chapter' 'personen' %}">Personenliste</a> über <strong>Weitere Aktionen</strong> → <strong>Eigene Felder</strong>.</p>
+
+<h2 id="felder">Eigene Felder</h2>
+<p>Eigene Felder erfassen, was die Abteilung über ihre Mitglieder wissen will. Es gibt keine Vorlagen: Die Abteilung legt selbst an, was sie braucht.</p>
+{% screenshot 'abteilung-felder' 'Die Liste der eigenen Felder einer Abteilung.' %}
+<ul>
+  <li><strong>Feld anlegen:</strong> <strong>Bezeichnung</strong>, <strong>Art</strong> (Text, Zahl, Datum, Ja/Nein, Auswahl, Mehrfachauswahl), bei Zahlen die <strong>Einheit</strong>, <strong>Pflichtfeld</strong> und <strong>Selbst änderbar</strong>.</li>
+  <li><strong>Selbst änderbar:</strong> Die Person selbst und ihre Vertreter dürfen den Wert unter „Meine Daten“ ändern. Ohne den Haken pflegen nur Abteilungsleitung und -verwaltung den Wert.</li>
+  <li><strong>Auswahlwerte:</strong> Bei Auswahl und Mehrfachauswahl legst du die Werte nach dem Speichern unter <strong>Auswahlwerte</strong> an, benennst sie um und sortierst sie. Die Reihenfolge gilt in Formularen.</li>
+  <li><strong>Reihenfolge:</strong> Die Felder lassen sich in der Liste sortieren. Sie gilt für Formulare und Anzeige.</li>
+  <li><strong>Deaktivieren:</strong> Ein deaktiviertes Feld ist ausgeblendet, seine Werte bleiben gespeichert.</li>
+</ul>
+<p>Die Werte hängen an der Person je Abteilung, nicht je Zeitraum. Sie bleiben bei einem Wiedereintritt erhalten. Änderst du ein Feld, zum Beispiel seine Art, bleiben gespeicherte Werte erhalten. Löschst du einen Auswahlwert, den Personen hatten, steht bei ihnen „(gelöschter Wert)“. Im Formular ist dann „(gelöschter Wert)“ ausgewählt: Lässt du das so, bleibt der gespeicherte Wert erhalten, und die anderen Felder lassen sich speichern, auch wenn das Feld Pflicht ist.</p>
+<p>Wer die Werte einer Person pflegt, steht im Kapitel <a href="{% url 'help_chapter' 'personen' %}">Personen verwalten</a>.</p>
+
+<h2 id="erscheinungsbild">Erscheinungsbild der Abteilung</h2>
+<p><strong>Erscheinungsbild</strong> öffnet die Einstellungen: <strong>Anzeigename</strong>, <strong>Logo für helle Flächen</strong>, <strong>Logo für dunkle Flächen</strong>, <strong>Piktogramm</strong> und <strong>Farben</strong> jeweils hell und dunkel. Was du leer lässt, übernimmt die Abteilung vom Verein. Ohne Anzeigenamen zeigt das Portal „Vereinsname – Abteilungsname“.</p>
+<ul>
+  <li>Bilder: PNG, JPEG oder WebP, höchstens 5 MB. Das Portal speichert sie neu als PNG. SVG nimmt es nicht an.</li>
+  <li>Farben im Format <code>#rrggbb</code>. Hat die Schrift auf der Fläche zu wenig Kontrast, warnt dich das Portal; speichern geht trotzdem.</li>
+  <li>Das Erscheinungsbild gilt auf allem, was zur Abteilung gehört. Navigation, Startseite, Anmeldung, App-Icon und Favicon bleiben immer im Erscheinungsbild des Vereins.</li>
+  <li>Hat der Verein „Abteilungen dürfen ein eigenes Erscheinungsbild verwenden“ ausgeschaltet, wirkt deine Einstellung nicht. Sie bleibt gespeichert und gilt wieder, sobald der Verein es einschaltet.</li>
+</ul>
+<p>Das Anlegen und Umbenennen von Abteilungen ist Sache des Vereins, siehe <a href="{% url 'help_chapter' 'verein' %}">Verein einrichten</a>.</p>

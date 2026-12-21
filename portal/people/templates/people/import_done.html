@@ -1,0 +1,9 @@
+{% extends "people/_import_base.html" %}
+{% block width %}narrow{% endblock %}
+{% block primary %}<a class="btn btn-primary" href="{% url 'people:list' %}">Zu den Personen</a>{% endblock %}
+{% block page %}
+<div class="card bg-base-100 shadow-sm"><div class="card-body">
+  <h2 class="card-title">Import abgeschlossen</h2>
+  <p>{{ result.created }} Person{{ result.created|pluralize:"en" }} angelegt, {{ result.updated }} aktualisiert{% if skipped %}; {{ skipped }} Fehler wurden übersprungen{% endif %}.</p>
+</div></div>
+{% endblock %}

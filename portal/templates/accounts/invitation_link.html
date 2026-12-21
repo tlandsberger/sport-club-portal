@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Einladungslink{% endblock %}
+{% block content %}
+<div class="mx-auto max-w-2xl">
+  <a href="{{ back }}" class="link link-hover mb-3 inline-flex items-center gap-1 text-sm"><i class="bi bi-arrow-left" aria-hidden="true"></i> Zurück</a>
+  <div class="card bg-base-100 shadow-sm"><div class="card-body gap-4">
+    <h1 class="text-2xl font-bold">Einladungslink</h1>
+    <p class="text-base-content/70">Für <strong>{{ invitation.email }}</strong>{% if invitation.person.display_name %} ({{ invitation.person.display_name }}){% endif %}.
+      Gib den Link nur an diese Person weiter. Er ist bis {{ invitation.expires_at|date:"d.m.Y" }} gültig; ein früher erzeugter Link gilt nicht mehr.</p>
+    <div class="fieldset">
+      <label class="fieldset-legend text-sm" for="einladungslink">Link</label>
+      <div class="join w-full">
+        <input class="input join-item w-full" id="einladungslink" type="text" value="{{ url }}" readonly>
+        <button class="btn btn-primary join-item" type="button" data-copy-target="#einladungslink"><i class="bi bi-clipboard" aria-hidden="true"></i> Kopieren</button>
+      </div>
+      <p class="label text-base-content/70" role="status" data-copy-status></p>
+    </div>
+    <div><a class="btn" href="{{ back }}">Fertig</a></div>
+  </div></div>
+</div>
+{% endblock %}

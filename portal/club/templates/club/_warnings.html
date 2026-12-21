@@ -1,0 +1,7 @@
+{# Kontrastwarnungen (branding.contrast_warnings); sie verhindern das Speichern nicht. #}
+{% if warnings %}
+<div role="alert" class="alert alert-soft alert-error mb-4"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+  <div><p class="font-semibold">Zu wenig Kontrast – manche Texte sind schwer lesbar.</p>
+    <ul class="list-disc ps-5">{% for warning in warnings %}<li>{{ warning }}</li>{% endfor %}</ul></div>
+</div>
+{% endif %}

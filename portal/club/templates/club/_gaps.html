@@ -1,0 +1,4 @@
+{# Abteilungen, in denen nicht jede Abrechnung freigegeben werden kann (club.services.approval_gaps). #}
+{% for department in gaps %}
+<div role="alert" class="alert alert-soft alert-error mb-4"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i><span>In der Abteilung {{ department }} kann nicht jede Abrechnung freigegeben werden.{% if forloop.last %} Ernenne einen Vereinsleiter, einen zweiten Abteilungsleiter oder erlaube dem Abteilungsleiter, eigene Abrechnungen freizugeben.{% endif %}</span></div>
+{% endfor %}

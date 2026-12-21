@@ -1,0 +1,13 @@
+{% autoescape off %}{{ greeting }},
+
+du wurdest ins Vereinsportal von {{ club.name }} eingeladen.
+
+Über diesen Link richtest du deinen Zugang ein (gültig für {{ days }} Tage):
+{{ url }}
+
+Nach der Einrichtung meldest du dich auf {{ base_url }} mit Passkey, Passwort oder einem Code per E-Mail an.
+Ist der Link abgelaufen oder funktioniert nicht, schreib {% if club.contact_email %}an {{ club.contact_email }}{% else %}dem Verein{% endif %}, dann bekommst du einen neuen.
+
+Wir freuen uns auf dich!
+{% include "email/_footer.txt" %}
+{% endautoescape %}

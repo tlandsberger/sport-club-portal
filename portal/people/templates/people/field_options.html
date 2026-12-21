@@ -1,0 +1,46 @@
+{% extends "layouts/page.html" %}
+{% block title %}Auswahlwerte für „{{ field.label }}“{% endblock %}
+{% block back_url %}{% url 'people:department_fields' department.pk %}{% endblock %}
+{% block back_label %}Eigene Felder{% endblock %}
+{% block heading %}Auswahlwerte für „{{ field.label }}“{% endblock %}
+{% block intro %}Die Reihenfolge gilt in Formularen und für Bereiche („ab … bis …“). Ein gelöschter Wert erscheint bei Personen, die ihn hatten, als „(gelöschter Wert)“.{% endblock %}
+{% block page %}
+<div class="flex flex-col gap-6">
+<section class="card bg-base-100 shadow-sm" aria-labelledby="h-neu"><div class="card-body">
+  <h2 class="card-title" id="h-neu">Neuer Auswahlwert</h2>
+  <form method="post" class="flex flex-col gap-4" novalidate>{% csrf_token %}
+    {{ form }}
+    <div><button type="submit" class="btn btn-primary"><i class="bi bi-plus-lg" aria-hidden="true"></i> Hinzufügen</button></div>
+  </form>
+</div></section>
+
+<section class="card bg-base-100 shadow-sm" aria-labelledby="h-werte"><div class="card-body">
+  <h2 class="card-title" id="h-werte">{{ options|length }} Auswahlwert{{ options|length|pluralize:"e" }}</h2>
+  {% if options %}
+  {% url 'people:field_options' department.pk field.pk as list_url %}
+  <form id="reihenfolge" method="post" action="{% url 'people:field_options_sort' department.pk field.pk %}" hidden>{% csrf_token %}</form>
+  <ul class="list" data-sortable-url="{% url 'people:field_options_sort' department.pk field.pk %}">
+    {% for option in options %}
+    <li class="list-row items-center px-0" id="sort-{{ option.pk }}">
+      {% include "partials/sort_buttons.html" with pk=option.pk name=option.label %}
+      <div class="list-col-grow">
+        <a class="sr-only" href="#umbenennen-{{ option.pk }}">{{ option.label }}</a>
+        <form method="post" action="{% url 'people:option_rename' department.pk field.pk option.pk %}" class="join w-full">{% csrf_token %}
+          <label class="sr-only" for="umbenennen-{{ option.pk }}">Bezeichnung von „{{ option.label }}“</label>
+          <input class="input input-sm join-item w-full" id="umbenennen-{{ option.pk }}" name="label" value="{{ option.label }}" maxlength="100" required>
+          <button type="submit" class="btn btn-sm join-item">Umbenennen</button>
+        </form>
+      </div>
+      {% url 'people:option_delete' department.pk field.pk option.pk as delete_url %}
+      {% include "partials/row_delete.html" with pk=option.pk name=option.label kind="Auswahlwert" url=delete_url blocked="" %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% include "partials/sort_status.html" %}
+  {% else %}
+  <p class="text-base-content/70">Noch keine Auswahlwerte.</p>
+  {% endif %}
+</div></section>
+</div>
+{% endblock %}
+{% block scripts %}{% include "partials/sort_scripts.html" %}{% endblock %}

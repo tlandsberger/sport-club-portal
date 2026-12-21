@@ -1,0 +1,38 @@
+{% extends "layouts/page.html" %}
+{% load help %}
+{% block title %}Piktogramme{% endblock %}
+{% block heading %}Verein{% endblock %}
+{% block heading_extra %}{% help_link "verein" %}{% endblock %}
+{% block primary %}<a class="btn btn-primary" href="#piktogramm-neu"><i class="bi bi-plus-lg" aria-hidden="true"></i> Piktogramm hinzufügen</a>{% endblock %}
+{% block intro %}Eigene Bilder mit Namen für Abteilungen und Veranstaltungsarten. Am besten ein einfarbiges Motiv auf transparentem Hintergrund: Das Portal zeigt es in der Schriftfarbe auf einem Kreis in der Leitfarbe.{% endblock %}
+{% block page %}
+{% include "club/_tabs.html" %}
+<section class="card bg-base-100 shadow-sm mb-6" aria-labelledby="h-piktogramme"><div class="card-body">
+  <h2 class="card-title" id="h-piktogramme">{{ rows|length }} Piktogramm{{ rows|length|pluralize:"e" }}</h2>
+  {% if rows %}
+  <form id="reihenfolge" method="post" action="{% url 'club_pictogram_sort' %}" hidden>{% csrf_token %}</form>
+  <ul class="list" data-sortable-url="{% url 'club_pictogram_sort' %}">
+    {% for pictogram, url, usage in rows %}
+    <li class="list-row items-center px-0" id="sort-{{ pictogram.pk }}">
+      {% include "partials/sort_buttons.html" with pk=pictogram.pk name=pictogram.name %}
+      <span class="pikto pikto-sm pikto-{{ pictogram.pk }}" aria-hidden="true"></span>
+      <div class="list-col-grow font-semibold">{{ pictogram.name }}</div>
+      {% url 'club_pictogram_delete' pictogram.pk as delete_url %}{% url 'club_pictograms' as list_url %}
+      {% include "partials/row_delete.html" with pk=pictogram.pk name=pictogram.name kind="Piktogramm" url=delete_url list_url=list_url confirm=confirm warning=usage %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% include "partials/sort_status.html" %}
+  {% else %}
+  <p class="text-base-content/70">Noch keine Piktogramme.</p>
+  {% endif %}
+</div></section>
+<section id="piktogramm-neu" class="card bg-base-100 shadow-sm" aria-labelledby="h-neu"><div class="card-body">
+  <h2 class="card-title" id="h-neu">Piktogramm hinzufügen</h2>
+  <form method="post" enctype="multipart/form-data" class="flex flex-col gap-4" novalidate>{% csrf_token %}
+    {{ form }}
+    <div><button type="submit" class="btn">Hinzufügen</button></div>
+  </form>
+</div></section>
+{% endblock %}
+{% block scripts %}{% include "partials/sort_scripts.html" %}{% endblock %}

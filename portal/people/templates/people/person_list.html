@@ -1,0 +1,73 @@
+{% extends "layouts/page.html" %}
+{% load help %}
+{% block title %}Personen{% endblock %}
+{% block width %}wide{% endblock %}
+{% block heading %}Personen{% endblock %}
+{% block heading_extra %}{% help_link "personen" %}{% endblock %}
+{% block primary %}{% if can_create %}<a class="btn btn-primary" href="{% url 'people:create' %}"><i class="bi bi-person-plus" aria-hidden="true"></i> Person anlegen</a>{% endif %}{% endblock %}
+{% block more %}
+{% if can_import %}<li><a href="{% url 'people:import' %}"><i class="bi bi-upload" aria-hidden="true"></i> Importieren</a></li>{% endif %}
+{% for department in configurable %}
+<li><a href="{% url 'people:department_fields' department.pk %}"><i class="bi bi-ui-checks" aria-hidden="true"></i> Eigene Felder{% if multi_department %} ({{ department }}){% endif %}</a></li>
+{% endfor %}
+{% endblock %}
+{% block intro %}{% if can_create %}Alle Personen des Vereins.{% elif manages_departments %}Personen deiner Abteilungen.{% else %}Du und die Personen, die du vertrittst.{% endif %}{% endblock %}
+{% block page %}
+<form method="get" class="mb-6 flex flex-wrap items-end gap-3" role="search">
+  <div class="fieldset min-w-56 flex-1">
+    <label class="fieldset-legend text-sm" for="suche">Suche</label>
+    <input class="input w-full" type="search" id="suche" name="q" value="{{ query }}" placeholder="Name, E-Mail oder Mitgliedsnummer">
+  </div>
+  <div class="fieldset">
+    <label class="fieldset-legend text-sm" for="rolle">Rolle</label>
+    <select class="select" id="rolle" name="rolle">
+      <option value="">Alle</option>
+      {% for value, label in role_choices %}<option value="{{ value }}"{% if value == role %} selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+  </div>
+  {% if departments %}
+  <div class="fieldset">
+    <label class="fieldset-legend text-sm" for="abteilung">Abteilung</label>
+    <select class="select" id="abteilung" name="abteilung">
+      <option value="">Alle</option>
+      {% for item in departments %}<option value="{{ item.pk }}"{% if item == department %} selected{% endif %}>{{ item }}</option>{% endfor %}
+    </select>
+  </div>
+  {% endif %}
+  <button class="btn mb-1" type="submit">Anzeigen</button>
+</form>
+
+<section class="card bg-base-100 shadow-sm" aria-labelledby="h-personen">
+  <div class="card-body">
+    <h2 class="card-title" id="h-personen">{{ total }} Person{{ total|pluralize:"en" }}</h2>
+    {% if rows %}
+    <div class="overflow-x-auto">
+      <table class="table">
+        <thead class="text-base-content/70"><tr><th scope="col">Name</th><th scope="col">Jahrgang</th><th scope="col">Rollen</th>{% if departments %}<th scope="col">Abteilungen</th>{% endif %}</tr></thead>
+        <tbody>
+        {% for row in rows %}
+          <tr>
+            <td><a class="link link-hover font-semibold" href="{% url 'people:detail' row.person.pk %}">{{ row.person.last_name }}{% if row.person.last_name and row.person.first_name %}, {% endif %}{{ row.person.first_name }}</a></td>
+            <td>{{ row.person.birth_date|date:"Y"|default:"–" }}</td>
+            <td>{% for label in row.roles %}<span class="badge badge-soft badge-primary badge-sm mr-1">{{ label }}</span>{% empty %}–{% endfor %}</td>
+            {% if departments %}<td>{{ row.departments|join:", "|default:"–" }}</td>{% endif %}
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if page.has_other_pages %}
+    <nav class="mt-4 flex flex-wrap items-center gap-3" aria-label="Seiten">
+      <div class="join">
+        {% if page.has_previous %}<a class="btn btn-sm join-item" href="{% querystring seite=page.previous_page_number %}" rel="prev"><i class="bi bi-chevron-left" aria-hidden="true"></i> Zurück</a>{% else %}<span class="btn btn-sm join-item btn-disabled" aria-disabled="true"><i class="bi bi-chevron-left" aria-hidden="true"></i> Zurück</span>{% endif %}
+        {% if page.has_next %}<a class="btn btn-sm join-item" href="{% querystring seite=page.next_page_number %}" rel="next">Weiter <i class="bi bi-chevron-right" aria-hidden="true"></i></a>{% else %}<span class="btn btn-sm join-item btn-disabled" aria-disabled="true">Weiter <i class="bi bi-chevron-right" aria-hidden="true"></i></span>{% endif %}
+      </div>
+      <p class="text-sm text-base-content/70">Seite {{ page.number }} von {{ page.paginator.num_pages }} ({{ page.start_index }}–{{ page.end_index }})</p>
+    </nav>
+    {% endif %}
+    {% else %}
+    <p class="text-base-content/70">Keine Personen gefunden.</p>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

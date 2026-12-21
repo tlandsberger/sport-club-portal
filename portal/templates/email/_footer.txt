@@ -1,0 +1,2 @@
+{% if club.mail_footer %}{{ club.mail_footer }}{% else %}{{ club.name }}{% if club.contact_email %}
+{{ club.contact_email }}{% endif %}{% endif %}

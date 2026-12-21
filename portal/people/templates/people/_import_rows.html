@@ -1,0 +1,14 @@
+{% if rows %}
+<div class="overflow-x-auto">
+  <table class="table">
+    <thead class="text-base-content/70"><tr><th scope="col">Zeile</th><th scope="col">Name</th><th scope="col">Mitgliedsnummer</th><th scope="col">Abteilungen</th><th scope="col">Änderungen</th></tr></thead>
+    <tbody>
+    {% for row in rows %}
+      <tr><td>{{ row.number }}</td><td>{{ row.name|default:"–" }}</td><td>{{ row.member_number|default:"–" }}</td><td>{% for department in row.departments %}{{ department }}{% if not forloop.last %}, {% endif %}{% empty %}–{% endfor %}</td><td>{% for change in row.changes %}{{ change }}{% if not forloop.last %}<br>{% endif %}{% empty %}–{% endfor %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<p class="text-base-content/70">Keine.</p>
+{% endif %}

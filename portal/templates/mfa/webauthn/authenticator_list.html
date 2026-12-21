@@ -1,0 +1,29 @@
+{% extends "mfa/webauthn/base.html" %}
+{% load humanize %}
+{% block head_title %}Passkeys{% endblock head_title %}
+{% block content %}
+<div class="flex items-center gap-2">
+  <h1 class="min-w-0 flex-1 text-2xl font-bold">Meine Passkeys</h1>
+  <div class="action-bar"><a class="btn btn-primary" href="{% url 'mfa_add_webauthn' %}"><i class="bi bi-plus-lg" aria-hidden="true"></i> Passkey hinzufügen</a></div>
+</div>
+{% if not authenticators %}
+<p class="text-base-content/70">Noch kein Passkey eingerichtet.</p>
+{% else %}
+<ul class="list">
+  {% for authenticator in authenticators %}
+  <li class="list-row items-center px-0">
+    <i class="bi bi-fingerprint text-2xl text-primary" aria-hidden="true"></i>
+    <div class="list-col-grow">
+      <div class="font-semibold">{{ authenticator }}</div>
+      <div class="text-sm text-base-content/70">Hinzugefügt am {{ authenticator.created_at|date:"d.m.Y" }} ·
+        {% if authenticator.last_used_at %}zuletzt benutzt {{ authenticator.last_used_at|naturaltime }}{% else %}noch nicht benutzt{% endif %}</div>
+    </div>
+    <div class="list-col-wrap flex gap-2">
+      <a class="btn btn-outline btn-sm" href="{% url 'mfa_edit_webauthn' pk=authenticator.pk %}">Umbenennen</a>
+      <a class="btn btn-outline btn-sm" href="{% url 'mfa_remove_webauthn' pk=authenticator.pk %}">Entfernen</a>
+    </div>
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}
+{% endblock %}

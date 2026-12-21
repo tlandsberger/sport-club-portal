@@ -1,0 +1,35 @@
+{% extends "layouts/page.html" %}
+{% load help %}
+{% block title %}Eigene Felder{% endblock %}
+{% block back_url %}{% url 'people:list' %}{% endblock %}
+{% block back_label %}Personen{% endblock %}
+{% block heading %}Eigene Felder{% if multi_department %} – {{ department }}{% endif %}{% endblock %}
+{% block heading_extra %}{% help_link "abteilungen" %}{% endblock %}
+{% block primary %}<a class="btn btn-primary" href="{% url 'people:field_create' department.pk %}"><i class="bi bi-plus-lg" aria-hidden="true"></i> Feld anlegen</a>{% endblock %}
+{% block intro %}Felder, die die Abteilung zu ihren Mitgliedern erfasst. Die Reihenfolge gilt für Formulare und Anzeige.{% endblock %}
+{% block page %}
+<section class="card bg-base-100 shadow-sm" aria-labelledby="h-felder"><div class="card-body">
+  <h2 class="card-title" id="h-felder">{{ fields|length }} Feld{{ fields|length|pluralize:"er" }}</h2>
+  {% if fields %}
+  <form id="reihenfolge" method="post" action="{% url 'people:department_fields_sort' department.pk %}" hidden>{% csrf_token %}</form>
+  <ul class="list" data-sortable-url="{% url 'people:department_fields_sort' department.pk %}">
+    {% for field in fields %}
+    <li class="list-row items-center px-0" id="sort-{{ field.pk }}">
+      {% include "partials/sort_buttons.html" with pk=field.pk name=field.label %}
+      <div class="list-col-grow">
+        <a class="link link-hover font-semibold" href="{% url 'people:field_edit' department.pk field.pk %}">{{ field.label }}</a>
+        {% if not field.is_active %}<span class="badge badge-ghost badge-sm">inaktiv</span>{% endif %}
+        <div class="text-sm text-base-content/70">{{ field.get_type_display }}{% if field.unit %} ({{ field.unit }}){% endif %}{% if field.required %} · Pflichtfeld{% endif %}{% if field.self_editable %} · selbst änderbar{% endif %}{% if field.type == "choice" or field.type == "multi_choice" %} · {{ field.options.all|length }} Auswahlwert{{ field.options.all|length|pluralize:"e" }}{% endif %}</div>
+      </div>
+      {% if field.type == "choice" or field.type == "multi_choice" %}<a class="btn btn-ghost btn-sm" href="{% url 'people:field_options' department.pk field.pk %}">Auswahlwerte</a>{% endif %}
+      <form method="post" action="{% url 'people:field_toggle' department.pk field.pk %}">{% csrf_token %}<button class="btn btn-ghost btn-sm">{% if field.is_active %}Deaktivieren{% else %}Aktivieren{% endif %}</button></form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% include "partials/sort_status.html" %}
+  {% else %}
+  <p class="text-base-content/70">Noch keine Felder.</p>
+  {% endif %}
+</div></section>
+{% endblock %}
+{% block scripts %}{% include "partials/sort_scripts.html" %}{% endblock %}

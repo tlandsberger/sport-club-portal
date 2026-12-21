@@ -1,0 +1,39 @@
+{% extends "layouts/page.html" %}
+{% load help static %}
+{% block title %}Erscheinungsbild {{ department }}{% endblock %}
+{% block brand_department %}{{ department.pk }}{% endblock %}
+{% block back_url %}{% url 'club_departments' %}{% endblock %}
+{% block back_label %}Abteilungen{% endblock %}
+{% block heading %}Erscheinungsbild – {{ department }}{% endblock %}
+{% block heading_extra %}{% help_link "abteilungen" %}{% endblock %}
+{% block primary %}<button type="submit" form="erscheinungsbild" class="btn btn-primary"><i class="bi bi-check-lg" aria-hidden="true"></i> Speichern</button>{% endblock %}
+{% block more %}{% if can_configure %}<li><a href="{% url 'people:department_fields' department.pk %}"><i class="bi bi-ui-checks" aria-hidden="true"></i> Eigene Felder</a></li>{% endif %}{% endblock %}
+{% block intro %}Gilt auf allem, was zur Abteilung gehört: Seiten ihrer Termine, Mails und Verwaltungsseiten. Was du nicht einstellst, übernimmt die Abteilung vom Verein.{% endblock %}
+{% block page %}
+{% if not enabled %}<div role="alert" class="alert alert-soft alert-success mb-4"><i class="bi bi-info-circle" aria-hidden="true"></i><span>Der Verein hat das eigene Erscheinungsbild der Abteilungen ausgeschaltet. Deine Einstellungen bleiben gespeichert, wirken aber erst, wenn der Vereinsadministrator es wieder einschaltet.</span></div>{% endif %}
+{% include "club/_gaps.html" with gaps=gap_list %}
+{% include "club/_warnings.html" %}
+<form id="erscheinungsbild" method="post" enctype="multipart/form-data" class="flex flex-col gap-6" novalidate>{% csrf_token %}
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-name"><div class="card-body">
+    <h2 class="card-title" id="h-name">Name, Logo und Piktogramm</h2>
+    {{ form.display_name.as_field_group }}
+    <div class="grid gap-6 md:grid-cols-2">
+      <div>
+        {% if department.logo_light %}<div class="mb-2 rounded-box bg-base-100 p-3"><img class="h-16 w-auto" src="{% url 'branding_logo' department.pk 'light' %}?v={{ club.branding_version }}" alt="Aktuelles Logo für helle Flächen"></div>{{ form.remove_logo_light.as_field_group }}{% endif %}
+        {{ form.logo_light.as_field_group }}
+      </div>
+      <div>
+        {% if department.logo_dark %}<div class="mb-2 rounded-box bg-neutral p-3"><img class="h-16 w-auto" src="{% url 'branding_logo' department.pk 'dark' %}?v={{ club.branding_version }}" alt="Aktuelles Logo für dunkle Flächen"></div>{{ form.remove_logo_dark.as_field_group }}{% endif %}
+        {{ form.logo_dark.as_field_group }}
+      </div>
+      <div>{{ form.pictogram.as_field_group }}</div>
+    </div>
+  </div></section>
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-farben"><div class="card-body">
+    <h2 class="card-title" id="h-farben">Farben</h2>
+    <p class="text-base-content/70">Farben im Format #rrggbb. Leere Felder übernehmen die Farbe des Vereins (Platzhalter).</p>
+    {% include "club/_colors.html" with preview_class=own_brand.css_class %}
+  </div></section>
+</form>
+{% endblock %}
+{% block scripts %}<script src="{% static 'js/color-preview.js' %}"></script>{% endblock %}

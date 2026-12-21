@@ -1,0 +1,70 @@
+[project]
+name = "sport-club-portal"
+version = "0.0.0"
+description = "Vereinsportal für Ein- und Mehrspartenvereine"
+readme = "README.md"
+requires-python = ">=3.15.3,<3.16"
+dependencies = [
+    "argon2-cffi>=25.1.0",
+    "django>=6.1.4",
+    "django-allauth[mfa]>=65.23.2",
+    "django-htmx>=1.29.0",
+    "fpdf2>=2.9.0",
+    "gunicorn>=27.0.1",
+    "icalendar>=7.3.3",
+    "openpyxl>=3.1.5",
+    "pillow>=12.0.0",
+    "pywebpush>=2.5.0",
+    "segno>=1.6.6",
+    "whitenoise>=6.12.0",
+]
+
+[dependency-groups]
+dev = [
+    "babel>=2.19.0",
+    "django-stubs>=6.1.3",
+    "git-cliff>=2.14.2",
+    "mypy>=2.5.0",
+    "pytest>=9.2.0",
+    "pytest-django>=4.14.0",
+    "ruff>=0.17.8",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "portal.test_settings"
+python_files = ["test_*.py"]
+testpaths = ["portal"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 120
+target-version = "py315"
+extend-exclude = ["portal/*/migrations"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "DJ", "S", "SIM", "RUF"]
+ignore = ["RUF001", "RUF002", "RUF003", "RUF012"]
+
+[tool.ruff.lint.per-file-ignores]
+"**/tests/*" = ["S101", "S105", "S106"]
+"conftest.py" = ["S101"]
+"scripts/*" = ["S603", "S607"]
+
+[tool.mypy]
+python_version = "3.15"
+plugins = ["mypy_django_plugin.main"]
+strict = false
+warn_unused_ignores = true
+check_untyped_defs = true
+disallow_untyped_defs = true
+exclude = ["migrations/", "tests/"]
+
+[[tool.mypy.overrides]]
+module = ["allauth.*", "django_htmx.*", "openpyxl.*", "pywebpush.*"]
+ignore_missing_imports = true
+
+[tool.django-stubs]
+django_settings_module = "portal.settings"

@@ -1,0 +1,120 @@
+import { expect, test, type Browser, type BrowserContextOptions, type Locator, type Page } from "@playwright/test";
+import { mkdirSync } from "node:fs";
+import {
+  ADMIN_STATE,
+  DEMO,
+  DEMO_PASSWORD,
+  departmentId,
+  freshNotificationPermission,
+  loginWithPassword,
+  personPath,
+  uploadPersonsCsv,
+} from "./helpers";
+
+/**
+ * Screenshots für die Hilfe. Läuft als eigenes Projekt nach allen anderen Tests und nutzt deren Daten (Demo-Daten des
+ * TSV Musterstadt). Mit HELP_SCREENSHOTS=1 (`npm run help:screenshots`) landen die Bilder in
+ * portal/help/static/help/img, sonst nur in test-results/hilfe: Die CI prüft damit die Abläufe, ohne dass sich
+ * versionierte Bilder ändern.
+ */
+const OUT = process.env.HELP_SCREENSHOTS ? "portal/help/static/help/img" : "test-results/hilfe";
+mkdirSync(OUT, { recursive: true });
+
+const VIEWS: Record<string, BrowserContextOptions> = {
+  desktop: { viewport: { width: 1280, height: 800 } },
+  handy: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 },
+};
+
+/** Je Theme ein Bild; die Hilfe zeigt das zum gewählten Theme passende (Tag `screenshot`). */
+const SCHEMES = [
+  ["light", ""],
+  ["dark", "-dunkel"],
+] as const;
+
+type State = Awaited<ReturnType<import("@playwright/test").BrowserContext["storageState"]>> | string | undefined;
+
+async function stateFor(browser: Browser, email: string, password: string): Promise<State> {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await loginWithPassword(page, email, password);
+  const state = await context.storageState();
+  await context.close();
+  return state;
+}
+
+/** Je ein Bild für Desktop und Handy, hell und dunkel. ``open`` führt zur Seite, ``target`` wählt optional einen Ausschnitt. */
+async function shoot(
+  browser: Browser,
+  state: State,
+  name: string,
+  open: (page: Page) => Promise<void>,
+  target?: (page: Page) => Locator,
+) {
+  for (const [view, options] of Object.entries(VIEWS)) {
+    for (const [scheme, suffix] of SCHEMES) {
+      const context = await browser.newContext({ ...options, storageState: state, colorScheme: scheme, locale: "de-DE" });
+      await freshNotificationPermission(context);
+      const page = await context.newPage();
+      await open(page);
+      await page.evaluate(() => document.fonts.ready);
+      const path = `${OUT}/${name}-${view}${suffix}.jpg`;
+      const settings = { path, type: "jpeg", quality: 80, animations: "disabled" } as const;
+      if (target) await target(page).screenshot(settings);
+      else await page.screenshot(settings);
+      await context.close();
+    }
+  }
+}
+
+test("Screenshots für die Hilfe", async ({ browser }) => {
+  test.setTimeout(360_000);
+  const parent = await stateFor(browser, DEMO.parent.email, DEMO_PASSWORD);
+
+  const setup = await browser.newContext({ storageState: ADMIN_STATE });
+  const setupPage = await setup.newPage();
+  const childPath = await personPath(setupPage, DEMO.child.name);
+  const athletics = await departmentId(setupPage, "Leichtathletik");
+  await setup.close();
+
+  await shoot(browser, parent, "meine-daten", async (page) => {
+    await page.goto("/meine-daten/");
+    await expect(page.getByRole("heading", { level: 1, name: "Meine Daten" })).toBeVisible();
+  });
+  await shoot(browser, parent, "zugang", async (page) => {
+    await page.goto("/zugang/anmeldung/");
+    await expect(page.getByRole("heading", { level: 1, name: "Meine Anmeldung" })).toBeVisible();
+  });
+
+  await shoot(browser, ADMIN_STATE, "personen-liste", async (page) => {
+    await page.goto("/personen/");
+    await expect(page.getByRole("heading", { level: 1, name: "Personen" })).toBeVisible();
+  });
+  await shoot(browser, ADMIN_STATE, "person", async (page) => {
+    await page.goto(childPath);
+    await expect(page.getByRole("heading", { level: 1, name: DEMO.child.name })).toBeVisible();
+  });
+  await shoot(browser, ADMIN_STATE, "person-dublette", async (page) => {
+    await page.goto("/personen/neu/");
+    await page.getByLabel("Vorname").fill("Ben");
+    await page.getByLabel("Nachname").fill("Becker");
+    await page.getByLabel("Geburtsdatum").fill("2001-04-17");
+    await page.getByRole("button", { name: "Anlegen" }).click();
+    await expect(page.getByText("Diese Person gibt es schon (gleicher Name und gleiches Geburtsdatum).")).toBeVisible();
+  });
+  await shoot(browser, ADMIN_STATE, "import-zuordnung", async (page) => {
+    await uploadPersonsCsv(page);
+  });
+  await shoot(browser, ADMIN_STATE, "abteilung-felder", async (page) => {
+    await page.goto(`/abteilungen/${athletics}/felder/`);
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Eigene Felder");
+  });
+
+  await shoot(browser, ADMIN_STATE, "verein-allgemein", async (page) => {
+    await page.goto("/verein/");
+    await expect(page.getByRole("heading", { level: 1, name: "Verein" })).toBeVisible();
+  });
+  await shoot(browser, ADMIN_STATE, "verein-erscheinungsbild", async (page) => {
+    await page.goto("/verein/erscheinungsbild/");
+    await expect(page.getByRole("heading", { name: "Farben" })).toBeVisible();
+  });
+});

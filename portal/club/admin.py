@@ -1,0 +1,30 @@
+from typing import Any
+
+from django.contrib import admin
+from django.http import HttpRequest
+
+from portal.core.admin import PortalAdmin
+
+from .models import Club, Department, Pictogram
+
+
+@admin.register(Club)
+class ClubAdmin(PortalAdmin):
+    """Genau ein Verein (``Club.load``): weder anlegen noch löschen."""
+
+    list_display = ("name", "short_name")
+    allow_add = False
+
+    def has_delete_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        return False
+
+
+@admin.register(Department)
+class DepartmentAdmin(PortalAdmin):
+    list_display = ("name", "short_name", "position", "is_active")
+    list_filter = ("is_active",)
+
+
+@admin.register(Pictogram)
+class PictogramAdmin(PortalAdmin):
+    list_display = ("name", "position")

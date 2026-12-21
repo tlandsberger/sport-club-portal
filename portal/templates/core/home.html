@@ -1,0 +1,22 @@
+{% extends "base.html" %}{% load navigation %}
+{% block title %}Start{% endblock %}
+{% block content %}
+<header class="mb-6">
+  <h1 class="text-3xl font-bold">{{ user.greeting|default:"Willkommen" }}</h1>
+  {% if club.welcome_text %}<p class="mt-1 text-base-content/70">{{ club.welcome_text|linebreaksbr }}</p>{% endif %}
+</header>
+
+{% include "notifications/_teaser.html" %}
+
+{% menu "tiles" as groups %}
+{% for group in groups %}
+<section class="mb-6" {% if group.title %}aria-labelledby="h-kacheln-{{ forloop.counter }}"{% else %}aria-label="Für dich"{% endif %}>
+  {% if group.title %}<h2 class="mb-3 text-sm font-semibold text-base-content/70" id="h-kacheln-{{ forloop.counter }}">{{ group.title }}</h2>{% endif %}
+  <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    {% for item in group.items %}
+    {% include "partials/tile.html" with url=item.url icon=item.icon title=item.label text=item.description %}
+    {% endfor %}
+  </div>
+</section>
+{% endfor %}
+{% endblock %}

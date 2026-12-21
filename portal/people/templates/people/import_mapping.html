@@ -1,0 +1,35 @@
+{% extends "people/_import_base.html" %}
+{% block width %}wide{% endblock %}
+{% block intro %}Schritt 2 von 3: Ordne die Spalten der Datei zu. Nicht zugeordnete Spalten werden ignoriert.{% endblock %}
+{% block page %}
+{% if problems %}<div class="alert alert-soft alert-error mb-4" role="alert"><ul>{% for problem in problems %}<li>{{ problem }}</li>{% endfor %}</ul></div>{% endif %}
+<div class="card bg-base-100 shadow-sm"><div class="card-body">
+  <form method="post">{% csrf_token %}
+    <input type="hidden" name="step" value="mapping">
+    <div class="overflow-x-auto">
+      <table class="table">
+        <thead class="text-base-content/70"><tr><th scope="col">Spalte in der Datei</th><th scope="col">Beispiele</th><th scope="col">Zuordnung</th></tr></thead>
+        <tbody>
+        {% for column in columns %}
+          <tr>
+            <th scope="row">{{ column.header|default:"(ohne Überschrift)" }}</th>
+            <td>{{ column.sample|join:", "|default:"–" }}</td>
+            <td>
+              <label class="sr-only" for="col_{{ column.index }}">Zuordnung für Spalte {{ column.header }}</label>
+              <select class="select" id="col_{{ column.index }}" name="col_{{ column.index }}">
+                <option value="">Nicht übernehmen</option>
+                {% for key, label in targets %}<option value="{{ key }}"{% if key == column.target %} selected{% endif %}>{{ label }}</option>{% endfor %}
+              </select>
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="mt-4 flex flex-wrap gap-2">
+      <button type="submit" class="btn btn-primary">Weiter zur Vorschau</button>
+      <button type="submit" class="btn" name="step" value="reset" formnovalidate>Abbrechen</button>
+    </div>
+  </form>
+</div></div>
+{% endblock %}

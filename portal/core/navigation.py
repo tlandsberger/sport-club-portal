@@ -1,0 +1,96 @@
+"""Hauptmenü an einer Stelle: Seitenleiste und Kacheln der Startseite zeigen dieselben Punkte, Gruppen und Icons.
+
+Welche Punkte jemand sieht, steht in den Kontextvariablen der Apps (z. B. ``can_manage_people``).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any
+
+from django.urls import reverse
+
+
+@dataclass(frozen=True)
+class Item:
+    label: str
+    icon: str  # Bootstrap Icon, z. B. „bi-house“
+    url_name: str
+    description: str = ""
+    active: tuple[str, ...] = ()  # weitere URL-Namen, bei denen der Punkt aktiv ist
+    tile: bool = True  # auch als Kachel auf der Startseite
+    sidebar: bool = True
+
+    @property
+    def url(self) -> str:
+        return reverse(self.url_name)
+
+    def is_active(self, url_name: str | None) -> bool:
+        return url_name is not None and (url_name == self.url_name or url_name in self.active)
+
+
+@dataclass
+class Group:
+    title: str  # leer: ohne Überschrift
+    items: list[Item] = field(default_factory=list)
+
+
+def groups(context: Any) -> list[Group]:
+    """Gruppen mit den Punkten, die der angemeldete Benutzer sehen darf; leere Gruppen fallen weg.
+
+    „Verein“ sehen Vereinsleiter und -administratoren, „Abteilungen“ die Abteilungsadministratoren ohne Vereinsrolle
+    (nur ihre Abteilungen).
+    """
+    can = context.get
+    own = Group("", [Item("Start", "bi-house", "home", tile=False)])
+    if can("has_person"):
+        own.items.append(
+            Item("Meine Daten", "bi-person-vcard", "people:my_data", "Deine Daten und die deiner vertretenen Personen.")
+        )
+    manage = Group("Verwaltung")
+    if can("can_see_people"):
+        manage.items.append(
+            Item(
+                "Personen",
+                "bi-people",
+                "people:list",
+                "Personen, Mitgliedschaften, Rollen und Einladungen.",
+                active=("people:create", "people:detail", "people:edit", "people:department_fields"),
+            )
+        )
+    club_pages = (
+        "club_appearance",
+        "club_departments",
+        "club_department_create",
+        "club_department_edit",
+        "club_department_branding",
+        "club_pictograms",
+    )
+    if can("can_manage_club"):
+        manage.items.append(
+            Item(
+                "Verein",
+                "bi-building",
+                "club_settings",
+                "Name, Texte, Erscheinungsbild und Abteilungen.",
+                active=club_pages,
+            )
+        )
+    elif can("can_configure_departments"):
+        manage.items.append(
+            Item(
+                "Abteilungen",
+                "bi-diagram-3",
+                "club_departments",
+                "Erscheinungsbild und eigene Felder deiner Abteilungen.",
+                active=("club_department_branding",),
+            )
+        )
+    tech = Group("Technik")
+    # Vereinsadministratoren; ihr Zugang zum Django-Admin (``is_staff``) folgt der Rolle.
+    if can("is_club_admin"):
+        tech.items += [
+            Item("Bausteine", "bi-grid-1x2", "components", tile=False),
+            Item("Technische Verwaltung", "bi-wrench-adjustable", "admin:index", tile=False),
+        ]
+    return [group for group in (own, manage, tech) if group.items]

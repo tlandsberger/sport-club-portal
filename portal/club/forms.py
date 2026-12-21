@@ -1,0 +1,185 @@
+from __future__ import annotations
+
+from typing import Any
+
+from django import forms
+from django.core.validators import RegexValidator
+
+from . import branding
+from .images import normalize_upload
+from .models import Club, Department, Pictogram
+
+IMAGE_ACCEPT = "image/png,image/jpeg,image/webp"
+IMAGE_HELP = "PNG, JPEG oder WebP, höchstens 5 MB. Das Portal speichert das Bild neu als PNG."
+color_validator = RegexValidator(r"^#[0-9a-fA-F]{6}$", "Bitte eine Farbe im Format #rrggbb angeben, z. B. #1d4ed8.")
+
+
+def image_field(label: str, *, required: bool = False, help_text: str = IMAGE_HELP) -> forms.FileField:
+    return forms.FileField(
+        label=label,
+        required=required,
+        help_text=help_text,
+        widget=forms.FileInput(attrs={"accept": IMAGE_ACCEPT}),
+    )
+
+
+class ClubGeneralForm(forms.ModelForm):
+    """Name, Kurzname und Texte des Vereins."""
+
+    layout = (("name", "short_name"), ("contact_email", "place"), ("privacy_url", "imprint_url"))
+
+    class Meta:
+        model = Club
+        fields = (
+            "name",
+            "short_name",
+            "welcome_text",
+            "contact_email",
+            "place",
+            "website_url",
+            "privacy_url",
+            "imprint_url",
+            "mail_sender_name",
+            "mail_footer",
+        )
+        widgets = {"welcome_text": forms.Textarea(attrs={"rows": 4}), "mail_footer": forms.Textarea(attrs={"rows": 3})}
+        help_texts = {
+            "short_name": "Für das App-Symbol auf dem Startbildschirm.",
+            "welcome_text": "Steht auf der Startseite über den Kacheln.",
+            "place": "Ort für Dokumente wie das Abrechnungs-PDF.",
+            "mail_sender_name": "Ohne Angabe gilt der Name aus der Betriebskonfiguration.",
+            "mail_footer": "Ohne Angabe stehen Name und Kontakt-E-Mail des Vereins unter jeder Mail.",
+        }
+
+    def __init__(self, *args: Any, read_only: bool = False, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        if read_only:
+            for field in self.fields.values():
+                field.disabled = True
+
+
+class BrandingForm(forms.Form):
+    """Logos, Piktogramm und Farben (hell/dunkel) für Verein oder Abteilung. Farbfelder heißen ``<modus>-<rolle>``,
+    z. B. ``light-primary``; leer heißt: nicht gesetzt (Standard bzw. Wert des Vereins)."""
+
+    logo_light = image_field("Logo für helle Flächen")
+    remove_logo_light = forms.BooleanField(label="Logo für helle Flächen entfernen", required=False)
+    logo_dark = image_field("Logo für dunkle Flächen", help_text="Optional; ohne Angabe gilt das helle Logo.")
+    remove_logo_dark = forms.BooleanField(label="Logo für dunkle Flächen entfernen", required=False)
+    pictogram = forms.ModelChoiceField(
+        label="Piktogramm", queryset=Pictogram.objects.all(), required=False, empty_label="kein Piktogramm"
+    )
+
+    def __init__(self, *args: Any, placeholders: dict[str, dict[str, str]] | None = None, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        placeholders = placeholders or branding.DEFAULT_COLORS
+        for mode in branding.MODES:
+            for role in branding.COLOR_ROLES:
+                default = placeholders.get(mode, {}).get(role, branding.DEFAULT_COLORS[mode][role])
+                self.fields[f"{mode}-{role}"] = forms.CharField(
+                    label=branding.ROLE_LABELS[role],
+                    required=False,
+                    max_length=7,
+                    validators=[color_validator],
+                    widget=forms.TextInput(
+                        attrs={
+                            "placeholder": default,
+                            "data-color-role": role,
+                            "data-default": default,
+                            "autocomplete": "off",
+                            "spellcheck": "false",
+                        }
+                    ),
+                )
+
+    def color_fields(self, mode: str) -> list[forms.BoundField]:
+        return [self[f"{mode}-{role}"] for role in branding.COLOR_ROLES]
+
+    def light_fields(self) -> list[forms.BoundField]:
+        return self.color_fields("light")
+
+    def dark_fields(self) -> list[forms.BoundField]:
+        return self.color_fields("dark")
+
+    def _clean_image(self, name: str, max_px: int = 1024) -> Any:
+        upload = self.cleaned_data.get(name)
+        return normalize_upload(upload, max_px=max_px) if upload else None
+
+    def clean_logo_light(self) -> Any:
+        return self._clean_image("logo_light")
+
+    def clean_logo_dark(self) -> Any:
+        return self._clean_image("logo_dark")
+
+    def colors(self) -> dict[str, dict[str, str]]:
+        result: dict[str, dict[str, str]] = {}
+        for mode in branding.MODES:
+            for role in branding.COLOR_ROLES:
+                value = (self.cleaned_data.get(f"{mode}-{role}") or "").strip().lower()
+                if value:
+                    result.setdefault(mode, {})[role] = value
+        return result
+
+    @staticmethod
+    def initial_for(owner: Any) -> dict[str, Any]:
+        initial: dict[str, Any] = {"pictogram": owner.pictogram_id}
+        for mode, values in branding.clean_colors(owner.colors).items():
+            for role, value in values.items():
+                initial[f"{mode}-{role}"] = value
+        return initial
+
+
+class ClubAppearanceForm(BrandingForm):
+    app_icon = image_field(
+        "App-Icon",
+        help_text="Quadratisch, am besten 512 × 512 Pixel. Daraus entstehen Favicon und die Symbole der App.",
+    )
+    remove_app_icon = forms.BooleanField(label="App-Icon entfernen", required=False)
+    allow_department_branding = forms.BooleanField(
+        label="Abteilungen dürfen ein eigenes Erscheinungsbild verwenden",
+        required=False,
+        help_text="Ausgeschaltet gilt überall das Erscheinungsbild des Vereins; die Einstellungen der Abteilungen "
+        "bleiben gespeichert.",
+    )
+
+    def clean_app_icon(self) -> Any:
+        return self._clean_image("app_icon")
+
+
+class DepartmentBrandingForm(BrandingForm):
+    display_name = forms.CharField(
+        label="Anzeigename",
+        max_length=200,
+        required=False,
+        help_text="Name auf den Seiten und in den Mails der Abteilung; ohne Angabe „Verein – Abteilung“.",
+    )
+
+    field_order = ["display_name"]
+
+
+class DepartmentForm(forms.ModelForm):
+    layout = (("name", "short_name"),)
+
+    class Meta:
+        model = Department
+        fields = ("name", "short_name", "is_active")
+        help_texts = {"is_active": "Inaktive Abteilungen erscheinen nirgends zur Auswahl; ihre Daten bleiben."}
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        if self.instance.pk is None:
+            del self.fields["is_active"]
+
+
+class PictogramForm(forms.Form):
+    name = forms.CharField(label="Name", max_length=100)
+    image = image_field("Bild", required=True, help_text="PNG oder WebP mit transparentem Hintergrund, quadratisch.")
+
+    def clean_name(self) -> str:
+        name: str = self.cleaned_data["name"].strip()
+        if Pictogram.objects.filter(name__iexact=name).exists():
+            raise forms.ValidationError("Ein Piktogramm mit diesem Namen gibt es schon.")
+        return name
+
+    def clean_image(self) -> Any:
+        return normalize_upload(self.cleaned_data["image"], max_px=512)

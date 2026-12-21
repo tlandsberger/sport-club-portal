@@ -1,0 +1,7 @@
+{# Ein Bild, wenn beide Themes dasselbe Logo zeigen, sonst je Theme eins (brand-logo-light/-dark in app.css). #}
+{% if light_theme_url and light_theme_url == dark_theme_url %}
+<img class="{{ img_class }}" src="{{ light_theme_url }}" alt="">
+{% else %}
+{% if light_theme_url %}<img class="brand-logo-light {{ img_class }}" src="{{ light_theme_url }}" alt="">{% endif %}
+{% if dark_theme_url %}<img class="brand-logo-dark {{ img_class }}" src="{{ dark_theme_url }}" alt="">{% endif %}
+{% endif %}

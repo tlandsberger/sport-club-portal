@@ -1,0 +1,20 @@
+{% extends "base_document.html" %}{% load static %}
+{# Eingangsseiten (Anmeldung, Einladung, Offline): Karte mittig auf der Neutralfarbe, ohne Seitenleiste. #}
+{% block body %}
+<div class="flex min-h-screen flex-col bg-neutral text-neutral-content">
+  <div class="flex justify-end p-3">
+    {% include "partials/theme_toggle.html" with button_class="btn btn-ghost btn-circle text-neutral-content" %}
+  </div>
+  <main id="inhalt" class="flex flex-1 flex-col items-center px-4 pb-10">
+    {% include "partials/brand_logo.html" with brand=club_brand surface="neutral" img_class="mb-4 h-24 w-auto max-w-64" %}
+    <p class="mb-6 text-3xl font-bold">{{ club_brand.name }}</p>
+    <div class="card w-full max-w-md bg-base-100 text-base-content shadow-xl">
+      <div class="card-body gap-4">
+        {% include "partials/messages.html" %}
+        {% block content %}{% endblock %}
+      </div>
+    </div>
+  </main>
+  {% include "partials/footer.html" with on_dark=True %}
+</div>
+{% endblock %}

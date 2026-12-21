@@ -1,0 +1,42 @@
+{% extends "layouts/page.html" %}
+{% load help static %}
+{% block title %}Erscheinungsbild{% endblock %}
+{% block heading %}Verein{% endblock %}
+{% block heading_extra %}{% help_link "verein" %}{% endblock %}
+{% block primary %}<button type="submit" form="erscheinungsbild" class="btn btn-primary"><i class="bi bi-check-lg" aria-hidden="true"></i> Speichern</button>{% endblock %}
+{% block intro %}Logo, App-Icon und Farben des Vereins. Navigation, Anmeldung, App-Icon und Favicon nutzen immer dieses Erscheinungsbild.{% endblock %}
+{% block page %}
+{% include "club/_tabs.html" %}
+{% include "club/_warnings.html" %}
+{% if form.non_field_errors %}<div role="alert" class="alert alert-soft alert-error mb-4">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+<form id="erscheinungsbild" method="post" enctype="multipart/form-data" class="flex flex-col gap-6" novalidate>{% csrf_token %}
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-logos"><div class="card-body">
+    <h2 class="card-title" id="h-logos">Logo und App-Icon</h2>
+    <div class="grid gap-6 md:grid-cols-2">
+      <div>
+        {% if club.logo_light %}<div class="mb-2 rounded-box bg-base-100 p-3"><img class="h-16 w-auto" src="{% url 'branding_logo' 'verein' 'light' %}?v={{ club.branding_version }}" alt="Aktuelles Logo für helle Flächen"></div>{{ form.remove_logo_light.as_field_group }}{% endif %}
+        {{ form.logo_light.as_field_group }}
+      </div>
+      <div>
+        {% if club.logo_dark %}<div class="mb-2 rounded-box bg-neutral p-3"><img class="h-16 w-auto" src="{% url 'branding_logo' 'verein' 'dark' %}?v={{ club.branding_version }}" alt="Aktuelles Logo für dunkle Flächen"></div>{{ form.remove_logo_dark.as_field_group }}{% endif %}
+        {{ form.logo_dark.as_field_group }}
+      </div>
+      <div>
+        {% if icon_url %}<img class="mb-2 h-16 w-16 rounded-box" src="{{ icon_url }}" alt="Aktuelles App-Icon">{{ form.remove_app_icon.as_field_group }}{% endif %}
+        {{ form.app_icon.as_field_group }}
+      </div>
+      <div>{{ form.pictogram.as_field_group }}</div>
+    </div>
+  </div></section>
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-farben"><div class="card-body">
+    <h2 class="card-title" id="h-farben">Farben</h2>
+    <p class="text-base-content/70">Farben im Format #rrggbb. Leere Felder nutzen die Standardfarbe. Die Schriftfarbe auf Leit-, Zweit-, Akzent- und Neutralfarbe wählt das Portal selbst (Schwarz oder Weiß).</p>
+    {% include "club/_colors.html" with preview_class="" %}
+  </div></section>
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-abteilungen"><div class="card-body">
+    <h2 class="card-title" id="h-abteilungen">Abteilungen</h2>
+    {{ form.allow_department_branding.as_field_group }}
+  </div></section>
+</form>
+{% endblock %}
+{% block scripts %}<script src="{% static 'js/color-preview.js' %}"></script>{% endblock %}

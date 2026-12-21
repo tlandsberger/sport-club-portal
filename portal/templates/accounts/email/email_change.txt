@@ -1,0 +1,13 @@
+{% autoescape off %}{{ greeting }},
+
+{% if by_other %}{{ requested_by.display_name }} hat für deinen Zugang zum Vereinsportal von {{ club.name }} diese neue E-Mail-Adresse eingetragen.{% else %}du möchtest für deinen Zugang zum Vereinsportal von {{ club.name }} diese neue E-Mail-Adresse verwenden.{% endif %}
+
+Bitte bestätige sie über diesen Link (gültig für {{ days }} Tage):
+{{ url }}
+
+Erst danach gilt die neue Adresse, auch für die Anmeldung. Bis dahin bleibt alles, wie es ist.
+Hast du das nicht veranlasst? Dann ignoriere diese Mail einfach.
+
+Viele Grüße
+{% include "email/_footer.txt" %}
+{% endautoescape %}

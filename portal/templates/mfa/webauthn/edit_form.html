@@ -1,0 +1,24 @@
+{% extends "mfa/webauthn/base.html" %}
+{% block head_title %}{% if is_new %}Passkey benennen{% else %}Passkey umbenennen{% endif %}{% endblock head_title %}
+{% block content %}
+{% if is_new %}
+<h1 class="text-2xl font-bold">Passkey eingerichtet</h1>
+<p class="text-base-content/70">Den Namen haben wir nach deinem Passwortmanager bzw. Gerät vorgeschlagen. Passt er, speichere einfach; sonst gib einen eigenen ein, z. B. „Handy“ oder „Laptop“.</p>
+{% else %}
+<h1 class="text-2xl font-bold">Passkey umbenennen</h1>
+{% endif %}
+<form method="post" class="flex flex-col gap-4">
+  {% csrf_token %}
+  {% if is_new %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+  <div class="fieldset">
+    <label class="fieldset-legend text-sm" for="{{ form.name.auto_id }}">Name</label>
+    <input class="input w-full{% if form.name.errors %} input-error{% endif %}" type="text" name="name" id="{{ form.name.auto_id }}" value="{{ form.name.value|default:'' }}" required maxlength="255" autocomplete="off"{% if form.name.errors %} aria-invalid="true"{% endif %}>
+    {% for error in form.name.errors %}<p class="label whitespace-normal text-error">{{ error }}</p>{% endfor %}
+  </div>
+  {% for error in form.non_field_errors %}<div role="alert" class="alert alert-soft alert-error">{{ error }}</div>{% endfor %}
+  <div class="flex flex-wrap gap-2">
+    <button type="submit" class="btn btn-primary">Speichern</button>
+    {% if is_new %}<a class="btn btn-ghost" href="{{ next_url }}">Überspringen</a>{% endif %}
+  </div>
+</form>
+{% endblock %}
