@@ -9,6 +9,7 @@ from portal.core.admin import PortalAdmin, ReadOnlyAdmin
 from . import services
 from .models import (
     Event,
+    EventFavorite,
     EventFunction,
     EventType,
     Occurrence,
@@ -144,3 +145,12 @@ class TargetGroupTemplateAdmin(CriteriaAdmin):
     list_display = ("name", "department", "min_age", "max_age")
     list_filter = ("department",)
     search_fields = ("name",)
+
+
+@admin.register(EventFavorite)
+class EventFavoriteAdmin(PortalAdmin):
+    list_display = ("person", "event", "created_at")
+    list_filter = ("event__department",)
+    search_fields = ("person__first_name", "person__last_name", "event__title")
+    list_select_related = ("person", "event")
+    raw_id_fields = ("person", "event")

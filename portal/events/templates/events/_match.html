@@ -1,0 +1,2 @@
+{# Status einer eigenen Person am Termin. Erwartet row (agenda.AgendaRow). #}
+<span class="badge badge-ghost badge-sm">{% if row.match_label == "passt" %}<i class="bi bi-check-lg" aria-hidden="true"></i> {% endif %}{{ row.match_label }}</span>{% if row.status %} <span class="badge badge-ghost badge-sm">{{ row.status }}</span>{% endif %}{% if row.function %} <span class="badge badge-ghost badge-sm">{{ row.function }}</span>{% endif %}

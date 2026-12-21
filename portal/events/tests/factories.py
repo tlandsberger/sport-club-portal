@@ -1,0 +1,57 @@
+"""Bausteine für Tests von Sichtbarkeit, „Termine“ und Favoriten."""
+
+from __future__ import annotations
+
+from datetime import date, time, timedelta
+from itertools import count
+
+from django.utils import timezone
+
+from portal.accounts.tests.factories import make_user
+from portal.events import schedules
+from portal.events.models import Event, Occurrence, TargetGroup
+from portal.people.models import ClubMembership, DepartmentMembership, Person, Representation, RoleAssignment
+
+JOINED = date(2020, 1, 1)
+_numbers = count(1)
+
+
+def today() -> date:
+    return timezone.localdate()
+
+
+def member(*departments, first="Mia", birth=None, left=None, club=True) -> Person:
+    """Vereinsmitglied (optional) und Mitglied der Abteilungen."""
+    person = Person.objects.create(first_name=first, last_name="Muster", birth_date=birth)
+    if club:
+        ClubMembership.objects.create(person=person, joined_on=JOINED, left_on=left)
+    for department in departments:
+        DepartmentMembership.objects.create(person=person, department=department, joined_on=JOINED, left_on=left)
+    return person
+
+
+def user_of(person: Person):
+    return make_user(f"person-{next(_numbers)}@example.org", person=person)
+
+
+def role(person: Person, kind: str, department=None) -> None:
+    RoleAssignment.objects.create(person=person, kind=kind, department=department)
+
+
+def represent(representative: Person, *represented: Person) -> None:
+    for person in represented:
+        Representation.objects.create(representative=representative, represented=person)
+
+
+def event_of(department=None, title="Training") -> Event:
+    return Event.objects.create(department=department, title=title)
+
+
+def occurrence(event: Event, days: int = 7, at: time = time(18), day: date | None = None) -> Occurrence:
+    day = day or today() + timedelta(days=days)
+    starts = schedules.local_datetime(day, at)
+    return Occurrence.objects.create(event=event, starts_at=starts, ends_at=starts + timedelta(hours=1))
+
+
+def group(event: Event, **criteria) -> TargetGroup:
+    return TargetGroup.objects.create(event=event, **criteria)

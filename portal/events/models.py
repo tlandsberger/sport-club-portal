@@ -331,3 +331,23 @@ class TargetGroupTemplate(Criteria):
 
     def __str__(self) -> str:
         return self.name
+
+
+class EventFavorite(models.Model):
+    """Favorit einer Person: Termine der Veranstaltung erscheinen unter „Meine Termine“ (keine Vereinsdaten, ohne
+    Protokoll)."""
+
+    person = models.ForeignKey(
+        "people.Person", on_delete=models.CASCADE, related_name="event_favorites", verbose_name="Person"
+    )
+    event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name="favorites", verbose_name="Veranstaltung")
+    created_at = models.DateTimeField("Angelegt", auto_now_add=True)
+
+    class Meta:
+        ordering = ["pk"]
+        verbose_name = "Favorit"
+        verbose_name_plural = "Favoriten"
+        constraints = [models.UniqueConstraint(fields=["person", "event"], name="events_one_favorite")]
+
+    def __str__(self) -> str:
+        return f"{self.person} – {self.event}"

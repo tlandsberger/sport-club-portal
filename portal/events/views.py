@@ -19,6 +19,7 @@ from django.http import Http404, HttpRequest, HttpResponse, HttpResponseNotAllow
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
 from portal.accounts.permissions import rights_required
@@ -26,7 +27,8 @@ from portal.club.models import Department
 from portal.core import ordering
 from portal.people import rights
 
-from . import organizers, schedules, services, targeting
+from . import agenda as agenda_service
+from . import organizers, schedules, services, targeting, visibility
 from .forms import (
     CancelForm,
     CancelRangeForm,
@@ -302,7 +304,12 @@ def event_create(request: HttpRequest) -> HttpResponse:
 
 @login_required
 def event_detail(request: HttpRequest, pk: int) -> HttpResponse:
-    event = _event(request, pk)
+    event = get_object_or_404(Event.objects.select_related("department", "event_type"), pk=pk)
+    # Veranstaltungen deaktivierter Abteilungen sehen Vereinsleiter und -administratoren nur noch an (Spec 6.1).
+    can_manage = rights.can_manage_events(request.user, event.department)
+    inactive = event.department is not None and not event.department.is_active
+    if not can_manage and not (inactive and rights.is_club_manager(request.user)):
+        _require(request, event.department)
     schedules.ensure_generated()
     occurrences = event.occurrences.select_related("event")
     now = timezone.now()
@@ -313,6 +320,7 @@ def event_detail(request: HttpRequest, pk: int) -> HttpResponse:
         "events/event_detail.html",
         {
             "event": event,
+            "can_manage": can_manage,
             "target_groups": _described(event.target_groups.prefetch_related("departments")),
             "templates": TargetGroupTemplate.objects.filter(department=event.department),
             "can_configure": rights.can_configure_events(request.user, event.department),
@@ -677,3 +685,90 @@ def target_group_template_delete(request: HttpRequest, scope: str, pk: int) -> H
     department = _organizer(request, scope)
     template = get_object_or_404(TargetGroupTemplate, pk=pk, department=department)
     return _delete_group(request, template, reverse("target_group_templates", args=[scope]), "Vorlage")
+
+
+# Termine für alle: Seite „Termine“, Termin-Seite, Favoriten
+
+
+def get_visible_occurrence(request: HttpRequest, pk: int) -> Occurrence:
+    """Termin, den der Benutzer sieht (``visibility.visible_occurrences``), sonst 404."""
+    queryset = visibility.visible_occurrences(request.user).select_related("event__department", "event__event_type")
+    return get_object_or_404(queryset, pk=pk)
+
+
+def _int(value: str) -> int | None:
+    return int(value) if value.isascii() and value.isdigit() else None
+
+
+def _organizer_filter(value: str) -> int | None:
+    """Veranstalter-Filter: „verein“ oder die ID einer Abteilung; alles andere (auch „0“) filtert nicht."""
+    if value == organizers.CLUB_SCOPE:
+        return agenda_service.CLUB
+    department = _int(value)
+    return department or None
+
+
+@login_required
+def agenda(request: HttpRequest) -> HttpResponse:
+    schedules.ensure_generated()
+    view = request.GET.get("ansicht", "")
+    organizer = request.GET.get("veranstalter", "")
+    flt = agenda_service.AgendaFilter(
+        mine=view != "alle",
+        favorites=view == "favoriten",
+        department=_organizer_filter(organizer),
+        event=_int(request.GET.get("veranstaltung", "")),
+    )
+    result = agenda_service.agenda(request.user, flt)
+    return render(
+        request,
+        "events/agenda.html",
+        {
+            "agenda": result,
+            "view": view if view in ("alle", "favoriten") else "",
+            "organizer": organizer,
+            "organizer_choices": [(item, organizers.scope_of(item)) for item in result.organizers]
+            if len(result.organizers) > 1
+            else [],
+            "event_pk": flt.event,
+        },
+    )
+
+
+@login_required
+def occurrence_detail(request: HttpRequest, pk: int) -> HttpResponse:
+    """Termin-Seite für alle, die den Termin sehen; Verwaltung nur mit Recht am Veranstalter."""
+    occurrence = get_visible_occurrence(request, pk)
+    event = occurrence.event
+    return render(
+        request,
+        "events/occurrence_detail.html",
+        {
+            "occurrence": occurrence,
+            "event": event,
+            "rows": agenda_service.occurrence_rows(request.user, occurrence),
+            "can_manage": rights.can_manage_events(request.user, event.department),
+        },
+    )
+
+
+@require_POST
+@login_required
+def occurrence_favorite(request: HttpRequest, pk: int, person_pk: int) -> HttpResponse:
+    """Stern je eigener Person; mit htmx nur den Knopf neu, sonst zurück zur Seite."""
+    occurrence = get_visible_occurrence(request, pk)
+    person = next((item for item in visibility.own_persons(request.user) if item.pk == person_pk), None)
+    if person is None:
+        raise Http404
+    on = request.POST.get("on") == "1"
+    agenda_service.set_favorite(person, occurrence.event, on, by=request.user)
+    target = request.POST.get("next", "")
+    if not url_has_allowed_host_and_scheme(target, {request.get_host()}, require_https=request.is_secure()):
+        target = reverse("occurrence_detail", args=[occurrence.pk])
+    if getattr(request, "htmx", False):
+        return render(
+            request,
+            "events/_favorite.html",
+            {"occurrence": occurrence, "person": person, "favorite": on, "next": target},
+        )
+    return redirect(target)

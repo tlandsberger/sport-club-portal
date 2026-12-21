@@ -1,0 +1,27 @@
+{# Ein Termin in „Termine“ und auf der Startseite. Erwartet entry (agenda.AgendaEntry) und next (Rücksprung der Sterne). Mit nur einer eigenen Person (entry.inline) stehen Status und Stern in der Zeile, sonst je Person darunter. #}
+{% with occurrence=entry.occurrence %}
+<li class="list-row items-start px-0">
+  <div class="list-col-grow">
+    <a class="link link-hover font-semibold" href="{% url 'occurrence_detail' occurrence.pk %}">{{ occurrence.event.title }}</a>
+    {% if occurrence.is_cancelled %}<span class="badge badge-soft badge-error badge-sm">abgesagt</span>{% elif occurrence.is_modified %}<span class="badge badge-ghost badge-sm">geändert</span>{% endif %}
+    <div class="text-sm text-base-content/70">{{ occurrence.starts_at|date:"D, d.m.Y, H:i" }}–{{ occurrence.ends_at|date:"H:i" }}{% if occurrence.place %} · {{ occurrence.place }}{% endif %}</div>
+    {% if entry.rows and not entry.inline %}
+    <ul class="mt-2 flex flex-col gap-1" aria-label="Deine Personen">
+      {% for row in entry.rows %}
+      <li class="flex flex-wrap items-center gap-2">
+        <span class="text-sm">{{ row.person.display_name }}</span>
+        {% include "events/_match.html" %}
+        {% include "events/_favorite.html" with person=row.person favorite=row.favorite %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </div>
+  {% if entry.inline %}{% for row in entry.rows %}
+  <div class="flex items-center gap-2">
+    {% include "events/_match.html" %}
+    {% include "events/_favorite.html" with person=row.person favorite=row.favorite %}
+  </div>
+  {% endfor %}{% endif %}
+</li>
+{% endwith %}

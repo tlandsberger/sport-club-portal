@@ -1,0 +1,67 @@
+{% extends "layouts/page.html" %}
+{% load events help static %}
+{% block title %}Termine{% endblock %}
+{% block heading %}Termine{% endblock %}
+{% block heading_extra %}{% help_link "termine" %}{% endblock %}
+{% block intro %}Kommende Termine für dich{% if agenda.persons|length > 1 %} und die Personen, die du vertrittst{% endif %}.{% endblock %}
+{% block page %}
+{% with next=request.get_full_path %}
+<div class="flex flex-col gap-6">
+  <nav class="flex flex-wrap gap-2" aria-label="Ansicht">
+    <a class="btn btn-sm{% if not view %} btn-neutral{% endif %}" href="{% url 'agenda' %}"{% if not view %} aria-current="page"{% endif %}>Meine Termine</a>
+    <a class="btn btn-sm{% if view == 'favoriten' %} btn-neutral{% endif %}" href="?ansicht=favoriten"{% if view == 'favoriten' %} aria-current="page"{% endif %}>Favoriten</a>
+    <a class="btn btn-sm{% if view == 'alle' %} btn-neutral{% endif %}" href="?ansicht=alle"{% if view == 'alle' %} aria-current="page"{% endif %}>Alle</a>
+  </nav>
+
+  {% if organizer_choices or agenda.events|length > 1 %}
+  <form method="get" class="flex flex-wrap items-end gap-2" data-auto-submit aria-label="Termine filtern">
+    {% if view %}<input type="hidden" name="ansicht" value="{{ view }}">{% endif %}
+    {% if organizer_choices %}
+    <label class="flex flex-col gap-1" for="filter-veranstalter"><span class="text-sm">Veranstalter</span>
+      <select class="select" id="filter-veranstalter" name="veranstalter">
+        <option value="">Alle</option>
+        {% for department, scope in organizer_choices %}<option value="{{ scope }}"{% if organizer == scope %} selected{% endif %}>{{ department|organizer_name }}</option>{% endfor %}
+      </select>
+    </label>
+    {% endif %}
+    {% if agenda.events|length > 1 %}
+    <label class="flex flex-col gap-1" for="filter-veranstaltung"><span class="text-sm">Veranstaltung</span>
+      <select class="select" id="filter-veranstaltung" name="veranstaltung">
+        <option value="">Alle</option>
+        {% for event in agenda.events %}<option value="{{ event.pk }}"{% if event_pk == event.pk %} selected{% endif %}>{{ event.title }}</option>{% endfor %}
+      </select>
+    </label>
+    {% endif %}
+    <button type="submit" class="btn btn-outline">Filtern</button>
+  </form>
+  {% endif %}
+
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-termine"><div class="card-body">
+    <h2 class="card-title" id="h-termine">{% if view == 'favoriten' %}Favoriten{% elif view == 'alle' %}Alle Termine{% else %}Meine Termine{% endif %}</h2>
+    {% if agenda.entries %}
+    <ul class="list">
+      {% for entry in agenda.entries %}{% include "events/_entry.html" %}{% endfor %}
+    </ul>
+    {% elif view == 'favoriten' %}
+    <p class="text-base-content/70">Keine kommenden Termine mit Favorit. Markiere Veranstaltungen mit dem Stern, damit ihre Termine hier erscheinen.</p>
+    {% else %}
+    <p class="text-base-content/70">Keine kommenden Termine.</p>
+    {% endif %}
+  </div></section>
+
+  {% if agenda.more %}
+  <details class="collapse collapse-arrow bg-base-100 shadow-sm">
+    <summary class="collapse-title font-semibold">Weitere Termine ({{ agenda.more|length }})</summary>
+    <div class="collapse-content">
+      <p class="text-sm text-base-content/70">Termine, die du siehst, die aber nicht zu dir oder deinen Personen passen.</p>
+      <ul class="list">
+        {% for entry in agenda.more %}{% include "events/_entry.html" %}{% endfor %}
+      </ul>
+    </div>
+  </details>
+  {% endif %}
+  {% if agenda.truncated %}<p class="text-sm text-base-content/70">Es werden nur die nächsten Termine gezeigt. Mit dem Filter nach Veranstaltung findest du spätere.</p>{% endif %}
+</div>
+{% endwith %}
+{% endblock %}
+{% block scripts %}<script src="{% static 'js/auto-submit.js' %}" defer></script>{% endblock %}

@@ -47,6 +47,15 @@ def groups(context: Any) -> list[Group]:
         own.items.append(
             Item("Meine Daten", "bi-person-vcard", "people:my_data", "Deine Daten und die deiner vertretenen Personen.")
         )
+        own.items.append(
+            Item(
+                "Termine",
+                "bi-calendar-week",
+                "agenda",
+                "Deine Termine und die deiner vertretenen Personen.",
+                active=("occurrence_detail",),
+            )
+        )
     manage = Group("Verwaltung")
     if can("can_see_people"):
         manage.items.append(

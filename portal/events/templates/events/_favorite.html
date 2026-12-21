@@ -1,0 +1,6 @@
+{# Stern einer eigenen Person an einer Veranstaltung. Erwartet occurrence, person, favorite (bool), next (Rücksprung ohne JavaScript). Mit htmx ersetzt die Antwort nur dieses Formular. #}
+<form method="post" action="{% url 'occurrence_favorite' occurrence.pk person.pk %}" hx-post="{% url 'occurrence_favorite' occurrence.pk person.pk %}" hx-target="this" hx-swap="outerHTML">{% csrf_token %}
+  <input type="hidden" name="on" value="{% if favorite %}0{% else %}1{% endif %}">
+  <input type="hidden" name="next" value="{{ next }}">
+  <button type="submit" class="btn btn-ghost btn-sm btn-square" aria-pressed="{% if favorite %}true{% else %}false{% endif %}" aria-label="Favorit für {{ person.display_name }}: {{ occurrence.event.title }}" title="{% if favorite %}Favorit entfernen{% else %}Als Favorit markieren{% endif %}"><i class="bi {% if favorite %}bi-star-fill text-primary{% else %}bi-star{% endif %}" aria-hidden="true"></i></button>
+</form>

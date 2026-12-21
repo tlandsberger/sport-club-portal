@@ -16,6 +16,9 @@ def _catalog(segment: str, name: str, catalog: views.Catalog) -> list[URLPattern
 
 
 urlpatterns = [
+    path("termine/", views.agenda, name="agenda"),
+    path("termine/<int:pk>/", views.occurrence_detail, name="occurrence_detail"),
+    path("termine/<int:pk>/favorit/<int:person_pk>/", views.occurrence_favorite, name="occurrence_favorite"),
     path("veranstaltungen/", views.event_list, name="event_list"),
     path("veranstaltungen/neu/", views.event_create, name="event_create"),
     path("veranstaltungen/<int:pk>/", views.event_detail, name="event_detail"),
