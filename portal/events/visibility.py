@@ -103,15 +103,31 @@ def person_occurrences(person: Person) -> QuerySet[Occurrence]:
     return _with_day(Occurrence.objects.all()).filter(person_q([person.pk]))
 
 
+def trainer_roles() -> QuerySet[RoleAssignment]:
+    """Rollen Übungsleiter, die zählen: im Verein oder in einer aktiven Abteilung (eine Definition für Sichtbarkeit,
+    Tagesplan und Menü)."""
+    return RoleAssignment.objects.filter(
+        Q(department__isnull=True) | Q(department__is_active=True), kind=RoleKind.TRAINER
+    )
+
+
+def trainer_person_ids(user: Any) -> set[int]:
+    """Eigene und vertretene Personen mit Rolle Übungsleiter (``trainer_roles``), in einer Abfrage; für Menü
+    („Tagesplan“, „Meine Stunden“) und Hilfe."""
+    own = rights.person_of(user)
+    if own is None:
+        return set()
+    own_or_represented = Q(person=own) | Q(person__representatives__representative=own)
+    return set(trainer_roles().filter(own_or_represented).values_list("person_id", flat=True))
+
+
 def trainer_scopes(persons: Iterable[Person]) -> dict[int, set[int | None]]:
     """Je Person die Veranstalterbezüge ihrer Rolle Übungsleiter: Abteilungs-IDs (nur aktive) und ``None`` für den
     Verein; eine Abfrage. Für ``person_sees``."""
     scopes: dict[int, set[int | None]] = {}
-    roles = RoleAssignment.objects.filter(
-        Q(department__isnull=True) | Q(department__is_active=True),
-        person__in=[person.pk for person in persons],
-        kind=RoleKind.TRAINER,
-    ).values_list("person_id", "department_id")
+    roles = (
+        trainer_roles().filter(person__in=[person.pk for person in persons]).values_list("person_id", "department_id")
+    )
     for person_id, department_id in roles:
         scopes.setdefault(person_id, set()).add(department_id)
     return scopes

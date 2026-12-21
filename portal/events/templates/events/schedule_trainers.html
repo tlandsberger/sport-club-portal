@@ -1,0 +1,53 @@
+{% extends "layouts/page.html" %}
+{% load help %}
+{% block title %}Fest eingeteilt – {{ event.title }}{% endblock %}
+{% block width %}narrow{% endblock %}
+{% block back_url %}{% url 'event_detail' event.pk %}{% endblock %}
+{% block back_label %}{{ event.title }}{% endblock %}
+{% block heading %}Fest eingeteilte Übungsleiter{% endblock %}
+{% block heading_extra %}{% help_link "veranstaltungen" %}{% endblock %}
+{% block intro %}Zeitplan „{{ schedule }}“. Fest eingeteilte Übungsleiter stehen mit ihrer Funktion an allen neuen und künftigen Terminen des Zeitplans und dürfen einzelne Termine der Veranstaltung anlegen.{% endblock %}
+{% block page %}
+<div class="flex flex-col gap-6">
+<section class="card bg-base-100 shadow-sm" aria-labelledby="h-fest"><div class="card-body">
+  <h2 class="card-title" id="h-fest">Fest eingeteilt</h2>
+  {% if entries %}
+  <ul class="list">
+    {% for entry, has_access in entries %}
+    <li class="list-row items-center px-0">
+      <div class="list-col-grow">
+        <span class="font-semibold">{{ entry.person.display_name }}</span>
+        <div class="flex flex-wrap gap-1"><span class="badge badge-ghost badge-sm">{{ entry.function.name }}</span>{% if not has_access %}<span class="badge badge-soft badge-error badge-sm">ohne Zugang</span>{% endif %}</div>
+      </div>
+      <form method="post">{% csrf_token %}
+        <button type="submit" name="remove" value="{{ entry.pk }}" class="btn btn-ghost btn-sm" aria-label="{{ entry.person.display_name }} entfernen">Entfernen</button>
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="text-base-content/70">Noch niemand fest eingeteilt.</p>{% endif %}
+</div></section>
+
+<section class="card bg-base-100 shadow-sm" aria-labelledby="h-einteilen"><div class="card-body">
+  <h2 class="card-title" id="h-einteilen">Einteilen oder Funktion ändern</h2>
+  {% if not functions %}
+  <div role="note" class="alert alert-soft"><i class="bi bi-info-circle" aria-hidden="true"></i>
+    <span>Für diesen Veranstalter gibt es noch keine Funktionen. {% if can_configure %}<a class="link" href="{% url 'event_functions' scope %}">Funktionen anlegen</a>{% else %}Wende dich an die Administration.{% endif %}</span>
+  </div>
+  {% elif candidates %}
+  <form method="post" class="flex flex-wrap items-end gap-2">{% csrf_token %}
+    <label class="flex flex-col gap-1" for="fest-person"><span class="text-sm">Übungsleiter</span>
+      <select class="select" id="fest-person" name="person">{% for person in candidates %}<option value="{{ person.pk }}">{{ person.display_name }}</option>{% endfor %}</select>
+    </label>
+    <label class="flex flex-col gap-1" for="fest-funktion"><span class="text-sm">Funktion</span>
+      <select class="select" id="fest-funktion" name="function">{% for function in functions %}<option value="{{ function.pk }}">{{ function.name }}</option>{% endfor %}</select>
+    </label>
+    <button type="submit" class="btn btn-primary">Speichern</button>
+  </form>
+  <p class="text-sm text-base-content/70">Zur Auswahl stehen Übungsleiter des Veranstalters mit eingerichtetem Zugang. Ist jemand schon fest eingeteilt, ändert sich seine Funktion an den künftigen Terminen.</p>
+  {% else %}
+  <p class="text-base-content/70">Es gibt keine Übungsleiter des Veranstalters mit eingerichtetem Zugang.</p>
+  {% endif %}
+</div></section>
+</div>
+{% endblock %}

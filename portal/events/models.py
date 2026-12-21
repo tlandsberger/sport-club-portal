@@ -193,6 +193,27 @@ class Schedule(models.Model):
             raise ValidationError(errors)
 
 
+class ScheduleTrainer(models.Model):
+    """Fest eingeteilter Übungsleiter eines Zeitplans: Er bekommt die Funktion an neuen Terminen des Zeitplans."""
+
+    schedule = models.ForeignKey(Schedule, on_delete=models.CASCADE, related_name="trainers", verbose_name="Zeitplan")
+    person = models.ForeignKey(
+        "people.Person", on_delete=models.CASCADE, related_name="schedule_trainers", verbose_name="Person"
+    )
+    function = models.ForeignKey(
+        EventFunction, on_delete=models.PROTECT, related_name="schedule_trainers", verbose_name="Funktion"
+    )
+
+    class Meta:
+        ordering = ["function__position", "person__last_name", "person__first_name", "pk"]
+        verbose_name = "Fest eingeteilter Übungsleiter"
+        verbose_name_plural = "Fest eingeteilte Übungsleiter"
+        constraints = [models.UniqueConstraint(fields=["schedule", "person"], name="events_one_schedule_trainer")]
+
+    def __str__(self) -> str:
+        return f"{self.person} – {self.function}"
+
+
 class Occurrence(models.Model):
     """Ein Termin. Leerer ``location`` heißt: Ort der Veranstaltung."""
 

@@ -11,7 +11,7 @@ from typing import Any, Literal
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Count, QuerySet
+from django.db.models import Count, Q, QuerySet
 from django.forms import ModelForm
 from django.utils import timezone
 
@@ -20,7 +20,7 @@ from portal.core import audit
 from portal.core.models import Area
 from portal.people.models import FieldDefinition
 
-from . import hooks, registration, schedules, targeting
+from . import hooks, registration, schedules, targeting, trainers
 from .models import (
     CatalogEntry,
     Criteria,
@@ -53,13 +53,18 @@ def type_usage_map(types: QuerySet[EventType]) -> dict[int, int]:
 
 
 def function_usage(function: EventFunction) -> int:
-    """Zahl der Verwendungen einer Funktion: Teilnahmen mit dieser Funktion (jeder Status)."""
-    return function.participations.count()
+    """Zahl der Verwendungen einer Funktion: Teilnahmen mit dieser Funktion (jeder Status) und fest eingeteilte
+    Übungsleiter von Zeitplänen."""
+    return function.participations.count() + function.schedule_trainers.count()
 
 
 def function_usage_map(functions: QuerySet[EventFunction]) -> dict[int, int]:
     """``function_usage`` für viele Funktionen in einer Abfrage."""
-    return dict(functions.annotate(used=Count("participations")).values_list("pk", "used"))
+    used = functions.annotate(
+        in_participations=Count("participations", distinct=True),
+        in_schedules=Count("schedule_trainers", distinct=True),
+    ).values_list("pk", "in_participations", "in_schedules")
+    return {pk: participations + fixed for pk, participations, fixed in used}
 
 
 def usage_map(model: type[CatalogEntry], entries: QuerySet[Any]) -> dict[int, int]:
@@ -200,9 +205,12 @@ def create_event(
     once: dict[str, Any] | None,
     weekly: dict[str, Any] | None,
     by: Any,
+    fixed_trainers: list[tuple[Any, EventFunction]] | None = None,
 ) -> Event:
     """Veranstaltung mit ihren Terminen anlegen: einmalig (``once``: ``date``, ``start_time``, ``end_time``),
     wiederkehrend (``weekly``: ``weekdays`` und die übrigen Felder des Zeitplans, je Wochentag einer) oder später.
+    ``fixed_trainers`` (Person, Funktion): bei „wiederkehrend“ fest eingeteilte Übungsleiter jedes Zeitplans, bei
+    „einmalig“ die Funktion am Termin; nur, wer die Funktion übernehmen darf (Ruling R19).
     Alles oder nichts: ``ValidationError`` speichert nichts."""
     event = Event(**data)
     event.full_clean()
@@ -224,7 +232,27 @@ def create_event(
         values = {key: value for key, value in weekly.items() if key != "weekdays"}
         for weekday in weekly["weekdays"]:
             save_schedule(Schedule(event=event, weekday=weekday, **values), {}, by=by)
+    _add_fixed_trainers(event, fixed_trainers or [], by)
     return event
+
+
+def _add_fixed_trainers(event: Event, fixed: list[tuple[Any, EventFunction]], by: Any) -> None:
+    if not fixed:
+        return
+    for person, function in fixed:  # erst alles prüfen, dann einteilen
+        reason = trainers.function_unavailable(person, function, event)
+        if reason:
+            raise ValidationError(reason)
+    occurrences = list(event.occurrences.filter(schedule__isnull=True))
+    try:
+        for person, function in fixed:
+            for schedule in event.schedules.all():
+                schedule.event = event
+                trainers.save_schedule_trainer(schedule, person, function, by)
+            for occurrence in occurrences:
+                trainers.set_function(occurrence, person, function, by)
+    except trainers.TrainerError as problem:
+        raise ValidationError(str(problem)) from problem
 
 
 def update_event(event: Event, before: dict[str, Any], *, by: Any) -> None:
@@ -243,14 +271,18 @@ HAS_REGISTRATIONS = "Veranstaltung hat Anmeldungen – sage die Termine ab."
 
 
 def has_registrations(event: Event) -> bool:
-    """Gibt es Teilnahmen an Terminen der Veranstaltung, die nicht abgemeldet sind?"""
-    return Participation.objects.filter(occurrence__event=event).exclude(status=ParticipationStatus.CANCELLED).exists()
+    """Gibt es Anmeldungen (nicht abgemeldet) oder bestätigte Stunden an Terminen der Veranstaltung? Eingeteilte
+    Übungsleiter ohne bestätigte Stunden zählen nicht (Ruling R16), sonst ließen sich Veranstaltungen mit festen
+    Übungsleitern nicht löschen."""
+    registered = Q(function__isnull=True) & ~Q(status=ParticipationStatus.CANCELLED)
+    return Participation.objects.filter(registered | Q(confirmed_at__isnull=False), occurrence__event=event).exists()
 
 
 @transaction.atomic
 def delete_event(event: Event, by: Any) -> None:
-    """Veranstaltung mit Zeitplänen und Terminen löschen; nicht, solange es Teilnahmen gibt, die nicht abgemeldet
-    sind (dann ``ValidationError``: Termine absagen statt löschen)."""
+    """Veranstaltung mit Zeitplänen und Terminen löschen; nicht, solange es Anmeldungen (nicht abgemeldet) oder
+    bestätigte Stunden gibt (``has_registrations``, Ruling R16; dann ``ValidationError``: Termine absagen statt
+    löschen). Eingeteilte Übungsleiter ohne bestätigte Stunden werden mit gelöscht."""
     if has_registrations(event):
         raise ValidationError(HAS_REGISTRATIONS)
     text = f"{_event_text(event)} gelöscht"
@@ -328,6 +360,10 @@ def update_occurrence(occurrence: Occurrence, fields: dict[str, Any], by: Any) -
             return
         for name in changed:
             setattr(occurrence, name, fields[name])
+        if {"starts_at", "ends_at"} & set(changed):
+            locked = trainers.occurrence_locked(occurrence)
+            if locked:
+                raise ValidationError(f"Die Zeit lässt sich nicht mehr ändern: {locked}")
         occurrence.full_clean()
         if "starts_at" in changed:
             _check_horizon(occurrence.starts_at)

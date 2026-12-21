@@ -18,3 +18,10 @@ def organizer_name(department: Department | None) -> str:
 def next_entries(user: Any) -> list[Any]:
     """Die nächsten Termine des Benutzers für die Startseite (``agenda.next_entries``)."""
     return agenda.next_entries(user)
+
+
+@register.filter
+def duration(minutes: int | None) -> str:
+    """Minuten als Stunden und Minuten, z. B. 90 → „1:30“."""
+    hours, rest = divmod(int(minutes or 0), 60)
+    return f"{hours}:{rest:02d}"

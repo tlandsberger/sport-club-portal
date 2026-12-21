@@ -56,6 +56,24 @@ def groups(context: Any) -> list[Group]:
                 active=("occurrence_detail",),
             )
         )
+    if can("is_trainer"):
+        own.items.append(
+            Item(
+                "Tagesplan",
+                "bi-calendar-day",
+                "day_plan",
+                "Termine des Tages, bei denen du Übungsleiter bist.",
+            )
+        )
+    if can("has_trainer_persons"):
+        own.items.append(
+            Item(
+                "Meine Stunden",
+                "bi-clock-history",
+                "my_hours",
+                "Stunden bestätigen, für dich und vertretene Personen.",
+            )
+        )
     manage = Group("Verwaltung")
     if can("can_see_people"):
         manage.items.append(
@@ -77,7 +95,8 @@ def groups(context: Any) -> list[Group]:
                 active=(
                     *(f"event_{kind}{suffix}" for kind in ("type", "function") for suffix in ("s", "_create", "_edit")),
                     *("event_create", "event_detail", "event_edit", "event_cancel_range"),
-                    *("schedule_create", "schedule_edit", "occurrence_create", "occurrence_edit", "occurrence_cancel"),
+                    *("schedule_create", "schedule_edit", "schedule_trainers"),
+                    *("occurrence_create", "occurrence_edit", "occurrence_cancel"),
                 ),
             )
         )

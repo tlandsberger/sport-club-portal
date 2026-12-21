@@ -1,9 +1,10 @@
 {% extends "layouts/page.html" %}
-{% load events %}
+{% load events help %}
 {% block title %}{{ catalog.title }} – {{ department|organizer_name }}{% endblock %}
 {% block back_url %}{% url 'event_list' %}{% endblock %}
 {% block back_label %}Veranstaltungen{% endblock %}
 {% block heading %}{{ catalog.title }} – {{ department|organizer_name }}{% endblock %}
+{% block heading_extra %}{% help_link "veranstaltungen" %}{% endblock %}
 {% block primary %}<a class="btn btn-primary" href="{{ create_url }}"><i class="bi bi-plus-lg" aria-hidden="true"></i> {{ catalog.singular }} anlegen</a>{% endblock %}
 {% block intro %}{{ catalog.intro }}{% endblock %}
 {% block page %}
@@ -29,5 +30,12 @@
   <p class="text-base-content/70">Noch keine {{ catalog.title }}.</p>
   {% endif %}
 </div></section>
+{% if without_access %}
+<section class="card bg-base-100 shadow-sm mt-6" aria-labelledby="h-ohne-zugang"><div class="card-body">
+  <h2 class="card-title" id="h-ohne-zugang">Übungsleiter ohne Zugang</h2>
+  <p class="text-sm text-base-content/70">Funktionen übernimmt nur, wer einen eingerichteten, aktiven Benutzer hat. Diese Übungsleiter lassen sich deshalb nicht einteilen:</p>
+  <ul class="list">{% for person in without_access %}<li class="list-row px-0">{{ person.display_name }}</li>{% endfor %}</ul>
+</div></section>
+{% endif %}
 {% endblock %}
 {% block scripts %}{% include "partials/sort_scripts.html" %}{% endblock %}

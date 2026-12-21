@@ -8,6 +8,7 @@ verwaltet → 404, verwaltet ohne Recht zum Einrichten → 403.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import date, timedelta
 from typing import Any
 
 from django.contrib import messages
@@ -26,9 +27,10 @@ from portal.accounts.permissions import rights_required
 from portal.club.models import Department
 from portal.core import ordering
 from portal.people import rights
+from portal.people.models import Person
 
 from . import agenda as agenda_service
-from . import organizers, participants, registration, schedules, services, targeting, visibility
+from . import organizers, participants, registration, schedules, services, targeting, trainers, visibility
 from .forms import (
     CancelForm,
     CancelRangeForm,
@@ -55,6 +57,7 @@ from .models import (
     Participation,
     ParticipationStatus,
     Schedule,
+    ScheduleTrainer,
     TargetGroup,
     TargetGroupTemplate,
 )
@@ -142,6 +145,7 @@ def catalog_list(request: HttpRequest, scope: str, *, catalog: Catalog) -> HttpR
             "create_url": reverse(catalog.create_url, args=[scope]),
             "sort_url": reverse(catalog.sort_url, args=[scope]),
             "confirm": int(confirm) if confirm.isdigit() else None,
+            "without_access": trainers.trainers_without_access(department) if catalog is FUNCTIONS else [],
         },
     )
 
@@ -301,9 +305,20 @@ def event_create(request: HttpRequest) -> HttpResponse:
     form = EventCreateForm(request.POST or None, organizers_available=available, department=department)
     if request.method == "POST" and form.is_valid():
         mode, once, weekly = form.dates()
-        event = services.create_event(form.event_data(), dates_mode=mode, once=once, weekly=weekly, by=request.user)
-        messages.success(request, f"Veranstaltung „{event}“ angelegt.")
-        return redirect("event_detail", event.pk)
+        try:
+            event = services.create_event(
+                form.event_data(),
+                dates_mode=mode,
+                once=once,
+                weekly=weekly,
+                by=request.user,
+                fixed_trainers=form.fixed_trainers(),
+            )
+        except ValidationError as problem:
+            form.add_error(None, problem)
+        else:
+            messages.success(request, f"Veranstaltung „{event}“ angelegt.")
+            return redirect("event_detail", event.pk)
     return render(request, "events/event_form.html", {"form": form, "is_new": True})
 
 
@@ -331,7 +346,7 @@ def event_detail(request: HttpRequest, pk: int) -> HttpResponse:
             "can_configure": rights.can_configure_events(request.user, event.department),
             "confirm_group": confirm,
             "next_occurrence": upcoming.filter(cancelled_at__isnull=True).first(),
-            "schedules": event.schedules.all(),
+            "schedules": event.schedules.prefetch_related("trainers__person", "trainers__function"),
             "upcoming": upcoming,
             "past": occurrences.filter(ends_at__lte=now).order_by("-starts_at")[:PAST_SHOWN],
             "confirm_event": confirm == "veranstaltung",
@@ -403,55 +418,124 @@ def schedule_delete(request: HttpRequest, pk: int, schedule_pk: int) -> HttpResp
     return redirect(detail)
 
 
+def _lead_occurrence(request: HttpRequest, pk: int) -> Occurrence:
+    """Termin, den der Benutzer leitet (Leitung des Veranstalters oder Übungsleiter mit Funktion); sichtbar ohne
+    dieses Recht → 403, sonst wie bei der Verwaltung 403 (Verein) bzw. 404."""
+    occurrence = get_object_or_404(Occurrence.objects.select_related("event__department"), pk=pk)
+    if participants.can_lead(request.user, occurrence):
+        return occurrence
+    if visibility.can_view_occurrence(request.user, occurrence):
+        raise PermissionDenied
+    _require(request, occurrence.event.department)
+    raise Http404
+
+
+def _after_lead(request: HttpRequest, occurrence: Occurrence) -> str:
+    """Zurück zur Veranstaltung, wer sie verwaltet; sonst zur Termin-Seite."""
+    if rights.can_manage_events(request.user, occurrence.event.department):
+        return reverse("event_detail", args=[occurrence.event_id])
+    return reverse("occurrence_detail", args=[occurrence.pk])
+
+
+def _back_label(request: HttpRequest, occurrence: Occurrence) -> str:
+    return "" if rights.can_manage_events(request.user, occurrence.event.department) else "Termin"
+
+
 @login_required
 def occurrence_create(request: HttpRequest, pk: int) -> HttpResponse:
-    event = _event(request, pk)
+    """Einzelnen Termin anlegen: Leitung oder Übungsleiter, die in einem laufenden Zeitplan fest eingeteilt sind."""
+    event = get_object_or_404(Event.objects.select_related("department", "event_type"), pk=pk)
+    manages = rights.can_manage_events(request.user, event.department)
+    if not manages and not trainers.can_add_occurrence(request.user, event):
+        if visibility.visible_events(request.user).filter(pk=event.pk).exists():
+            raise PermissionDenied
+        _require(request, event.department)
     form = OccurrenceForm(request.POST or None)
+    back = reverse("event_detail", args=[event.pk]) if manages else reverse("agenda")
     if request.method == "POST" and form.is_valid():
-        services.add_occurrence(event, form.values(), request.user)
+        added = services.add_occurrence(event, form.values(), request.user)
         messages.success(request, "Termin angelegt.")
-        return redirect("event_detail", event.pk)
-    return render(request, "events/occurrence_form.html", {"form": form, "event": event, "occurrence": None})
+        return redirect(back if manages else reverse("occurrence_detail", args=[added.pk]))
+    return render(
+        request,
+        "events/occurrence_form.html",
+        {
+            "form": form,
+            "event": event,
+            "occurrence": None,
+            "back_url": back,
+            "back_label": "" if manages else "Termine",
+        },
+    )
 
 
 @login_required
 def occurrence_edit(request: HttpRequest, pk: int) -> HttpResponse:
-    occurrence = _occurrence(request, pk)
+    occurrence = _lead_occurrence(request, pk)
     form = OccurrenceForm(request.POST or None, occurrence=occurrence)
+    back = _after_lead(request, occurrence)
     if request.method == "POST" and form.is_valid():
-        services.update_occurrence(occurrence, form.values(), request.user)
-        messages.success(request, "Termin gespeichert.")
-        return redirect("event_detail", occurrence.event_id)
+        try:
+            services.update_occurrence(occurrence, form.values(), request.user)
+        except ValidationError as problem:
+            form.add_error(None, problem)
+        else:
+            messages.success(request, "Termin gespeichert.")
+            return redirect(back)
     return render(
-        request, "events/occurrence_form.html", {"form": form, "event": occurrence.event, "occurrence": occurrence}
+        request,
+        "events/occurrence_form.html",
+        {
+            "form": form,
+            "event": occurrence.event,
+            "occurrence": occurrence,
+            "back_url": back,
+            "back_label": _back_label(request, occurrence),
+        },
     )
 
 
 @login_required
 def occurrence_cancel(request: HttpRequest, pk: int) -> HttpResponse:
-    occurrence = _occurrence(request, pk)
+    occurrence = _lead_occurrence(request, pk)
     form = CancelForm(request.POST or None)
+    back = _after_lead(request, occurrence)
     if request.method == "POST" and form.is_valid():
-        # Nach Beginn („Hat nicht stattgefunden“) braucht es keine Nachricht mehr.
-        services.cancel(occurrence, request.user, reason=form.cleaned_data["reason"], notify=not occurrence.has_started)
+        reason = form.cleaned_data["reason"]
+        if occurrence.has_started:
+            # „Hat nicht stattgefunden“: ohne Nachricht, nicht bei Sperre oder bestätigten Stunden.
+            try:
+                trainers.cancel_after(occurrence, request.user, reason=reason)
+            except trainers.TrainerError as problem:
+                messages.error(request, str(problem))
+                return redirect(back)
+        else:
+            services.cancel(occurrence, request.user, reason=reason)
         messages.success(request, "Termin abgesagt.")
-        return redirect("event_detail", occurrence.event_id)
+        return redirect(back)
     heading = "Hat nicht stattgefunden" if occurrence.has_started else "Termin absagen"
     return render(
         request,
         "events/cancel_form.html",
-        {"form": form, "event": occurrence.event, "occurrence": occurrence, "heading": heading},
+        {
+            "form": form,
+            "event": occurrence.event,
+            "occurrence": occurrence,
+            "heading": heading,
+            "back_url": back,
+            "back_label": _back_label(request, occurrence),
+        },
     )
 
 
 @login_required
 def occurrence_uncancel(request: HttpRequest, pk: int) -> HttpResponse:
-    occurrence = _occurrence(request, pk)
+    occurrence = _lead_occurrence(request, pk)
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
     services.uncancel(occurrence, request.user)
     messages.success(request, "Der Termin findet statt.")
-    return redirect("event_detail", occurrence.event_id)
+    return redirect(_after_lead(request, occurrence))
 
 
 @login_required
@@ -466,7 +550,13 @@ def event_cancel_range(request: HttpRequest, pk: int) -> HttpResponse:
     return render(
         request,
         "events/cancel_form.html",
-        {"form": form, "event": event, "occurrence": None, "heading": "Zeitraum absagen"},
+        {
+            "form": form,
+            "event": event,
+            "occurrence": None,
+            "heading": "Zeitraum absagen",
+            "back_url": reverse("event_detail", args=[event.pk]),
+        },
     )
 
 
@@ -757,6 +847,9 @@ def occurrence_detail(request: HttpRequest, pk: int) -> HttpResponse:
             "event": event,
             "rows": agenda_service.occurrence_rows(request.user, occurrence),
             "can_manage": rights.can_manage_events(request.user, event.department),
+            "can_lead": participants.can_lead(request.user, occurrence),
+            "can_add_occurrence": trainers.can_add_occurrence(request.user, event),
+            "trainers": trainers.section(request.user, occurrence),
             "can_see_participants": participants.can_see_participants(request.user, occurrence),
             "taken": registration.taken(occurrence),
             "waiting": registration.waiting(occurrence),
@@ -958,6 +1051,258 @@ def occurrence_participant_add(request: HttpRequest, pk: int) -> HttpResponse:
             "person": person,
             "form": form,
             "min_chars": registration.CANDIDATES_MIN_CHARS,
+        },
+    )
+
+
+# Übungsleiter: Funktionen, Vertretungen, Stunden
+
+
+def _function_row(request: HttpRequest, pk: int, participation_pk: int) -> tuple[Occurrence, Participation]:
+    occurrence = get_visible_occurrence(request, pk)
+    participation = get_object_or_404(
+        Participation.objects.select_related("person", "function", "occurrence__event")
+        .exclude(status=ParticipationStatus.CANCELLED)
+        .filter(function__isnull=False),
+        pk=participation_pk,
+        occurrence=occurrence,
+    )
+    return occurrence, participation
+
+
+def _own_row_or_lead(request: HttpRequest, occurrence: Occurrence, participation: Participation) -> None:
+    own = rights.person_of(request.user)
+    if (own is None or own.pk != participation.person_id) and not participants.can_lead(request.user, occurrence):
+        raise PermissionDenied
+
+
+@require_POST
+@login_required
+def occurrence_trainers(request: HttpRequest, pk: int) -> HttpResponse:
+    """„Mich als … eintragen“ und „Übungsleiter einteilen“ (Leitung des Termins)."""
+    occurrence = get_visible_occurrence(request, pk)
+    person = get_object_or_404(Person, pk=_int(request.POST.get("person", "")) or 0)
+    function = get_object_or_404(EventFunction, pk=_int(request.POST.get("function", "")) or 0)
+    try:
+        trainers.set_function(occurrence, person, function, request.user)
+    except trainers.TrainerError as problem:
+        messages.error(request, str(problem))
+    else:
+        messages.success(request, f"{person} ist als {function} eingetragen.")
+    return redirect(_next(request, occurrence))
+
+
+@login_required
+def trainer_hand_over(request: HttpRequest, pk: int, participation_pk: int) -> HttpResponse:
+    """„Übertragen“: eigene Zeile oder Leitung des Termins."""
+    occurrence, participation = _function_row(request, pk, participation_pk)
+    _own_row_or_lead(request, occurrence, participation)
+    target = _next(request, occurrence)
+    error = ""
+    if request.method == "POST":
+        person = get_object_or_404(Person, pk=_int(request.POST.get("person", "")) or 0)
+        try:
+            found = trainers.hand_over(participation, person, request.user)
+        except trainers.TrainerError as problem:
+            error = str(problem)
+        else:
+            messages.success(request, f"Funktion {found.function} an {found.person} übertragen.")
+            return redirect(target)
+    assigned = set(
+        Participation.objects.filter(occurrence=occurrence, function__isnull=False)
+        .exclude(status=ParticipationStatus.CANCELLED)
+        .values_list("person_id", flat=True)
+    )
+    candidates = [person for person in trainers.eligible_trainers(occurrence.event) if person.pk not in assigned]
+    return render(
+        request,
+        "events/hand_over.html",
+        {
+            "occurrence": occurrence,
+            "event": occurrence.event,
+            "participation": participation,
+            "candidates": candidates,
+            "error": error,
+            "next": target,
+        },
+    )
+
+
+@require_POST
+@login_required
+def trainer_substitute(request: HttpRequest, pk: int, participation_pk: int) -> HttpResponse:
+    """„Vertreten“: die eigene Person übernimmt die Funktion."""
+    occurrence, participation = _function_row(request, pk, participation_pk)
+    own = rights.person_of(request.user)
+    if own is None:
+        raise PermissionDenied
+    try:
+        found = trainers.substitute(participation, own, request.user)
+    except trainers.TrainerError as problem:
+        messages.error(request, str(problem))
+    else:
+        messages.success(request, f"Du vertrittst {participation.person} als {found.function}.")
+    return redirect(_next(request, occurrence))
+
+
+@login_required
+def trainer_withdraw(request: HttpRequest, pk: int, participation_pk: int) -> HttpResponse:
+    """„Austragen“ mit Rückfrage; beim letzten abrechnungsrelevanten Übungsleiter vor dem Termin mit Hinweis."""
+    occurrence, participation = _function_row(request, pk, participation_pk)
+    _own_row_or_lead(request, occurrence, participation)
+    target = _next(request, occurrence)
+    if request.method == "POST":
+        try:
+            trainers.withdraw(participation, request.user)
+        except trainers.TrainerError as problem:
+            messages.error(request, str(problem))
+        else:
+            messages.success(request, f"{participation.person} ist als {participation.function} ausgetragen.")
+        return redirect(target)
+    return render(
+        request,
+        "events/withdraw_confirm.html",
+        {
+            "occurrence": occurrence,
+            "event": occurrence.event,
+            "participation": participation,
+            "last": trainers.leaves_without_billable(participation),
+            "own": rights.person_of(request.user) == participation.person,
+            "blocked": trainers.locked_reason(participation)
+            or (trainers.CONFIRMED if participation.confirmed_at is not None else ""),
+            "next": target,
+        },
+    )
+
+
+@require_POST
+@login_required
+def occurrence_hours(request: HttpRequest, pk: int) -> HttpResponse:
+    """Stunden bestätigen, anpassen (``action=adjust``) oder zurücknehmen (``action=unconfirm``): die Person selbst
+    und ihre Vertreter."""
+    occurrence = get_visible_occurrence(request, pk)
+    participation = get_object_or_404(
+        Participation.objects.select_related("person", "function", "occurrence"),
+        occurrence=occurrence,
+        person_id=_int(request.POST.get("person", "")) or 0,
+    )
+    target = request.POST.get("next", "")
+    if not url_has_allowed_host_and_scheme(target, {request.get_host()}, require_https=request.is_secure()):
+        target = reverse("my_hours")
+    action = request.POST.get("action", "confirm")
+    minutes = _int(request.POST.get("minutes", "").strip())
+    try:
+        if action == "unconfirm":
+            trainers.unconfirm(participation, request.user)
+            messages.success(request, "Bestätigung zurückgenommen.")
+        elif minutes is None:
+            trainers.check_hours_right(participation, request.user)
+            messages.error(request, "Bitte gib die Minuten als ganze Zahl an.")
+        elif action == "adjust":
+            trainers.adjust_minutes(participation, minutes, request.user)
+            messages.success(request, "Stunden angepasst.")
+        else:
+            trainers.confirm(participation, minutes, request.user)
+            messages.success(request, "Stunden bestätigt.")
+    except trainers.TrainerError as problem:
+        messages.error(request, str(problem))
+    return redirect(target)
+
+
+@login_required
+def schedule_trainers(request: HttpRequest, pk: int, schedule_pk: int) -> HttpResponse:
+    """Fest eingeteilte Übungsleiter eines Zeitplans (Leitung des Veranstalters)."""
+    event = _event(request, pk)
+    schedule = get_object_or_404(Schedule, pk=schedule_pk, event=event)
+    schedule.event = event
+    url = reverse("schedule_trainers", args=[event.pk, schedule.pk])
+    if request.method == "POST":
+        remove = _int(request.POST.get("remove", ""))
+        try:
+            if remove is not None:
+                entry = get_object_or_404(
+                    ScheduleTrainer.objects.select_related("person", "function"), pk=remove, schedule=schedule
+                )
+                trainers.remove_schedule_trainer(entry, request.user)
+                messages.success(request, f"{entry.person} ist nicht mehr fest eingeteilt.")
+            else:
+                person = get_object_or_404(Person, pk=_int(request.POST.get("person", "")) or 0)
+                function = get_object_or_404(EventFunction, pk=_int(request.POST.get("function", "")) or 0)
+                trainers.save_schedule_trainer(schedule, person, function, request.user)
+                messages.success(request, f"{person} ist als {function} fest eingeteilt.")
+        except trainers.TrainerError as problem:
+            messages.error(request, str(problem))
+        return redirect(url)
+    entries = list(schedule.trainers.select_related("person", "function"))
+    allowed = trainers.access_ids([entry.person_id for entry in entries])
+    return render(
+        request,
+        "events/schedule_trainers.html",
+        {
+            "event": event,
+            "schedule": schedule,
+            "entries": [(entry, entry.person_id in allowed) for entry in entries],
+            "candidates": trainers.eligible_trainers(event),
+            "functions": trainers.functions_for(event),
+            "can_configure": rights.can_configure_events(request.user, event.department),
+            "scope": organizers.scope_of(event.department),
+        },
+    )
+
+
+def _month(value: str) -> date:
+    """„JJJJ-MM“ aus der URL, sonst der aktuelle Monat."""
+    year, _, month = value.partition("-")
+    try:
+        return date(int(year), int(month), 1)
+    except ValueError:
+        return timezone.localdate().replace(day=1)
+
+
+@login_required
+def my_hours(request: HttpRequest) -> HttpResponse:
+    """„Meine Stunden“: offene Bestätigungen und bestätigte Stunden im Monat, für die eigene und vertretene
+    Personen."""
+    month = _month(request.GET.get("monat", ""))
+    confirmed = trainers.hours(request.user, month)
+    pending = trainers.open_confirmations(request.user)
+    previous = (month - timedelta(days=1)).replace(day=1)
+    following = (month + timedelta(days=32)).replace(day=1)
+    return render(
+        request,
+        "events/hours.html",
+        {
+            "month": month,
+            "previous": previous,
+            "following": following,
+            "pending": [
+                (row, trainers.default_minutes(row.occurrence), trainers.locked_reason(row)) for row in pending
+            ],
+            "confirmed": [(row, trainers.locked_reason(row)) for row in confirmed],
+            "total": sum(row.minutes or 0 for row in confirmed),
+            "several": len({row.person_id for row in [*pending, *confirmed]}) > 1,
+        },
+    )
+
+
+@rights_required(trainers.is_trainer)
+def day_plan(request: HttpRequest) -> HttpResponse:
+    """„Tagesplan“: Termine des Tages bei Veranstaltern, für die die eigene Person Übungsleiter ist."""
+    try:
+        day = date.fromisoformat(request.GET.get("tag", ""))
+    except ValueError:
+        day = timezone.localdate()
+    schedules.ensure_generated()
+    occurrences = trainers.day_plan(request.user, day)
+    return render(
+        request,
+        "events/day_plan.html",
+        {
+            "day": day,
+            "previous": day - timedelta(days=1),
+            "following": day + timedelta(days=1),
+            "is_today": day == timezone.localdate(),
+            "entries": [(occurrence, trainers.section(request.user, occurrence)) for occurrence in occurrences],
         },
     )
 

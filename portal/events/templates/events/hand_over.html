@@ -1,0 +1,28 @@
+{% extends "layouts/page.html" %}
+{% load help %}
+{% block title %}Funktion übertragen – {{ event.title }}{% endblock %}
+{% block width %}narrow{% endblock %}
+{% block back_url %}{{ next }}{% endblock %}
+{% block back_label %}Zurück{% endblock %}
+{% block heading %}Funktion übertragen{% endblock %}
+{% block heading_extra %}{% help_link "uebungsleiter" %}{% endblock %}
+{% block intro %}{{ event.title }}, {{ occurrence.starts_at|date:"l, d.m.Y, H:i" }} · {{ participation.person.display_name }} als {{ participation.function.name }}{% endblock %}
+{% block page %}
+<div class="card bg-base-100 shadow-sm"><div class="card-body">
+  {% if error %}<div role="alert" class="alert alert-soft alert-error"><i class="bi bi-x-circle" aria-hidden="true"></i><span>{{ error }}</span></div>{% endif %}
+  {% if candidates %}
+  <form method="post" class="flex flex-col gap-4">{% csrf_token %}
+    <input type="hidden" name="next" value="{{ next }}">
+    <label class="flex flex-col gap-1" for="uebertragen-an"><span>An</span>
+      <select class="select w-full" id="uebertragen-an" name="person">{% for person in candidates %}<option value="{{ person.pk }}">{{ person.display_name }}</option>{% endfor %}</select>
+    </label>
+    <p class="text-sm text-base-content/70">Zur Auswahl stehen Übungsleiter des Veranstalters mit eingerichtetem Zugang, die an diesem Termin noch keine Funktion haben. Die Übertragung gilt sofort.</p>
+    <div class="flex flex-wrap gap-2"><button type="submit" class="btn btn-primary">Übertragen</button>
+      <a class="btn" href="{{ next }}">Abbrechen</a></div>
+  </form>
+  {% else %}
+  <p class="text-base-content/70">Es gibt keinen Übungsleiter, der die Funktion übernehmen kann.</p>
+  <div><a class="btn" href="{{ next }}">Zurück</a></div>
+  {% endif %}
+</div></div>
+{% endblock %}

@@ -7,7 +7,7 @@ from django.http import HttpRequest
 
 from portal.core.admin import PortalAdmin, ReadOnlyAdmin
 
-from . import registration, services
+from . import registration, services, trainers
 from .models import (
     Event,
     EventFavorite,
@@ -18,6 +18,7 @@ from .models import (
     OccurrenceTargetGroup,
     Participation,
     Schedule,
+    ScheduleTrainer,
     TargetGroup,
     TargetGroupTemplate,
 )
@@ -189,3 +190,17 @@ class ParticipationAdmin(ReadOnlyAdmin):
 
     def remove(self, request: HttpRequest, obj: Any) -> None:
         registration.delete_participation(obj, request.user)
+
+
+@admin.register(ScheduleTrainer)
+class ScheduleTrainerAdmin(ReadOnlyAdmin):
+    """Feste Einteilungen entstehen im Portal (Prüfung der Funktion, künftige Termine, Protokoll); hier nur ansehen
+    und aufheben."""
+
+    list_display = ("person", "function", "schedule")
+    list_filter = ("schedule__event__department",)
+    search_fields = ("person__first_name", "person__last_name", "schedule__event__title")
+    list_select_related = ("person", "function", "schedule__event")
+
+    def remove(self, request: HttpRequest, obj: Any) -> None:
+        trainers.remove_schedule_trainer(obj, request.user)

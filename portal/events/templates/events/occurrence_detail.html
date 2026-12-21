@@ -1,24 +1,27 @@
 {% extends "layouts/page.html" %}
-{% load events static %}
+{% load events help static %}
 {% block title %}{{ event.title }} am {{ occurrence.starts_at|date:"d.m.Y" }}{% endblock %}
 {% block back_url %}{% url 'agenda' %}{% endblock %}
 {% block back_label %}Termine{% endblock %}
 {% block heading %}{{ event.title }}{% endblock %}
-{% block heading_extra %}{% if occurrence.is_cancelled %}<span class="badge badge-soft badge-error">abgesagt</span>{% elif occurrence.is_modified %}<span class="badge badge-ghost">geändert</span>{% endif %}{% if event.event_type %}<span class="badge badge-ghost">{{ event.event_type }}</span>{% endif %}{% endblock %}
+{% block heading_extra %}{% if occurrence.is_cancelled %}<span class="badge badge-soft badge-error">abgesagt</span>{% elif occurrence.is_modified %}<span class="badge badge-ghost">geändert</span>{% endif %}{% if event.event_type %}<span class="badge badge-ghost">{{ event.event_type }}</span>{% endif %}{% help_link "termine" %}{% endblock %}
 {% block intro %}{{ occurrence.starts_at|date:"l, d.m.Y, H:i" }}–{{ occurrence.ends_at|date:"H:i" }} · {{ event.department|organizer_name }}{% endblock %}
-{% block primary %}{% if can_manage %}<a class="btn btn-primary" href="{% url 'occurrence_edit' occurrence.pk %}"><i class="bi bi-pencil" aria-hidden="true"></i> Bearbeiten</a>{% endif %}{% endblock %}
+{% block primary %}{% if can_lead %}<a class="btn btn-primary" href="{% url 'occurrence_edit' occurrence.pk %}"><i class="bi bi-pencil" aria-hidden="true"></i> Bearbeiten</a>{% endif %}{% endblock %}
 {% block more %}{% if can_see_participants %}
 <li><a href="{% url 'occurrence_participants' occurrence.pk %}"><i class="bi bi-person-lines-fill" aria-hidden="true"></i> Teilnehmer</a></li>
 {% endif %}{% if can_manage %}
 <li><a href="{% url 'event_detail' event.pk %}"><i class="bi bi-calendar-event" aria-hidden="true"></i> Veranstaltung verwalten</a></li>
 <li><a href="{% url 'occurrence_target_groups' occurrence.pk %}"><i class="bi bi-people" aria-hidden="true"></i> Zielgruppen und wer passt</a></li>
+{% elif can_add_occurrence %}
+<li><a href="{% url 'occurrence_create' event.pk %}"><i class="bi bi-calendar-plus" aria-hidden="true"></i> Termin anlegen</a></li>
+{% endif %}{% if can_lead %}
 {% if occurrence.is_cancelled %}
 <li><button type="submit" form="termin-findet-statt"><i class="bi bi-calendar-check" aria-hidden="true"></i> Findet statt</button></li>
 {% else %}
 <li><a href="{% url 'occurrence_cancel' occurrence.pk %}" class="text-error"><i class="bi bi-calendar-x" aria-hidden="true"></i> {% if occurrence.has_started %}Hat nicht stattgefunden{% else %}Absagen{% endif %}</a></li>
 {% endif %}
 {% endif %}{% endblock %}
-{% block more_forms %}{% if can_manage and occurrence.is_cancelled %}<form id="termin-findet-statt" method="post" action="{% url 'occurrence_uncancel' occurrence.pk %}" hidden>{% csrf_token %}</form>{% endif %}{% endblock %}
+{% block more_forms %}{% if can_lead and occurrence.is_cancelled %}<form id="termin-findet-statt" method="post" action="{% url 'occurrence_uncancel' occurrence.pk %}" hidden>{% csrf_token %}</form>{% endif %}{% endblock %}
 {% block page %}
 <div class="flex flex-col gap-6">
 {% if occurrence.is_cancelled %}
@@ -40,13 +43,15 @@
   {% if event.description %}<p class="whitespace-pre-line">{{ event.description }}</p>{% endif %}
 </div></section>
 
+{% include "events/_trainers.html" with next=request.get_full_path %}
+
 {% if rows %}
 <section class="card bg-base-100 shadow-sm" aria-labelledby="h-personen"><div class="card-body">
   <h2 class="card-title" id="h-personen">{% if rows|length == 1 and rows.0.person.pk == user.person.pk %}Für dich{% else %}Deine Personen{% endif %}</h2>
   <ul class="list">
     {% for row in rows %}
     <li class="list-row items-center px-0">
-      <div class="list-col-grow">{{ row.person.display_name }}</div>
+      <div class="list-col-grow">{{ row.person.display_name }}{% include "events/_missing.html" with missing=row.missing person=row.person %}</div>
       {% include "events/_match.html" %}
       {% include "events/_favorite.html" with person=row.person favorite=row.favorite next=request.get_full_path %}
       {% include "events/_action.html" with next=request.get_full_path %}

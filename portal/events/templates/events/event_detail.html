@@ -1,10 +1,10 @@
 {% extends "layouts/page.html" %}
-{% load events static %}
+{% load events help static %}
 {% block title %}{{ event.title }}{% endblock %}
 {% block back_url %}{% url 'event_list' %}{% endblock %}
 {% block back_label %}Veranstaltungen{% endblock %}
 {% block heading %}{{ event.title }}{% endblock %}
-{% block heading_extra %}{% if event.event_type %}<span class="badge badge-ghost">{{ event.event_type }}</span>{% endif %}{% endblock %}
+{% block heading_extra %}{% if event.event_type %}<span class="badge badge-ghost">{{ event.event_type }}</span>{% endif %}{% help_link "veranstaltungen" %}{% endblock %}
 {% block primary %}{% if can_manage %}<a class="btn btn-primary" href="{% url 'event_edit' event.pk %}"><i class="bi bi-pencil" aria-hidden="true"></i> Bearbeiten</a>{% endif %}{% endblock %}
 {% block intro %}{{ event.department|organizer_name }}{% if not can_manage %} · Abteilung deaktiviert, nur zum Ansehen{% endif %}{% endblock %}
 {% block more %}{% if can_manage %}
@@ -75,8 +75,9 @@
     <li class="list-row items-center px-0">
       <div class="list-col-grow">
         {% if can_manage %}<a class="link link-hover font-semibold" href="{% url 'schedule_edit' event.pk schedule.pk %}">{{ schedule }}</a>{% else %}<span class="font-semibold">{{ schedule }}</span>{% endif %}
-        <div class="text-sm text-base-content/70">ab {{ schedule.valid_from|date:"d.m.Y" }}{% if schedule.valid_until %} bis {{ schedule.valid_until|date:"d.m.Y" }}{% endif %}</div>
+        <div class="text-sm text-base-content/70">ab {{ schedule.valid_from|date:"d.m.Y" }}{% if schedule.valid_until %} bis {{ schedule.valid_until|date:"d.m.Y" }}{% endif %}{% for entry in schedule.trainers.all %}{% if forloop.first %} · fest eingeteilt: {% else %}, {% endif %}{{ entry.person.display_name }} ({{ entry.function.name }}){% endfor %}</div>
       </div>
+      {% if can_manage %}<a class="btn btn-ghost btn-sm" href="{% url 'schedule_trainers' event.pk schedule.pk %}" aria-label="Übungsleiter für {{ schedule.rhythm }}"><i class="bi bi-person-badge" aria-hidden="true"></i> Übungsleiter</a>{% endif %}
       {% if can_manage %}{% url 'schedule_delete' event.pk schedule.pk as delete_url %}{% url 'event_detail' event.pk as detail_url %}
       {% include "partials/row_delete.html" with pk=schedule.pk name=schedule.rhythm kind="Zeitplan" url=delete_url list_url=detail_url confirm=confirm blocked="" %}{% endif %}
     </li>

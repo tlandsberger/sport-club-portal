@@ -12,7 +12,7 @@ from django.db import transaction
 from django.db.models import F, Q
 from django.utils import timezone
 
-from .models import Occurrence, ParticipationStatus, Repeat, Schedule
+from .models import Occurrence, Participation, ParticipationStatus, Repeat, Schedule, ScheduleTrainer
 
 HORIZON_MONTHS = 12
 ONE_DAY = timedelta(days=1)
@@ -96,9 +96,24 @@ def generate(schedule: Schedule, today: date | None = None) -> int:
             )
         )
     Occurrence.objects.bulk_create(new)
+    _add_trainers(schedule, [on for occurrence in new if (on := occurrence.scheduled_on) is not None])
     schedule.generated_until = max(end, stored) if stored else end
     Schedule.objects.filter(pk=schedule.pk).update(generated_until=schedule.generated_until)
     return len(new)
+
+
+def _add_trainers(schedule: Schedule, days: list[date]) -> None:
+    """Die fest eingeteilten Übungsleiter des Zeitplans mit ihrer Funktion an neuen Terminen eintragen. Protokolliert
+    ist die feste Einteilung selbst (``trainers.save_schedule_trainer``)."""
+    fixed = list(schedule.trainers.values_list("person_id", "function_id"))
+    if not fixed or not days:
+        return
+    created = schedule.occurrences.filter(scheduled_on__in=days).values_list("pk", flat=True)
+    Participation.objects.bulk_create(
+        Participation(occurrence_id=pk, person_id=person_id, function_id=function_id)
+        for pk in created
+        for person_id, function_id in fixed
+    )
 
 
 def ensure_generated(today: date | None = None) -> None:
@@ -115,21 +130,39 @@ def ensure_generated(today: date | None = None) -> None:
 
 def is_touched(occurrence: Occurrence) -> bool:
     """Hat der Termin etwas, das beim Neu-Erzeugen nicht verloren gehen darf? Dazu zählen Teilnahmen, die nicht
-    abgemeldet sind; spätere Module (bestätigte Stunden) ergänzen hier ihre Bedingungen."""
-    return (
+    abgemeldet sind, ausgetragene Übungsleiter, bestätigte Stunden und „Übungsleiter fehlt“. Die fest eingeteilten
+    Übungsleiter des Zeitplans mit ihrer Funktion zählen nicht: Sie entstehen beim Neu-Erzeugen wieder."""
+    if (
         occurrence.is_cancelled
         or occurrence.is_modified
         or occurrence.trainers_count is not None
         or occurrence.custom_target_groups
-        or occurrence.participations.exclude(status=ParticipationStatus.CANCELLED).exists()
-    )
+        or occurrence.trainer_missing_since is not None
+    ):
+        return True
+    rows = occurrence.participations.all()
+    if rows.filter(
+        Q(confirmed_at__isnull=False) | Q(status=ParticipationStatus.CANCELLED, function__isnull=False)
+    ).exists():
+        return True
+    active = rows.exclude(status=ParticipationStatus.CANCELLED)
+    if occurrence.schedule_id is not None:
+        fixed = Q()
+        pairs = ScheduleTrainer.objects.filter(schedule_id=occurrence.schedule_id).values_list(
+            "person_id", "function_id"
+        )
+        for person_id, function_id in pairs:
+            fixed |= Q(person_id=person_id, function_id=function_id)
+        if fixed:
+            active = active.exclude(fixed)
+    return active.exists()
 
 
 @transaction.atomic
 def remove_untouched(schedule: Schedule) -> list[Occurrence]:
     """Zukünftige, unberührte Termine des Zeitplans löschen; liefert die zukünftigen, die bleiben."""
     kept, obsolete = [], []
-    for occurrence in schedule.occurrences.filter(starts_at__gt=timezone.now()).select_related("event"):
+    for occurrence in schedule.occurrences.filter(starts_at__gt=timezone.now()).select_related("event", "schedule"):
         if is_touched(occurrence):
             kept.append(occurrence)
         else:

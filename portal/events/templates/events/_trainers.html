@@ -1,0 +1,70 @@
+{# Abschnitt „Übungsleiter“ eines Termins. Erwartet trainers (trainers.TrainerSection) und next (Rücksprung). #}
+{% if trainers.visible %}
+{% with occurrence=trainers.occurrence %}
+<section class="card bg-base-100 shadow-sm" aria-labelledby="h-uebungsleiter-{{ occurrence.pk }}"><div class="card-body">
+  <h2 class="card-title" id="h-uebungsleiter-{{ occurrence.pk }}">Übungsleiter</h2>
+  {% if occurrence.trainer_missing_since and not occurrence.is_cancelled %}
+  <div role="alert" class="alert alert-soft alert-error"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i><span>Für diesen Termin fehlt ein Übungsleiter.</span></div>
+  {% endif %}
+  {% if trainers.no_functions %}
+  <div role="note" class="alert alert-soft"><i class="bi bi-info-circle" aria-hidden="true"></i>
+    <span>Für diesen Veranstalter gibt es noch keine Funktionen, deshalb lassen sich keine Übungsleiter einteilen.
+    {% if trainers.functions_url %}<a class="link" href="{{ trainers.functions_url }}">Funktionen anlegen</a>{% else %}Wende dich an die Administration.{% endif %}</span>
+  </div>
+  {% endif %}
+  {% if trainers.rows %}
+  <ul class="list">
+    {% for row in trainers.rows %}
+    <li class="list-row items-center px-0">
+      <div class="list-col-grow">
+        <span class="font-semibold">{{ row.person.display_name }}</span>
+        <div class="flex flex-wrap gap-1">
+          <span class="badge badge-ghost badge-sm">{{ row.function.name }}</span>
+          {% if row.no_access %}<span class="badge badge-soft badge-error badge-sm">ohne Zugang</span>{% endif %}
+          {% if row.confirmed %}<span class="badge badge-ghost badge-sm">Stunden bestätigt</span>{% endif %}
+          {% if row.locked %}<span class="badge badge-ghost badge-sm">gesperrt</span>{% endif %}
+        </div>
+      </div>
+      <div class="flex flex-wrap justify-end gap-1">
+        {% if row.can_substitute %}
+        <form method="post" action="{% url 'trainer_substitute' occurrence.pk row.participation.pk %}">{% csrf_token %}
+          <input type="hidden" name="next" value="{{ next }}">
+          <button type="submit" class="btn btn-outline btn-sm" aria-label="{{ row.person.display_name }} vertreten">Vertreten</button>
+        </form>
+        {% endif %}
+        {% if row.can_hand_over %}<a class="btn btn-ghost btn-sm" href="{% url 'trainer_hand_over' occurrence.pk row.participation.pk %}?next={{ next|urlencode }}" aria-label="Funktion von {{ row.person.display_name }} übertragen">Übertragen</a>{% endif %}
+        {% if row.can_withdraw %}<a class="btn btn-ghost btn-sm" href="{% url 'trainer_withdraw' occurrence.pk row.participation.pk %}?next={{ next|urlencode }}" aria-label="{{ row.person.display_name }} austragen">Austragen</a>{% endif %}
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% elif not trainers.no_functions %}
+  <p class="text-base-content/70">Noch niemand eingeteilt.</p>
+  {% endif %}
+  {% if trainers.own_functions %}
+  <div class="flex flex-wrap gap-2">
+    {% for function in trainers.own_functions %}
+    <form method="post" action="{% url 'occurrence_trainers' occurrence.pk %}">{% csrf_token %}
+      <input type="hidden" name="person" value="{{ trainers.own.pk }}">
+      <input type="hidden" name="function" value="{{ function.pk }}">
+      <input type="hidden" name="next" value="{{ next }}">
+      <button type="submit" class="btn btn-outline btn-sm"><i class="bi bi-person-plus" aria-hidden="true"></i> Mich als {{ function.name }} eintragen</button>
+    </form>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% if trainers.candidates and trainers.functions %}
+  <form method="post" action="{% url 'occurrence_trainers' occurrence.pk %}" class="flex flex-wrap items-end gap-2">{% csrf_token %}
+    <input type="hidden" name="next" value="{{ next }}">
+    <label class="flex flex-col gap-1" for="einteilen-person-{{ occurrence.pk }}"><span class="text-sm">Übungsleiter</span>
+      <select class="select" id="einteilen-person-{{ occurrence.pk }}" name="person">{% for person in trainers.candidates %}<option value="{{ person.pk }}">{{ person.display_name }}</option>{% endfor %}</select>
+    </label>
+    <label class="flex flex-col gap-1" for="einteilen-funktion-{{ occurrence.pk }}"><span class="text-sm">Funktion</span>
+      <select class="select" id="einteilen-funktion-{{ occurrence.pk }}" name="function">{% for function in trainers.functions %}<option value="{{ function.pk }}">{{ function.name }}</option>{% endfor %}</select>
+    </label>
+    <button type="submit" class="btn btn-outline">Einteilen</button>
+  </form>
+  {% endif %}
+</div></section>
+{% endwith %}
+{% endif %}

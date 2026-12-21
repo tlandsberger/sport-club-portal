@@ -37,6 +37,7 @@ from portal.people import rights
 from portal.people.models import DepartmentMembership, DepartmentProfile, FieldDefinition, FieldType, Person
 
 from . import hooks, targeting, visibility
+from .locks import locked_reason
 from .models import Event, EventQuestion, Occurrence, Participation, ParticipationStatus, TargetMode
 from .participants import can_lead
 
@@ -246,6 +247,9 @@ def unregister(participation: Participation, by: Any, *, force: bool = False) ->
             raise Http404
         if not can_self_unregister(occurrence):
             raise RegistrationError("Abmelden geht nur bis zum Anmeldeschluss. Wende dich an die Übungsleitung.")
+    locked = locked_reason(participation)
+    if locked:
+        raise RegistrationError(locked)
     with transaction.atomic():
         participation.refresh_from_db()
         if participation.status == CANCELLED:
@@ -334,6 +338,12 @@ def registration_fields(event: Event) -> list[FieldDefinition]:
     return list(
         event.registration_fields.filter(department_id=event.department_id, is_active=True).prefetch_related("options")
     )
+
+
+def has_questions(event: Event) -> bool:
+    """Fragt die Anmeldung etwas ab (Abteilungsfelder oder eigene Fragen)? Wie ``AnswersForm.has_questions``, ohne
+    Formular und unabhängig von der Person."""
+    return bool(registration_fields(event)) or event.questions.exists()
 
 
 def _is_empty(raw: Any) -> bool:

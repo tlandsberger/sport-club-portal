@@ -9,9 +9,9 @@ from django.db.models import Q
 from django.utils import timezone
 
 from portal.club.models import Department
-from portal.people.models import FieldDefinition, FieldType, Gender
+from portal.people.models import FieldDefinition, FieldType, Gender, Person
 
-from . import organizers, schedules, services, targeting
+from . import organizers, schedules, services, targeting, trainers
 from .models import (
     MAX_HOURS_BEFORE,
     Criteria,
@@ -114,6 +114,9 @@ class EventForm(forms.ModelForm):
             field.label_from_instance = lambda obj: f"{obj} ({organizer_name(obj.department)})"  # type: ignore[method-assign]
 
 
+TRAINER_ROWS = 3  # feste Übungsleiter beim Anlegen; weitere über den Zeitplan bzw. am Termin
+
+
 class EventCreateForm(EventForm):
     """Veranstaltung mit ihren Terminen: einmalig, wiederkehrend oder später."""
 
@@ -175,6 +178,53 @@ class EventCreateForm(EventForm):
                 initial=organizers.scope_of(self.department),
             )
             self.order_fields(["organizer", "title"])
+        # Feste Übungsleiter nur bei genau einem wählbaren Veranstalter: Die Auswahl hängt am Veranstalter, und das
+        # Formular filtert beim Umstellen nicht (Ruling R22). Sonst nach dem Anlegen am Zeitplan bzw. Termin.
+        self.trainer_rows: list[tuple[str, str]] = []
+        self.trainers_later = len(self.organizers_available) > 1
+        candidates = [] if self.trainers_later else trainers.eligible_for(self.department)
+        functions = EventFunction.objects.filter(department=self.department, is_active=True)
+        if candidates and functions.exists():
+            persons = Person.objects.filter(pk__in=[person.pk for person in candidates]).order_by(
+                "last_name", "first_name", "pk"
+            )
+            for number in range(1, TRAINER_ROWS + 1):
+                person_name, function_name = f"trainer_{number}", f"trainer_function_{number}"
+                self.fields[person_name] = forms.ModelChoiceField(
+                    label=f"Übungsleiter {number}", queryset=persons, required=False
+                )
+                self.fields[function_name] = forms.ModelChoiceField(
+                    label=f"Funktion {number}", queryset=functions, required=False
+                )
+                self.trainer_rows.append((person_name, function_name))
+
+    @property
+    def trainer_fields(self) -> list[tuple[Any, Any]]:
+        return [(self[person], self[function]) for person, function in self.trainer_rows]
+
+    def fixed_trainers(self) -> list[tuple[Person, EventFunction]]:
+        """Fest eingeteilte Übungsleiter (Person, Funktion) für ``services.create_event``."""
+        result = []
+        for person_name, function_name in self.trainer_rows:
+            person, function = self.cleaned_data.get(person_name), self.cleaned_data.get(function_name)
+            if person and function:
+                result.append((person, function))
+        return result
+
+    def _clean_trainers(self, mode: Any) -> None:
+        seen: set[int] = set()
+        for person_name, function_name in self.trainer_rows:
+            person, function = self.cleaned_data.get(person_name), self.cleaned_data.get(function_name)
+            if person and not function:
+                self.add_error(function_name, "Bitte wähle die Funktion.")
+            elif function and not person:
+                self.add_error(person_name, "Bitte wähle den Übungsleiter.")
+            elif person and function:
+                if person.pk in seen:
+                    self.add_error(person_name, f"{person} ist schon eingeteilt.")
+                seen.add(person.pk)
+                if mode == "later":
+                    self.add_error(person_name, "Übungsleiter lassen sich nur mit Terminen einteilen.")
 
     def _require(self, *names: str) -> None:
         for name in names:
@@ -206,6 +256,7 @@ class EventCreateForm(EventForm):
                 self.add_error("valid_until", "„Gültig bis“ liegt vor „Gültig ab“.")
             if data.get("repeat") == Repeat.MONTH:
                 self._require("week_of_month")
+        self._clean_trainers(mode)
         return data
 
     def event_data(self) -> dict[str, Any]:

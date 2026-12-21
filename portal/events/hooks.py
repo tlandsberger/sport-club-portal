@@ -2,7 +2,11 @@
 
 Namen: ``cancelled``, ``uncancelled`` (``occurrence``, ``by``), ``changed`` (zusätzlich ``fields``), ``promoted``
 (``participation``: von der Warteliste nachgerückt), ``off_target`` (``participation``, ``by``: Anmeldung außerhalb der
-Zielgruppe bei „Empfehlung“). Ohne Registrierung passiert nichts; ein Fehler in einem Callback wird nicht abgefangen.
+Zielgruppe bei „Empfehlung“), ``handed_over`` (``participation`` der neuen Person, ``previous_person``, ``by``:
+übertragen oder vertreten), ``trainer_missing`` (``occurrence``, ``by``: vor dem Termin der letzte abrechnungsrelevante
+Übungsleiter ausgetragen), ``function_changed`` (``participation``, ``by``, ``action``: „assigned“ oder „removed“, wenn
+jemand anderes die Person einteilt oder austrägt; erst nach dem Commit). Ohne Registrierung passiert nichts; ein Fehler
+in einem Callback wird nicht abgefangen.
 """
 
 from __future__ import annotations

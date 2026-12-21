@@ -75,3 +75,15 @@ def participation(occurrence_: Occurrence, person: Person, **fields):
     from portal.events.models import Participation
 
     return Participation.objects.create(occurrence=occurrence_, person=person, **fields)
+
+
+def trainer(department=None, first="Theo", *, password=True):
+    """Benutzer einer Person mit Rolle Übungsleiter beim Veranstalter (Abteilung, sonst Verein); Mitglied der
+    Abteilung. Ohne ``password`` hat der Benutzer keinen eingerichteten Anmeldeweg."""
+    from portal.people.models import RoleKind
+
+    person = member(*([department] if department else []), first=first)
+    role(person, RoleKind.TRAINER, department)
+    if password:
+        return user_of(person)
+    return make_user(f"person-{next(_numbers)}@example.org", person=person, password=None)
