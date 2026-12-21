@@ -38,8 +38,10 @@ uv run python manage.py seed_demo         # optional: Demodaten des fiktiven „
 uv run python manage.py runserver         # http://localhost:8000
 ```
 
-Den ersten Vereinsadministrator lädt `manage.py bootstrap_admin` aus `PORTAL_INITIAL_ADMIN_EMAIL` ein (im Container beim
-Start); der Einladungslink steht im Log. Mails gehen lokal auf die Konsole.
+Den ersten Vereinsadministrator richtest du im Browser ein: Beim Start gibt `manage.py setup_code` einen
+Einrichtungscode aus (im Container steht er im Log); damit öffnet die Seite „Portal einrichten“. Den Mail-Versand
+stellt der Vereinsadministrator danach unter „Verein“ → „E-Mail-Versand“ ein. Mails gehen lokal auf die Konsole,
+solange er fehlt.
 
 Prüfen wie die CI:
 

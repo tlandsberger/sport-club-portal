@@ -86,7 +86,9 @@ uv run python manage.py makemigrations          # nach Modelländerungen, Migrat
 PORTAL_DEBUG=true uv run python manage.py seed_demo   # Demodaten „TSV Musterstadt“ (nur Entwicklung, E2E)
 ```
 
-E2E (Docker nötig): `e2e/README.md`.
+E2E (Docker nötig): `e2e/README.md`. Ablauf: frischer Container mit `PORTAL_TEST_MAIL_DIR`, Einrichtung mit dem Code aus
+`manage.py setup_code` (Projekt `einrichtung`), dann `seed_demo --force`, dann alle übrigen Projekte. `seed_demo` setzt
+eine Einrichtung voraus (ein Vereinsadministrator darf existieren).
 
 **In der Cloud-Umgebung von Claude Code:**
 
@@ -158,7 +160,8 @@ Logo, Farben, Kontakt) stehen im Portal (Modell `Club`), nie im Code. `scripts/c
   überspringen oder abschwächen, um grün zu werden. Testausgabe ohne Warnungen aus dem eigenen Code.
 - **Datenbank:** SQLite; Änderungen nur über Django-Migrationen. Lange Schreibtransaktionen vermeiden.
 - **Konfiguration:** Betrieb nur über `PORTAL_*`-Umgebungsvariablen (`portal/settings.py`, `docs/betrieb.md`);
-  Vereinsinhalte nur im Portal.
+  Vereinsinhalte nur im Portal. Mail-Versand (unter „Verein“ → „E-Mail-Versand“) und der erste Vereinsadministrator
+  (Einrichtungsseite mit Code aus dem Log) sind Vereinseinstellungen im Portal, keine Variablen (ADR 0007).
 - **Abhängigkeiten:** Python in `pyproject.toml`/`uv.lock`, Frontend-Bibliotheken in `package.json`
   (kopiert bzw. gebaut von `npm run vendor`). Renovate hält alles aktuell.
 - **Produktion:** Es gibt noch keinen Stack. Er kommt später als eigener Schritt mit Freigabe des Maintainers ins Repo

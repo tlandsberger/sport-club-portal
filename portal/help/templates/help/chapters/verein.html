@@ -1,5 +1,5 @@
 {% load help %}
-<p>Unter <strong>Verein</strong> stellst du ein, wie das Portal für deinen Verein aussieht und was es anzeigt. Vereinsleiter sehen <strong>Allgemein</strong> und <strong>Abteilungen</strong>, ändern können sie dort nur die Abteilungen. Alles andere ändert der Vereinsadministrator.</p>
+<p>Unter <strong>Verein</strong> stellst du ein, wie das Portal für deinen Verein aussieht und was es anzeigt. Vereinsleiter sehen <strong>Allgemein</strong> und <strong>Abteilungen</strong>, ändern können sie dort nur die Abteilungen. <strong>Erscheinungsbild</strong>, <strong>E-Mail-Versand</strong> und <strong>Piktogramme</strong> sehen nur Vereinsadministratoren. Alles andere ändert der Vereinsadministrator.</p>
 
 <h2 id="allgemein">Allgemein</h2>
 <p>Der Reiter <strong>Allgemein</strong> enthält Name und Kurzname des Vereins, den Willkommenstext der Startseite, Kontakt-E-Mail, Ort, Website, Datenschutzerklärung, Impressum, den Absendernamen und die Fußzeile der E-Mails. Das Portal nutzt die Kontakt-E-Mail zum Beispiel unter „Fragen und Kontakt“. Der Kurzname steht unter dem App-Symbol auf dem Startbildschirm. Mit <strong>Speichern</strong> sicherst du die Änderungen.</p>
@@ -16,6 +16,18 @@
 </ul>
 <p>Bilder: PNG, JPEG oder WebP, höchstens 5 MB. SVG nimmt das Portal nicht an. Nach dem Speichern wirken neue Farben und Logos sofort.</p>
 
+<h2 id="mail">E-Mail-Versand</h2>
+<p>Über den Reiter <strong>E-Mail-Versand</strong> legst du fest, über welchen Mail-Server das Portal alle Mails verschickt: Einladungen, Anmeldecodes, Hinweise zur Sicherheit des Zugangs und Benachrichtigungen. Ohne diese Einstellung geht keine Mail raus. Darauf weist die Startseite hin, solange der Mail-Versand fehlt.</p>
+{% screenshot 'verein-mail' 'Der Reiter „E-Mail-Versand“ mit den Angaben zum Mail-Server.' %}
+<ul>
+  <li><strong>Server</strong> und <strong>Port</strong> des Mail-Servers, meist Port 587 mit STARTTLS oder Port 465 mit SSL/TLS.</li>
+  <li><strong>Verschlüsselung:</strong> STARTTLS, SSL/TLS oder Keine. Nimm die Angabe deines Mail-Anbieters.</li>
+  <li><strong>Benutzername</strong> und <strong>Passwort</strong> des Postfachs. Das Portal speichert das Passwort verschlüsselt und zeigt es nie an. Lässt du das Feld leer, bleibt das bisherige Passwort.</li>
+  <li><strong>Absenderadresse:</strong> Von dieser Adresse gehen alle Mails des Portals raus. Dein Mail-Anbieter muss sie erlauben. Den Absendernamen stellst du unter <strong>Allgemein</strong> ein; ohne Angabe gilt der Vereinsname.</li>
+</ul>
+<p>Mit <strong>Speichern</strong> übernimmst du die Angaben. Im Menü <strong>Weitere Aktionen</strong> schickt <strong>Testmail senden</strong> eine Mail an deine Adresse. Klappt das nicht, zeigt das Portal die Fehlermeldung des Servers.</p>
+<p>Steht dort „Das gespeicherte Passwort lässt sich nicht mehr lesen. Bitte gib es neu ein.“, hat sich der Geheimschlüssel des Portals geändert. Gib das Passwort dann einmal neu ein.</p>
+
 <h2 id="abteilungen">Abteilungen</h2>
 <p>Der Reiter <strong>Abteilungen</strong> listet alle Abteilungen. Vereinsleiter und Vereinsadministratoren legen sie an (<strong>Abteilung anlegen</strong>), benennen sie um und sortieren sie; die Reihenfolge gilt für Auswahllisten und Übersichten. Gelöscht werden Abteilungen nicht: Eine inaktive Abteilung erscheint nirgends zur Auswahl, ihre Daten bleiben. Erscheinungsbild und eigene Felder einer Abteilung richtet die Abteilung ein, siehe <a href="{% url 'help_chapter' 'abteilungen' %}">Abteilungen einrichten</a>.</p>
 <p>Hat der Verein genau eine aktive Abteilung, blendet das Portal Abteilungsauswahl, -spalten und -filter aus. Mit der zweiten Abteilung erscheinen sie.</p>
@@ -25,4 +37,4 @@
 <p>Der Reiter <strong>Piktogramme</strong> sammelt eigene Bilder mit Namen für Abteilungen. Am besten nimmst du ein einfarbiges Motiv auf transparentem Hintergrund (PNG oder WebP, quadratisch): Das Portal zeigt es in der Schriftfarbe auf einem Kreis in der Leitfarbe. <strong>Hinzufügen</strong> legt eins an, die Pfeile sortieren, und ein Piktogramm lässt sich löschen. Nutzen es der Verein oder Abteilungen, nennt die Rückfrage sie („Wird verwendet von: …“); dort fällt das Piktogramm nach dem Löschen weg. Ordne es im Erscheinungsbild des Vereins oder der Abteilung zu.</p>
 
 <h2 id="rollen">Vereinsrollen</h2>
-<p>Den ersten Vereinsadministrator lädt das Portal beim ersten Start ein. Weitere Vereinsleiter und Vereinsadministratoren ernennst du bei der Person unter <strong>Rolle vergeben</strong>, siehe <a href="{% url 'help_chapter' 'personen' %}">Personen verwalten</a>. Die Rolle Vereinsadministrator vergibt nur ein Vereinsadministrator. Die technische Verwaltung steht nur Vereinsadministratoren offen.</p>
+<p>Den ersten Vereinsadministrator legst du beim ersten Start über die Seite „Portal einrichten“ an, siehe <a href="{% url 'help_chapter' 'erste-schritte' %}">Erste Schritte</a>. Weitere Vereinsleiter und Vereinsadministratoren ernennst du bei der Person unter <strong>Rolle vergeben</strong>, siehe <a href="{% url 'help_chapter' 'personen' %}">Personen verwalten</a>. Die Rolle Vereinsadministrator vergibt nur ein Vereinsadministrator. Die technische Verwaltung steht nur Vereinsadministratoren offen.</p>

@@ -47,7 +47,7 @@ class ClubGeneralForm(forms.ModelForm):
             "short_name": "Für das App-Symbol auf dem Startbildschirm.",
             "welcome_text": "Steht auf der Startseite über den Kacheln.",
             "place": "Ort für Dokumente wie das Abrechnungs-PDF.",
-            "mail_sender_name": "Ohne Angabe gilt der Name aus der Betriebskonfiguration.",
+            "mail_sender_name": "Ohne Angabe gilt der Vereinsname.",
             "mail_footer": "Ohne Angabe stehen Name und Kontakt-E-Mail des Vereins unter jeder Mail.",
         }
 

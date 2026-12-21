@@ -1,6 +1,6 @@
 # 0002 – Personen und Rollen
 
-- Status: angenommen
+- Status: angenommen; „Erster Zugang“ ersetzt durch [0007](0007-einrichtung-und-mail-versand-im-portal.md)
 - Datum: 2026-12-21
 
 ## Kontext
@@ -45,8 +45,8 @@ oder mit mehreren Zugängen. Außerdem sollen externe Übungsleiter ohne Mitglie
   an die aktiven Benutzer ihrer Vertreter (`people.services.recipients`).
 - **Vereinsadministratoren** erhalten Zugang zur technischen Verwaltung (`is_staff`/`is_superuser` am Benutzer), solange
   sie die Rolle haben.
-- **Erster Zugang.** `PORTAL_INITIAL_ADMIN_EMAIL` lädt die erste Person als Vereinsadministrator ein, solange keiner
-  seinen Zugang eingerichtet hat (`manage.py bootstrap_admin`, im Entrypoint).
+- **Erster Zugang.** Solange es keinen Benutzer gibt, richtet die Einrichtungsseite mit einem Code aus dem Container-Log
+  die erste Person als Vereinsadministrator ein (siehe [0007](0007-einrichtung-und-mail-versand-im-portal.md)).
 - **Löschen:** `AuditEntry` und andere Bezüge verweisen mit `person_id`/`user_id` als Zahl, nicht per Fremdschlüssel, damit
   das Protokoll nach dem Löschen bestehen bleibt.
 
