@@ -40,3 +40,24 @@ class PasskeyAddForm(AddWebAuthnForm):
                 passkeys.taken_names(self.user),
             )
         return cleaned
+
+
+class SetupCodeForm(forms.Form):
+    """Code-Schritt von „Portal einrichten“."""
+
+    code = forms.CharField(
+        label="Einrichtungscode",
+        max_length=40,
+        help_text="Steht im Log des Portals (z. B. mit „docker logs“), Format XXXX-XXXX-XXXX.",
+        widget=forms.TextInput(attrs={"autocomplete": "off", "autocapitalize": "characters", "spellcheck": "false"}),
+    )
+
+
+class InitialSetupForm(forms.Form):
+    """Daten-Schritt von „Portal einrichten“: Verein und die eigene Person."""
+
+    club_name = forms.CharField(label="Name des Vereins", max_length=200)
+    club_short_name = forms.CharField(label="Kurzname", max_length=50, help_text="Erscheint, wo wenig Platz ist.")
+    first_name = forms.CharField(label="Vorname", max_length=100)
+    last_name = forms.CharField(label="Nachname", max_length=100)
+    email = forms.EmailField(label="E-Mail", help_text="Damit meldest du dich an.")

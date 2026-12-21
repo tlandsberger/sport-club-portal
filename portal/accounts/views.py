@@ -18,12 +18,55 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
+from portal.club.models import Club
+from portal.club.services import MAIL_NOT_SENT_WARNING, mail_needs_setup
 from portal.people import rights
 from portal.people.models import Person
 
-from . import services
-from .forms import EmailChangeForm
+from . import services, setup
+from .forms import EmailChangeForm, InitialSetupForm, SetupCodeForm
 from .models import EmailChange, Invitation, User
+
+
+@never_cache
+def initial_setup(request: HttpRequest) -> HttpResponse:
+    """„Portal einrichten“ beim ersten Start: erst der Code aus dem Log, dann Verein und eigene Person. Sobald es einen
+    Benutzer gibt, ist die Seite weg (404)."""
+    if not setup.needs_setup():
+        if request.session.pop(setup.CODE_OK_SESSION_KEY, None) is not None:
+            # Ein anderer Browser war schneller (Code eingegeben, aber nicht als Erster abgeschlossen).
+            messages.info(request, "Das Portal ist bereits eingerichtet. Bitte melde dich an.")
+            return redirect("account_login")
+        raise Http404
+    setup.ensure_code()
+    if not setup.code_accepted(request):
+        return _initial_setup_code(request)
+    club = Club.load()
+    form = InitialSetupForm(request.POST or None, initial={"club_name": club.name, "club_short_name": club.short_name})
+    if request.method == "POST" and form.is_valid():
+        try:
+            setup.complete(request, **form.cleaned_data)
+        except setup.SetupError as error:
+            messages.error(request, str(error))
+            return redirect("initial_setup")
+        return redirect("setup_login")
+    response = render(request, "accounts/initial_setup.html", {"form": form})
+    response["X-Robots-Tag"] = "noindex, nofollow"
+    return response
+
+
+def _initial_setup_code(request: HttpRequest) -> HttpResponse:
+    form = SetupCodeForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        if setup.accept_code(request, form.cleaned_data["code"]):
+            return redirect("initial_setup")
+        if setup.is_locked():
+            form.add_error("code", f"Zu viele Fehlversuche. Versuch es in {setup.LOCK_MINUTES} Minuten noch einmal.")
+        else:
+            form.add_error("code", "Der Code stimmt nicht. Nimm den neuesten Code aus dem Log.")
+    response = render(request, "accounts/initial_setup_code.html", {"form": form})
+    response["X-Robots-Tag"] = "noindex, nofollow"
+    return response
 
 
 @never_cache
@@ -64,6 +107,11 @@ def _no_body_for_head(request: HttpRequest, response: HttpResponse) -> HttpRespo
 @login_required
 def setup_login_by_code(request: HttpRequest) -> HttpResponse:
     """„Lieber per Code anmelden“: Einrichtungs-Sitzung beenden, voller Zugang erst mit dem Mail-Code."""
+    if request.session.get(setup.DONE_SESSION_KEY):
+        # Nach „Portal einrichten“ ist der Mail-Versand noch nicht eingerichtet; ohne Passkey oder Passwort käme der
+        # erste Vereinsadministrator nicht mehr herein.
+        messages.error(request, "Richte bitte zuerst einen Passkey oder ein Passwort ein.")
+        return redirect("setup_login")
     email = request.user.email  # type: ignore[union-attr]
     logout(request)
     messages.info(request, f"Lass dir jetzt einen Anmeldecode an {email} schicken.")
@@ -75,6 +123,11 @@ def setup_login(request: HttpRequest) -> HttpResponse:
     """Nach der Einladung: Anmeldewege einrichten (Passkey, Passwort oder nur Mail-Code)."""
     context = _login_methods(request.user)  # type: ignore[arg-type]
     context["setup_pending"] = bool(request.session.get(services.SETUP_SESSION_KEY))
+    # Nach „Portal einrichten“: kein Ausweg per Code, danach weiter zum Mail-Versand
+    context["initial_setup"] = bool(request.session.get(setup.DONE_SESSION_KEY))
+    if context["initial_setup"] and not context["setup_pending"]:
+        # „Weiter“ zum Mail-Versand wird jetzt angezeigt; danach gilt „Zugang einrichten“ wieder normal.
+        request.session.pop(setup.DONE_SESSION_KEY, None)
     return render(request, "accounts/setup_login.html", context)
 
 
@@ -186,13 +239,21 @@ def _show_link(request: HttpRequest, invitation: Invitation) -> HttpResponse:
     return response
 
 
+def _sent_message(request: HttpRequest, text: str) -> None:
+    """Erfolgsmeldung nach dem Versand; ohne eingerichteten Mail-Versand eine Warnung (die Mail ging nicht raus)."""
+    if mail_needs_setup():
+        messages.warning(request, MAIL_NOT_SENT_WARNING)
+    else:
+        messages.success(request, text)
+
+
 @require_POST
 @login_required
 def resend_invitation(request: HttpRequest, pk: int) -> HttpResponse:
     invitation = get_object_or_404(Invitation, pk=pk, accepted_at__isnull=True)
     _check_may_change(request, invitation.person)
     services.resend(invitation, by=request.user)  # type: ignore[arg-type]
-    messages.success(request, f"Einladung an {invitation.email} erneut verschickt.")
+    _sent_message(request, f"Einladung an {invitation.email} erneut verschickt.")
     return _back(request)
 
 
@@ -230,7 +291,7 @@ def reinvite_user(request: HttpRequest, pk: int) -> HttpResponse:
         return _back(request)
     if link_only:
         return _show_link(request, invitation)
-    messages.success(request, f"Einladung an {target.email} erneut verschickt.")
+    _sent_message(request, f"Einladung an {target.email} erneut verschickt.")
     return _back(request)
 
 

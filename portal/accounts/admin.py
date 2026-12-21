@@ -12,7 +12,7 @@ from portal.core.admin import PortalAdmin
 from portal.core.models import Area
 
 from . import services
-from .models import EmailChange, Invitation, KnownDevice, User
+from .models import EmailChange, Invitation, KnownDevice, SetupCode, User
 
 
 class UserAdminForm(ModelForm):
@@ -104,3 +104,13 @@ class EmailChangeAdmin(PortalAdmin):
     list_display = ("user", "email", "created_at", "expires_at")
     search_fields = ("user__email", "email")
     secret_fields = ("token",)
+
+
+@admin.register(SetupCode)
+class SetupCodeAdmin(PortalAdmin):
+    """Nur zur Ansicht und zum Löschen; einen neuen Code erzeugt ``manage.py setup_code``."""
+
+    allow_add = False
+    list_display = ("created_at", "failed_attempts", "locked_until")
+    readonly_fields = ("created_at", "failed_attempts", "locked_until")
+    secret_fields = ("code_hash",)

@@ -4,7 +4,7 @@ Legt den Verein, die Abteilungen Leichtathletik und Turnen mit je zwei eigenen F
 Rollen und einer Vertretung an. Personen mit Benutzer melden sich mit ``DEMO_PASSWORD`` an (siehe ``e2e/helpers.ts``).
 
 Läuft nur mit ``PORTAL_DEBUG=true`` oder ausdrücklich mit ``--force`` (E2E-Container) und nur in ein leeres Portal
-(höchstens der erste Vereinsadministrator darf schon da sein). Ein zweiter Lauf ändert nichts.
+(höchstens der Vereinsadministrator aus „Portal einrichten“ darf schon da sein). Ein zweiter Lauf ändert nichts.
 """
 
 from __future__ import annotations
@@ -178,7 +178,7 @@ class Command(BaseCommand):
 
     @staticmethod
     def _has_data() -> bool:
-        """Mehr als der erste Vereinsadministrator (``bootstrap_admin``) ist schon da."""
+        """Mehr als der erste Vereinsadministrator (aus „Portal einrichten“, ``portal.accounts.setup``) ist schon da."""
         if Department.objects.exists():
             return True
         return Person.objects.exclude(role_assignments__kind=RoleKind.CLUB_ADMIN).exists()

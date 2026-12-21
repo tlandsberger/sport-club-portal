@@ -3,6 +3,7 @@ from django.urls import path
 from . import views
 
 urlpatterns = [
+    path("einrichtung/", views.initial_setup, name="initial_setup"),
     path("einladung/<str:token>/", views.accept_invitation, name="accept_invitation"),
     path("zugang/einrichten/", views.setup_login, name="setup_login"),
     path("zugang/einrichten/per-code/", views.setup_login_by_code, name="setup_login_by_code"),

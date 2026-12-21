@@ -14,6 +14,12 @@ def _test_settings(settings, tmp_path):
     settings.BACKUP_DIR = tmp_path / "backups"
     settings.IMPORT_DIR = tmp_path / "imports"
     settings.SECURE_SSL_REDIRECT = False
+    # Ohne Benutzer würde jede Seite zu „Portal einrichten“ führen; die Einrichtungstests schalten das wieder ein.
+    settings.INITIAL_SETUP_REDIRECT = False
+    # Ratenbegrenzung von allauth zählt im Cache je Benutzer-ID; IDs wiederholen sich zwischen Tests.
+    from django.core.cache import cache
+
+    cache.clear()
 
 
 @pytest.fixture

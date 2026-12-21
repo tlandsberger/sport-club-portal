@@ -123,20 +123,40 @@ class TestInvitation:
 
 
 class TestInitialAdmin:
-    def test_invites_once_until_an_admin_exists(self, settings, django_capture_on_commit_callbacks) -> None:
-        settings.INITIAL_ADMIN_EMAIL = "Chef@Example.org"
-        with django_capture_on_commit_callbacks(execute=True):
-            first = services.ensure_initial_admin()
-            second = services.ensure_initial_admin()
-        assert first is not None and first.email == "chef@example.org"
-        assert first.person.first_name == "Vereinsadministrator"
-        assert second is None
-        assert len(mail.outbox) == 1
+    def test_sets_up_once_until_a_user_exists(self, client, django_capture_on_commit_callbacks) -> None:
+        from portal.accounts import setup
 
-    def test_does_nothing_without_setting(self, settings) -> None:
-        settings.INITIAL_ADMIN_EMAIL = None
-        assert services.ensure_initial_admin() is None
-        assert not Person.objects.exists()
+        data = {
+            "club_name": "TSV Musterstadt",
+            "club_short_name": "TSV",
+            "first_name": "Ada",
+            "last_name": "Admin",
+            "email": "Chef@Example.org",
+        }
+        from django.test import Client
+
+        other = Client()  # zweiter Browser mit demselben Code
+        code = setup.new_code()
+        with django_capture_on_commit_callbacks(execute=True):
+            client.post(reverse("initial_setup"), {"code": code})
+            other.post(reverse("initial_setup"), {"code": code})
+            first = client.post(reverse("initial_setup"), data)
+            second = other.post(reverse("initial_setup"), {**data, "email": "zwei@example.org"})
+        assert first.url == reverse("setup_login")
+        user = User.objects.get()
+        assert user.email == "chef@example.org" and user.person.first_name == "Ada"
+        assert is_club_admin(user)
+        assert second.status_code == 302 and second.url == reverse("account_login")
+        assert User.objects.count() == 1
+        assert len(mail.outbox) == 0  # Der Mail-Versand ist da noch nicht eingerichtet.
+
+    def test_does_nothing_without_code(self, client) -> None:
+        from portal.accounts import setup
+
+        setup.new_code()
+        data = {"club_name": "X", "club_short_name": "X", "first_name": "A", "last_name": "B", "email": "a@b.de"}
+        client.post(reverse("initial_setup"), data)
+        assert not Person.objects.exists() and not User.objects.exists()
 
 
 class TestLogin:

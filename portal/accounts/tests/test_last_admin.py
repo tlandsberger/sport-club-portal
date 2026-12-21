@@ -153,20 +153,18 @@ def test_has_other_active_admin_single_query(db) -> None:
     assert len(queries) == 1
 
 
-def test_ensure_initial_admin_queries_do_not_grow(db, settings) -> None:
-    settings.INITIAL_ADMIN_EMAIL = "start@example.org"
+def test_initial_setup_check_queries_do_not_grow(db) -> None:
+    from portal.accounts import setup
+
     for i in range(5):
         make_user(f"admin{i}@example.org", RoleKind.CLUB_ADMIN, password=None)
     with CaptureQueriesContext(connection) as few:
-        services.ensure_initial_admin()
+        assert not setup.needs_setup()
     for i in range(5, 15):
         make_user(f"admin{i}@example.org", RoleKind.CLUB_ADMIN, password=None)
-    from portal.accounts.models import Invitation
-
-    Invitation.objects.all().delete()
     with CaptureQueriesContext(connection) as many:
-        services.ensure_initial_admin()
-    assert len(many) == len(few)
+        assert not setup.needs_setup()
+    assert len(many) == len(few) == 1
 
 
 # Wettlauf: Die Vorprüfung im Löschdialog lässt durch, das Löschen selbst verweigert (Rollback, Meldung statt 500)

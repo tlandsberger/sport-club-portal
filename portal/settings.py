@@ -82,6 +82,7 @@ MIDDLEWARE = [
     "allauth.account.middleware.AccountMiddleware",
     "allauth.usersessions.middleware.UserSessionsMiddleware",
     "django_htmx.middleware.HtmxMiddleware",
+    "portal.accounts.middleware.InitialSetupMiddleware",
     "portal.accounts.middleware.SetupSessionMiddleware",
     "portal.accounts.middleware.SlidingSessionMiddleware",
 ]
@@ -237,7 +238,8 @@ LOGGING = {
     "loggers": {"django.db.backends": {"level": "WARNING"}},
 }
 
-INITIAL_ADMIN_EMAIL = env("INITIAL_ADMIN_EMAIL")
+# Ohne Benutzer führt jede Seite zu „Portal einrichten“ (``InitialSetupMiddleware``); nur Tests schalten das ab.
+INITIAL_SETUP_REDIRECT = True
 INVITATION_DAYS = 7
 
 # allauth: Anmeldung per E-Mail mit Passkey, Passwort oder Code; keine Selbstregistrierung (nur Einladung).
