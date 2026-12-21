@@ -11,13 +11,20 @@ from django.utils import timezone
 from django.views.decorators.cache import cache_control, never_cache
 
 from portal.club import branding
+from portal.club import services as club_services
 from portal.club.models import Club
 from portal.people import rights
 
 
 @login_required
 def home(request: HttpRequest) -> HttpResponse:
-    return render(request, "core/home.html", {"now": timezone.now()})
+    mail_hint = rights.is_club_admin(request.user) and club_services.mail_needs_setup()
+    context = {
+        "now": timezone.now(),
+        "mail_hint": mail_hint,
+        "mail_unreadable": mail_hint and club_services.mail_password_unreadable(),
+    }
+    return render(request, "core/home.html", context)
 
 
 @login_required

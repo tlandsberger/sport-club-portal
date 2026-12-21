@@ -2,12 +2,18 @@
 
 from __future__ import annotations
 
+import smtplib
 from email.utils import formataddr, parseaddr
 from typing import Any
 
 from django.conf import settings
+from django.core.mail import EmailMessage
 from django.db.models import Count, Q, QuerySet
 
+from portal.core import audit
+from portal.core.models import Area
+
+from .mail import smtp_backend
 from .models import Club, Department, MailSettings
 
 REQUEST_CLUB_ATTR = "_portal_club"
@@ -60,3 +66,66 @@ def approval_gaps() -> list[Department]:
         self_approving=Count("roles", filter=heads & Q(roles__allows_self_approval=True)),
     )
     return [d for d in departments if d.heads == 0 or (d.heads == 1 and d.self_approving == 0)]
+
+
+MAIL_PASSWORD_UNREADABLE = "Das gespeicherte Passwort lässt sich nicht mehr lesen. Bitte gib es neu ein."  # noqa: S105
+MAIL_FIELDS = ("host", "port", "security", "username", "from_address")
+
+
+def mail_needs_setup() -> bool:
+    """Der Mail-Versand ist weder eingerichtet noch durch ``TEST_MAIL_DIR`` ersetzt (Hinweis für
+    Vereinsadministratoren)."""
+    return not settings.TEST_MAIL_DIR and not MailSettings.load().is_configured
+
+
+def mail_password_unreadable() -> bool:
+    """Das gespeicherte Passwort lässt sich nicht entschlüsseln (z. B. nach Wechsel des Geheimschlüssels)."""
+    return not settings.TEST_MAIL_DIR and MailSettings.load().get_password() is None
+
+
+MAIL_NOT_SENT_WARNING = (
+    "Die Einladung ging nicht per Mail raus, weil der Mail-Versand noch nicht eingerichtet ist. "
+    "Gib den Einladungslink selbst weiter."
+)
+
+
+def save_mail_settings(cfg: MailSettings, data: dict[str, Any], password: str, by: Any) -> None:
+    """Mail-Einstellungen speichern und protokollieren. Ein leeres ``password`` behält das bisherige; das Protokoll
+    nennt das Passwort nur als „geändert“."""
+    before = audit.snapshot(cfg, MAIL_FIELDS)
+    for name in MAIL_FIELDS:
+        setattr(cfg, name, data[name])
+    if password:
+        cfg.set_password(password)
+    cfg.save()
+    changes = audit.diff(before, audit.snapshot(cfg, MAIL_FIELDS), audit.labels_for(MailSettings, MAIL_FIELDS))
+    if not changes and not password:
+        return
+    summary = "Mail-Versand geändert, Passwort geändert" if password else "Mail-Versand geändert"
+    audit.log(Area.CLUB, "mail_settings", summary, actor=by, changes=changes)
+
+
+def send_test_mail(to: str) -> str | None:
+    """Testmail über den eingestellten Server. ``None``: gesendet, sonst die Fehlermeldung des Servers. Nutzt
+    ``smtp_backend`` direkt, damit ``TEST_MAIL_DIR`` und die Konsole hier nicht greifen."""
+    cfg = MailSettings.load()
+    if not cfg.is_configured:
+        return (
+            MAIL_PASSWORD_UNREADABLE if cfg.get_password() is None else "Der Mail-Versand ist noch nicht eingerichtet."
+        )
+    message = EmailMessage(
+        "Testmail vom Portal",
+        "Diese Mail zeigt, dass der Mail-Versand des Portals funktioniert.",
+        mail_sender(),
+        [to],
+    )
+    try:
+        smtp_backend(cfg).send_messages([message])
+    except UnicodeError as error:
+        return (
+            "Benutzername, Passwort oder Server enthalten Zeichen, die der Mail-Server nicht annimmt (nur ASCII). "
+            f"{error}"
+        )
+    except (smtplib.SMTPException, OSError, ValueError) as error:
+        return str(error) or error.__class__.__name__
+    return None

@@ -7,7 +7,7 @@ from django.core.validators import RegexValidator
 
 from . import branding
 from .images import normalize_upload
-from .models import Club, Department, Pictogram
+from .models import Club, Department, MailSecurity, MailSettings, Pictogram
 
 IMAGE_ACCEPT = "image/png,image/jpeg,image/webp"
 IMAGE_HELP = "PNG, JPEG oder WebP, höchstens 5 MB. Das Portal speichert das Bild neu als PNG."
@@ -183,3 +183,37 @@ class PictogramForm(forms.Form):
 
     def clean_image(self) -> Any:
         return normalize_upload(self.cleaned_data["image"], max_px=512)
+
+
+class MailSettingsForm(forms.Form):
+    """Mail-Versand: Server, Verschlüsselung, Zugangsdaten und Absenderadresse. Das Passwort wird nie angezeigt."""
+
+    host = forms.CharField(label="Server", max_length=255, widget=forms.TextInput(attrs={"autocomplete": "off"}))
+    port = forms.IntegerField(label="Port", min_value=1, max_value=65535)
+    security = forms.ChoiceField(label="Verschlüsselung", choices=MailSecurity.choices, widget=forms.RadioSelect)
+    username = forms.CharField(
+        label="Benutzername", max_length=255, required=False, widget=forms.TextInput(attrs={"autocomplete": "off"})
+    )
+    password = forms.CharField(
+        label="Passwort",
+        required=False,
+        widget=forms.PasswordInput(render_value=False, attrs={"autocomplete": "new-password"}),
+    )
+    from_address = forms.EmailField(
+        label="Absenderadresse", help_text="Von dieser Adresse gehen alle Mails des Portals raus."
+    )
+
+    def __init__(self, *args: Any, cfg: MailSettings, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        password = cfg.get_password()
+        if password is None:
+            help_text = "Das gespeicherte Passwort lässt sich nicht mehr lesen. Bitte gib es neu ein."
+        elif password:
+            help_text = "Leer lassen, um das gespeicherte Passwort zu behalten."
+        else:
+            help_text = ""
+        self.fields["password"].help_text = help_text
+
+    @staticmethod
+    def initial_for(cfg: MailSettings) -> dict[str, Any]:
+        return {name: getattr(cfg, name) for name in ("host", "port", "security", "username", "from_address")}

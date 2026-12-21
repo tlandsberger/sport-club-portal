@@ -6,6 +6,7 @@
   {% if club.welcome_text %}<p class="mt-1 text-base-content/70">{{ club.welcome_text|linebreaksbr }}</p>{% endif %}
 </header>
 
+{% if mail_hint %}{% include "club/_mail_hint.html" %}{% endif %}
 {% include "notifications/_teaser.html" %}
 
 {% menu "tiles" as groups %}
