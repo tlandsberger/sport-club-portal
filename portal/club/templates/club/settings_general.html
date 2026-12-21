@@ -1,0 +1,16 @@
+{% extends "layouts/page.html" %}
+{% load help %}
+{% block title %}Verein{% endblock %}
+{% block heading %}Verein{% endblock %}
+{% block heading_extra %}{% help_link "verein" %}{% endblock %}
+{% block primary %}{% if can_edit %}<button type="submit" form="verein-allgemein" class="btn btn-primary"><i class="bi bi-check-lg" aria-hidden="true"></i> Speichern</button>{% endif %}{% endblock %}
+{% block intro %}{% if can_edit %}Name, Kontakt und Texte des Vereins.{% else %}Name, Kontakt und Texte des Vereins. Ändern kann sie der Vereinsadministrator.{% endif %}{% endblock %}
+{% block page %}
+{% include "club/_tabs.html" %}
+{% include "club/_gaps.html" %}
+<div class="card bg-base-100 shadow-sm"><div class="card-body">
+  <form id="verein-allgemein" method="post" class="flex flex-col gap-2" novalidate>{% csrf_token %}
+    {{ form }}
+  </form>
+</div></div>
+{% endblock %}

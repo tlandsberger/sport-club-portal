@@ -1,0 +1,22 @@
+{% extends "base_entrance.html" %}
+{% block title %}Einladung{% endblock %}
+{% block content %}
+{% if state == "done" %}
+<h1 class="text-2xl font-bold">Dein Zugang ist bereit</h1>
+<p class="text-base-content/70">Diese Einladung wurde schon eingelöst. Melde dich einfach an – mit Passkey, Passwort oder einem Anmeldecode per E-Mail.</p>
+<div class="flex flex-col gap-2">
+  <a class="btn btn-primary" href="{% url 'account_login' %}">Zur Anmeldung</a>
+  <a class="btn btn-outline btn-primary" href="{% url 'account_request_login_code' %}"><i class="bi bi-envelope" aria-hidden="true"></i> Anmeldecode per E-Mail</a>
+</div>
+{% elif state == "expired" %}
+<h1 class="text-2xl font-bold">Diese Einladung ist abgelaufen</h1>
+<p class="text-base-content/70">Einladungen gelten {{ days }} Tage. Bitte die Person, die dich eingeladen hat, oder den Verein{% if club.contact_email %} (<a class="link" href="mailto:{{ club.contact_email }}">{{ club.contact_email }}</a>){% endif %} um eine neue Einladung.</p>
+{% elif error %}
+<h1 class="text-2xl font-bold">Diese Einladung lässt sich nicht annehmen</h1>
+<div role="alert" class="alert alert-soft alert-error"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i><span>{{ error }}</span></div>
+<p class="text-base-content/70">Bitte den Verein{% if club.contact_email %} (<a class="link" href="mailto:{{ club.contact_email }}">{{ club.contact_email }}</a>){% endif %} um Hilfe.</p>
+{% else %}
+<h1 class="text-2xl font-bold">Diese Einladung gibt es nicht (mehr)</h1>
+<p class="text-base-content/70">Vermutlich wurde inzwischen ein neuer Link verschickt – nimm bitte die neueste Einladungs-Mail. Hast du deinen Zugang schon eingerichtet, kannst du dich direkt <a class="link" href="{% url 'account_login' %}">anmelden</a>.</p>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,7 @@
+{% extends "email/base.html" %}
+{% block content %}
+      <p style="margin:0 0 16px;font-size:16px;line-height:1.5;">an deinem Zugang zum Vereinsportal wurde gerade Folgendes geändert:</p>
+      <p style="margin:0 0 16px;padding:12px 16px;border-left:4px solid #1d4ed8;background:#f3f5f9;font-size:16px;line-height:1.5;">{% block notification_message %}{% endblock notification_message %}</p>
+      <p style="margin:0 0 16px;font-size:16px;line-height:1.5;">Warst du das nicht? Dann melde dich bitte umgehend {% if club.contact_email %}bei <a href="mailto:{{ club.contact_email }}" style="color:#1d4ed8;">{{ club.contact_email }}</a>{% else %}beim Verein{% endif %}.</p>
+      <p style="margin:0;font-size:14px;color:#5c5c5c;line-height:1.5;">Zeitpunkt: {{ timestamp }}{% if user_agent %} · Browser: {{ user_agent }}{% endif %}{% if ip %} · IP-Adresse: {{ ip }}{% endif %}</p>
+{% endblock %}

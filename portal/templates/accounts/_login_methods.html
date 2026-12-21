@@ -1,0 +1,33 @@
+<ul class="list mb-6 rounded-box bg-base-100 shadow-sm">
+  <li class="list-row items-center">
+    <i class="bi bi-fingerprint text-3xl text-primary" aria-hidden="true"></i>
+    <div class="list-col-grow">
+      <h2 class="font-semibold">Passkey <span class="badge badge-soft badge-primary badge-sm ms-1">empfohlen</span></h2>
+      <p class="text-sm text-base-content/70">
+        {% if passkeys %}{{ passkeys|length }} Passkey{{ passkeys|length|pluralize:"s" }} eingerichtet.{% else %}Anmelden per Fingerabdruck, Gesicht oder Geräte-PIN.{% endif %}
+        Passkeys werden über iCloud, Google oder Microsoft auf deine Geräte übertragen; an fremden Geräten meldest du dich per QR-Code mit dem Handy an.
+      </p>
+    </div>
+    {% if passkeys %}<a class="btn btn-outline btn-sm whitespace-nowrap" href="{% url 'mfa_list_webauthn' %}">Verwalten</a>
+    {% else %}<a class="btn btn-primary btn-sm whitespace-nowrap" href="{% url 'mfa_add_webauthn' %}?next={{ request.path|urlencode }}">Hinzufügen</a>{% endif %}
+  </li>
+  <li class="list-row items-center">
+    <i class="bi bi-key text-3xl text-primary" aria-hidden="true"></i>
+    <div class="list-col-grow">
+      <h2 class="font-semibold">Passwort</h2>
+      <p class="text-sm text-base-content/70">{% if has_password %}Ein Passwort ist gesetzt.{% else %}Noch kein Passwort gesetzt.{% endif %} Mindestens 10 Zeichen.</p>
+    </div>
+    {% if has_password %}
+    <a class="btn btn-outline btn-sm whitespace-nowrap" href="{% url 'account_change_password' %}">Ändern</a>
+    {% else %}
+    <a class="btn btn-outline btn-sm whitespace-nowrap" href="{% url 'account_set_password' %}">Festlegen</a>
+    {% endif %}
+  </li>
+  <li class="list-row items-center">
+    <i class="bi bi-envelope text-3xl text-primary" aria-hidden="true"></i>
+    <div class="list-col-grow">
+      <h2 class="font-semibold">Anmeldecode per E-Mail</h2>
+      <p class="text-sm text-base-content/70">Funktioniert immer: Auf der Anmeldeseite einen Code an {{ user.email }} schicken lassen.</p>
+    </div>
+  </li>
+</ul>

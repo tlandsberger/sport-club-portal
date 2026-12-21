@@ -1,0 +1,26 @@
+{% extends "people/_import_base.html" %}
+{% block width %}narrow{% endblock %}
+{% block intro %}Schritt 1 von 3: CSV-Datei auswählen.{% endblock %}
+{% block page %}
+<div class="card bg-base-100 shadow-sm"><div class="card-body">
+  {% if error %}<div class="alert alert-soft alert-error" role="alert">{{ error }}</div>{% endif %}
+  <form method="post" enctype="multipart/form-data" class="flex flex-col gap-4">{% csrf_token %}
+    <input type="hidden" name="step" value="upload">
+    <div class="fieldset">
+      <label class="fieldset-legend" for="file">CSV-Datei (höchstens 2 MB)</label>
+      <input class="file-input w-full" type="file" id="file" name="file" accept=".csv,text/csv" required>
+    </div>
+    <ul class="list-disc pl-5 text-sm text-base-content/70">
+      <li>Die erste Zeile enthält die Spaltenüberschriften; Trennzeichen sind Semikolon oder Komma.</li>
+      <li>Datumsangaben als <code>TT.MM.JJJJ</code> oder <code>JJJJ-MM-TT</code>.</li>
+      <li>Bekannte Personen (Mitgliedsnummer, sonst Name und Geburtsdatum) werden aktualisiert; leere Zellen überschreiben nichts.</li>
+      <li>Zeilen ohne Geburtsdatum (und ohne bekannte Mitgliedsnummer) lassen sich keiner vorhandenen Person zuordnen und legen eine neue Person an.</li>
+      <li>Der Import löscht nichts.</li>
+    </ul>
+    <div class="flex flex-wrap gap-2">
+      <button type="submit" class="btn btn-primary">Hochladen</button>
+      <a class="btn" href="{% url 'people:list' %}">Abbrechen</a>
+    </div>
+  </form>
+</div></div>
+{% endblock %}

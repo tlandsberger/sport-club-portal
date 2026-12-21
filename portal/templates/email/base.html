@@ -1,0 +1,13 @@
+{% comment %}Grundgerüst aller HTML-Mails (Inline-Styles, weil Mailprogramme kaum CSS können). Die Textfassung bleibt
+als Alternative. Absätze: _p (normal) bzw. _small (grau, klein) als Stil; Knopf und Code als Include.
+Kopf mit Logo und Namen aus dem Branding: Mails mit Abteilungsbezug geben „department“ in den Kontext.{% endcomment %}{% load branding %}{% brand department as brand %}<!doctype html>
+<html lang="de"><body style="margin:0;padding:24px;background:#f3f5f9;font-family:Segoe UI,Arial,sans-serif;color:#1a1a1a;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:14px;">
+    <tr><td style="padding:20px 28px;border-bottom:1px solid #d9d9d9;border-radius:14px 14px 0 0;font-size:20px;font-weight:700;color:#1a1a1a;">{% if brand.logo_light_url %}<img src="{{ brand.logo_light_url|absolute }}" alt="" height="40" style="height:40px;width:auto;vertical-align:middle;margin-right:12px;border:0;">{% endif %}<span style="vertical-align:middle;">{{ brand.name }}</span></td></tr>
+    <tr><td style="padding:28px;">
+      <p style="margin:0 0 16px;font-size:16px;">{% block greeting %}Hallo{% endblock %},</p>
+{% block content %}{% endblock %}
+    </td></tr>
+    <tr><td style="padding:16px 28px;border-top:1px solid #d9d9d9;font-size:13px;color:#5c5c5c;">{% if club.mail_footer %}{{ club.mail_footer|linebreaksbr }}{% else %}{{ club.name }}{% if club.contact_email %} · <a href="mailto:{{ club.contact_email }}" style="color:#5c5c5c;">{{ club.contact_email }}</a>{% endif %}{% endif %}</td></tr>
+  </table>
+</body></html>

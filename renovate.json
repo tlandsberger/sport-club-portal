@@ -1,0 +1,52 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", ":semanticCommits"],
+  "timezone": "Europe/Berlin",
+  "dependencyDashboard": true,
+  "lockFileMaintenance": { "enabled": true, "automerge": true, "schedule": ["before 6am on monday"] },
+  "rangeStrategy": "bump",
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Version des Playwright-Containers für die E2E-Tests",
+      "managerFilePatterns": ["/^\\.github/workflows/ci\\.yml$/", "/^e2e/README\\.md$/"],
+      "matchStrings": ["mcr\\.microsoft\\.com/playwright:v(?<currentValue>\\d+\\.\\d+\\.\\d+)-noble"],
+      "depNameTemplate": "@playwright/test",
+      "datasourceTemplate": "npm"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Patch und Minor automatisch mergen, wenn alle Tests grün sind",
+      "matchUpdateTypes": ["patch", "minor", "digest", "pin"],
+      "automerge": true
+    },
+    {
+      "description": "Major-Updates brauchen eine Freigabe",
+      "matchUpdateTypes": ["major"],
+      "automerge": false
+    },
+    {
+      "description": "Playwright-Paket und -Container immer gemeinsam (Screenshots hängen an der Version)",
+      "matchPackageNames": ["@playwright/test", "@axe-core/playwright"],
+      "groupName": "Playwright"
+    },
+    {
+      "description": "Tailwind CSS und DaisyUI immer gemeinsam (CSS-Build, Screenshots)",
+      "matchPackageNames": ["tailwindcss", "@tailwindcss/cli", "daisyui"],
+      "groupName": "Tailwind und DaisyUI"
+    },
+    {
+      "description": "Python-Image und requires-python immer gemeinsam, sonst passt das Lockfile nicht zum Image",
+      "matchPackageNames": ["python"],
+      "groupName": "Python"
+    },
+    {
+      "description": "Neue Python-Version (z. B. 3.16): PR sofort, automatisch gemergt erst nach 60 Tagen (bis dahin unterstützt Django sie meist offiziell)",
+      "matchPackageNames": ["python"],
+      "matchUpdateTypes": ["minor"],
+      "minimumReleaseAge": "60 days",
+      "internalChecksFilter": "none"
+    }
+  ]
+}

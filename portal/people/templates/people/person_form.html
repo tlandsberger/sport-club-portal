@@ -1,0 +1,18 @@
+{% extends "people/_form_page.html" %}
+{% block title %}{% if person %}{{ person.display_name }} bearbeiten{% else %}Person anlegen{% endif %}{% endblock %}
+{% block heading %}{% if person %}{{ person.display_name }} bearbeiten{% else %}Person anlegen{% endif %}{% endblock %}
+{% block intro %}Nur der Name ist Pflicht. Mitgliedschaften, Rollen und Einladung folgen auf der Seite der Person.{% endblock %}
+{% block form_body %}
+{% if duplicates %}
+<div role="alert" class="alert alert-soft alert-error"><i class="bi bi-exclamation-triangle text-lg" aria-hidden="true"></i>
+  <div><p class="font-semibold">Diese Person gibt es schon (gleicher Name und gleiches Geburtsdatum).</p>
+    <ul class="mt-1">{% for other in duplicates %}<li><a class="link" href="{% url 'people:detail' other.pk %}">Diese Person öffnen: {{ other.display_name }}, geboren am {{ other.birth_date|date:"d.m.Y" }}</a></li>{% endfor %}</ul>
+    <p class="mt-1 text-sm">Ist es wirklich jemand anderes? Dann lege die Person trotzdem an.</p></div>
+</div>
+{% endif %}
+{{ form }}
+{% endblock %}
+{% block submit %}
+{% if duplicates %}<button type="submit" name="trotzdem" value="1" class="btn btn-primary">Trotzdem anlegen</button>
+{% else %}<button type="submit" class="btn btn-primary">{% if person %}Speichern{% else %}Anlegen{% endif %}</button>{% endif %}
+{% endblock %}

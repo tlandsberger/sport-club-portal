@@ -1,0 +1,8 @@
+{% comment %}Logo aus dem Branding (brand: branding.Brand), je Theme passend zur Fläche: surface="neutral" (Seitenleiste,
+Kopfzeile, Anmeldung) wählt nach der Helligkeit der Neutralfarbe, sonst helles Logo im hellen und dunkles im dunklen
+Modus. app.css blendet die Bilder je Theme um. Dekorativ (alt=""), weil der Name daneben steht. img_class: Größe.{% endcomment %}
+{% if surface == "neutral" %}
+{% include "partials/_brand_logo_images.html" with light_theme_url=brand.neutral_logo_light_theme_url dark_theme_url=brand.neutral_logo_dark_theme_url %}
+{% else %}
+{% include "partials/_brand_logo_images.html" with light_theme_url=brand.logo_light_url dark_theme_url=brand.logo_dark_url %}
+{% endif %}

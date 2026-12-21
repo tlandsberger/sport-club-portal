@@ -1,0 +1,17 @@
+{% extends "layouts/page.html" %}
+{% block title %}Hilfe{% endblock %}
+{% block heading %}Hilfe{% endblock %}
+{% block intro %}So funktioniert das Portal von {{ club_brand.name }}. Du siehst die Kapitel, die zu deinem Zugang passen.{% if club.contact_email %} Nicht gefunden, was du suchst? Schreib an <a class="link" href="mailto:{{ club.contact_email }}">{{ club.contact_email }}</a>.{% endif %}{% endblock %}
+{% block page %}
+{% for group, items in groups %}
+<section class="mb-8" aria-labelledby="h-gruppe-{{ forloop.counter }}">
+  <h2 class="mb-3 text-xl font-semibold" id="h-gruppe-{{ forloop.counter }}">{{ group }}</h2>
+  <div class="grid gap-4 sm:grid-cols-2">
+    {% for chapter in items %}
+    {% url 'help_chapter' chapter.slug as chapter_url %}
+    {% include "partials/tile.html" with url=chapter_url icon=chapter.icon title=chapter.title text=chapter.summary %}
+    {% endfor %}
+  </div>
+</section>
+{% endfor %}
+{% endblock %}

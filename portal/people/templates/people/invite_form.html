@@ -1,0 +1,8 @@
+{% extends "people/_form_page.html" %}
+{% block title %}Einladen{% endblock %}
+{% block heading %}{{ person.display_name }} einladen{% endblock %}
+{% block intro %}Die Einladung gibt einen eigenen Zugang zum Portal. Statt der Mail kannst du auch nur einen Link erzeugen und selbst weitergeben.{% endblock %}
+{% block submit %}
+<button type="submit" name="action" value="send" class="btn btn-primary"><i class="bi bi-envelope" aria-hidden="true"></i> Einladung schicken</button>
+<button type="submit" name="action" value="link" class="btn btn-outline btn-primary"><i class="bi bi-link-45deg" aria-hidden="true"></i> Nur Einladungslink</button>
+{% endblock %}

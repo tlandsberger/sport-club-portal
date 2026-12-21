@@ -1,0 +1,17 @@
+{% extends "layouts/page.html" %}
+{% block title %}{{ chapter.title }} – Hilfe{% endblock %}
+{% block back_url %}{% url 'help_index' %}{% endblock %}
+{% block back_label %}Hilfe{% endblock %}
+{% block heading %}{{ chapter.title }}{% endblock %}
+{% block intro %}Betrifft: {{ chapter.audience }}{% endblock %}
+{% block page %}
+<article class="card bg-base-100 shadow-sm" aria-label="{{ chapter.title }}"><div class="card-body">
+  <div class="help-text leading-relaxed [&_h2]:mt-8 [&_h2]:mb-2 [&_h2]:text-xl [&_h2]:font-semibold [&_h3]:mt-5 [&_h3]:mb-1 [&_h3]:font-semibold [&_p]:my-2 [&_ol]:my-2 [&_ol]:list-decimal [&_ol]:pl-6 [&_ul]:my-2 [&_ul]:list-disc [&_ul]:pl-6 [&_li]:my-1 [&_a]:link">
+    {% include chapter.template %}
+  </div>
+</div></article>
+<nav class="mt-6 flex flex-wrap justify-between gap-3" aria-label="Weitere Kapitel">
+  {% if previous %}<a class="btn btn-ghost" href="{% url 'help_chapter' previous.slug %}"><i class="bi bi-arrow-left" aria-hidden="true"></i> {{ previous.title }}</a>{% else %}<span></span>{% endif %}
+  {% if next %}<a class="btn btn-ghost" href="{% url 'help_chapter' next.slug %}">{{ next.title }} <i class="bi bi-arrow-right" aria-hidden="true"></i></a>{% endif %}
+</nav>
+{% endblock %}

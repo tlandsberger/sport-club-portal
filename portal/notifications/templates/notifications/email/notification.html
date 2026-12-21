@@ -1,0 +1,7 @@
+{% extends "email/base.html" %}
+{% block greeting %}{{ greeting }}{% endblock %}
+{% block content %}
+      <p style="margin:0 0 16px;font-size:16px;line-height:1.5;">{{ body }}</p>
+      {% include "email/_button.html" with label="Im Portal öffnen" %}
+      <p style="margin:0;font-size:14px;color:#5c5c5c;line-height:1.5;">Tipp: Unter „Meine Anmeldung“ kannst du Push-Benachrichtigungen aufs Handy einschalten, dann kommen solche Hinweise dort an.</p>
+{% endblock %}

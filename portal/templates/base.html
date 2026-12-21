@@ -1,0 +1,21 @@
+{% extends "base_document.html" %}
+{# App-Rahmen: Seitenleiste (DaisyUI-Drawer), am Desktop fest, am Handy über das Menü ausklappbar. #}
+{% block body %}
+<div class="drawer lg:drawer-open">
+  <input id="navigation" type="checkbox" class="drawer-toggle" aria-hidden="true" tabindex="-1">
+  <div class="drawer-content flex min-h-screen flex-col">
+    {% include "partials/topbar.html" %}
+    <main id="inhalt" class="mx-auto w-full max-w-5xl flex-1 px-4 py-6 lg:px-8 lg:py-10">
+      {% block before_content %}{% endblock %}
+      {% include "partials/messages.html" %}
+      {% block content %}{% endblock %}
+      {% block after_content %}{% endblock %}
+    </main>
+    {% include "partials/footer.html" %}
+  </div>
+  <div class="drawer-side z-40">
+    <label for="navigation" class="drawer-overlay"><span class="sr-only">Navigation schließen</span></label>
+    {% include "partials/sidebar.html" %}
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,113 @@
+"""Demo-Daten (``manage.py seed_demo``): nur bewusst, nur in ein leeres Portal, wiederholbar."""
+
+from __future__ import annotations
+
+from io import StringIO
+
+import pytest
+from django.core.management import call_command
+from django.core.management.base import CommandError
+
+from portal.accounts.models import User
+from portal.accounts.services import ensure_initial_admin, is_set_up
+from portal.club.models import Club, Department
+from portal.people import rights
+from portal.people.management.commands.seed_demo import DEMO_PASSWORD, PERSONS
+from portal.people.models import (
+    ClubMembership,
+    DepartmentProfile,
+    FieldDefinition,
+    Person,
+    Representation,
+    RoleAssignment,
+    RoleKind,
+)
+
+pytestmark = pytest.mark.django_db
+
+
+def seed(**options) -> str:
+    out = StringIO()
+    call_command("seed_demo", stdout=out, **options)
+    return out.getvalue()
+
+
+def test_refuses_without_debug_or_force(settings):
+    settings.DEBUG = False
+    with pytest.raises(CommandError, match="PORTAL_DEBUG"):
+        seed()
+    assert not Person.objects.exists() and not Department.objects.exists()
+
+
+def test_runs_with_debug(settings):
+    settings.DEBUG = True
+    assert "Demo-Daten angelegt" in seed()
+
+
+def test_creates_club_departments_fields_and_persons(settings):
+    settings.DEBUG = False
+    seed(force=True)
+    assert Club.load().name == "TSV Musterstadt"
+    assert list(Department.objects.values_list("name", flat=True)) == ["Leichtathletik", "Turnen"]
+    for department in Department.objects.all():
+        assert FieldDefinition.objects.filter(department=department).count() == 2
+    assert Person.objects.count() == len(PERSONS) == 12
+    kinds = set(RoleAssignment.objects.values_list("kind", flat=True))
+    assert kinds == {kind.value for kind in RoleKind}
+    assert Representation.objects.count() == 1
+    assert ClubMembership.objects.count() == 11  # alle außer dem Elternteil
+
+
+def test_users_can_sign_in_with_the_demo_password(settings):
+    seed(force=True)
+    users = User.objects.all()
+    assert users.count() == 10
+    for user in users:
+        assert user.check_password(DEMO_PASSWORD) and is_set_up(user)
+        assert user.emailaddress_set.filter(verified=True, primary=True).exists()
+    admin = User.objects.get(email="achim.albers@musterstadt.example")
+    assert admin.is_staff and admin.is_superuser
+    assert not User.objects.get(email="tom.tiedemann@musterstadt.example").is_staff
+
+
+def test_rights_of_the_demo_persons(settings):
+    seed(force=True)
+    turnen_head = User.objects.get(email="tom.tiedemann@musterstadt.example")
+    athlete = Person.objects.get(first_name="Ben")
+    child = Person.objects.get(first_name="Mia")
+    assert not rights.can_view_person(turnen_head, athlete)
+    assert rights.can_view_person(turnen_head, child)
+    parent = User.objects.get(email="petra.meyer@musterstadt.example")
+    assert rights.can_edit_contact(parent, child)
+    profile = DepartmentProfile.objects.get(person=child, department__name="Turnen")
+    assert profile.values["riege"]
+
+
+def test_second_run_changes_nothing(settings):
+    seed(force=True)
+    counts = (Person.objects.count(), RoleAssignment.objects.count(), FieldDefinition.objects.count())
+    assert "schon angelegt" in seed(force=True)
+    assert (Person.objects.count(), RoleAssignment.objects.count(), FieldDefinition.objects.count()) == counts
+
+
+def test_keeps_the_initial_admin(settings):
+    settings.INITIAL_ADMIN_EMAIL = "admin@test.local"
+    invitation = ensure_initial_admin()
+    assert invitation is not None
+    seed(force=True)
+    assert Person.objects.count() == 13
+    invitation.refresh_from_db()
+    assert invitation.is_valid
+
+
+def test_refuses_portal_with_data(settings, person):
+    with pytest.raises(CommandError, match="schon Daten"):
+        seed(force=True)
+    assert not Department.objects.exists()
+
+
+def test_child_has_phone_number(settings):
+    """Die Referenzbilder zeigen Mias Telefonnummer; sie steht schon in den Demo-Daten (unabhängig von den Specs)."""
+    settings.DEBUG = True
+    seed()
+    assert Person.objects.get(first_name="Mia", last_name="Meyer").phone == "0170 1234567"

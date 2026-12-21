@@ -1,0 +1,8 @@
+{% extends "email/base.html" %}
+{% block greeting %}{{ greeting }}{% endblock %}
+{% block content %}
+      <p style="margin:0 0 16px;font-size:16px;line-height:1.5;">du wurdest ins Vereinsportal von {{ club.name }} eingeladen.</p>
+      {% include "email/_button.html" with label="Zugang einrichten" %}
+      <p style="margin:0 0 16px;font-size:14px;color:#5c5c5c;line-height:1.5;">Der Link ist {{ days }} Tage gültig. Nach der Einrichtung meldest du dich auf <a href="{{ base_url }}" style="color:#1d4ed8;">{{ base_url }}</a> mit Passkey, Passwort oder einem Code per E-Mail an. Ist der Link abgelaufen oder funktioniert nicht, schreib {% if club.contact_email %}an <a href="mailto:{{ club.contact_email }}" style="color:#1d4ed8;">{{ club.contact_email }}</a>{% else %}dem Verein{% endif %}, dann bekommst du einen neuen.</p>
+      <p style="margin:0;font-size:16px;">Wir freuen uns auf dich!</p>
+{% endblock %}

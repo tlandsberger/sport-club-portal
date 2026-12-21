@@ -1,0 +1,151 @@
+/*
+ * Oberfläche: Tailwind CSS mit DaisyUI.
+ * Komponenten so, wie DaisyUI sie liefert; angepasst sind nur die Farben (Themes portal-light/portal-dark).
+ * Erzeugt wird portal/static/vendor/app.css mit `npm run build` (bzw. `npm run watch`).
+ */
+@import "tailwindcss";
+@source "../templates";
+@source "../*/templates";
+@source "../static/js";
+
+@plugin "daisyui" {
+  themes: false;
+}
+
+/*
+ * Neutrale Standardfarben: Blau (primary) für Buttons, Links und aktive Einträge, Schiefergrau (neutral, auch
+ * secondary) für Seitenleiste und Eingangsseiten. Der Verein überschreibt primary im Portal (Branding).
+ */
+@plugin "daisyui/theme" {
+  name: "portal-light";
+  default: true;
+  color-scheme: light;
+  --color-base-100: #ffffff;
+  --color-base-200: #f3f5f9;
+  --color-base-300: #e2e7ef;
+  --color-base-content: #1b1f27;
+  --color-primary: #1d4ed8;
+  --color-primary-content: #ffffff;
+  --color-secondary: #1e293b;
+  --color-secondary-content: #ffffff;
+  --color-accent: #0e7490;
+  --color-accent-content: #ffffff;
+  --color-neutral: #1e293b;
+  --color-neutral-content: #ffffff;
+  --color-info: oklch(74% 0.16 232.661);
+  --color-info-content: oklch(29% 0.066 243.157);
+  --color-success: #15803d;
+  --color-success-content: #ffffff;
+  --color-warning: oklch(82% 0.189 84.429);
+  --color-warning-content: oklch(41% 0.112 45.904);
+  --color-error: #c62828;
+  --color-error-content: #ffffff;
+  --radius-selector: 0.5rem;
+  --radius-field: 0.25rem;
+  --radius-box: 0.5rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 1;
+  --noise: 0;
+}
+
+/* Dunkel: Flächen fast schwarz mit Blaustich, Leitfarbe helles Blau (Kontrast auf den Flächen ≥ 6:1). */
+@plugin "daisyui/theme" {
+  name: "portal-dark";
+  prefersdark: true;
+  color-scheme: dark;
+  --color-base-100: #1b2230;
+  --color-base-200: #131923;
+  --color-base-300: #0d1118;
+  --color-base-content: #e5eaf2;
+  --color-primary: #60a5fa;
+  --color-primary-content: #0b1b33;
+  --color-secondary: #1e293b;
+  --color-secondary-content: #e5eaf2;
+  --color-accent: #22d3ee;
+  --color-accent-content: #04222b;
+  --color-neutral: #1e293b;
+  --color-neutral-content: #e5eaf2;
+  --color-info: oklch(74% 0.16 232.661);
+  --color-info-content: oklch(29% 0.066 243.157);
+  --color-success: #4ade80;
+  --color-success-content: #052e16;
+  --color-warning: oklch(82% 0.189 84.429);
+  --color-warning-content: oklch(41% 0.112 45.904);
+  --color-error: #f87171;
+  --color-error-content: #1f0606;
+  --radius-selector: 0.5rem;
+  --radius-field: 0.25rem;
+  --radius-box: 0.5rem;
+  --size-selector: 0.25rem;
+  --size-field: 0.25rem;
+  --border: 1px;
+  --depth: 1;
+  --noise: 0;
+}
+
+/* Vereins-Piktogramme: Motiv (per mask-image des Piktogramms) weiß im Kreis in der Leitfarbe. */
+@layer components {
+  .pikto {
+    --pikto-size: 3rem;
+    position: relative;
+    display: inline-block;
+    flex: none;
+    width: var(--pikto-size);
+    height: var(--pikto-size);
+    border-radius: 9999px;
+    background: var(--color-primary);
+  }
+  .pikto::after {
+    content: "";
+    position: absolute;
+    inset: 20%;
+    background: var(--color-primary-content);
+    mask-repeat: no-repeat;
+    mask-position: center;
+    mask-size: contain;
+  }
+  .pikto-lg { --pikto-size: 4.5rem; }
+  .pikto-sm { --pikto-size: 2.25rem; }
+}
+
+/* Hilfe: Screenshots passend zum Theme. Ausgeblendete Bilder lädt der Browser dank loading="lazy" nicht. */
+[data-theme="portal-dark"] .help-shot-light,
+:root:not([data-theme="portal-dark"]) .help-shot-dark {
+  display: none;
+}
+
+/* Aktionsleiste: normal im Seitenkopf bzw. am Formularende, auf dem Handy fest unten über die ganze
+   Breite, damit die Hauptaktion immer an derselben Stelle und mit dem Daumen erreichbar ist. „Handy“ heißt schmal
+   und Touch (pointer: coarse): Ein schmales Browserfenster am PC behält die Aktion oben, dort rutscht sie im
+   Seitenkopf unter den Titel (Issue #104). Die geöffnete Seitenleiste (drawer-side, z-40) liegt darüber. */
+@layer components {
+  .action-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+  @media (width < 48rem) and (pointer: coarse) {
+    .action-bar {
+      position: fixed;
+      inset-inline: 0;
+      bottom: 0;
+      z-index: 30;
+      padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom));
+      border-top: 1px solid var(--color-base-300);
+      background: var(--color-base-100);
+    }
+    .action-bar > * { flex: 1 1 auto; }
+    .action-bar > :is(.btn-primary, .btn-error) { flex-grow: 2; order: 2; } /* Hauptaktion rechts, „Abbrechen“ links */
+    /* Platz unter Inhalt und Footer; app.js setzt die echte Höhe der Leiste, die zweizeilig werden kann. */
+    .drawer-content:has(.action-bar) { padding-bottom: var(--action-bar-space, calc(8rem + env(safe-area-inset-bottom))); }
+  }
+}
+
+
+/* Logos aus dem Branding: helles Logo im hellen, dunkles im dunklen Modus (partials/brand_logo.html). */
+[data-theme="portal-dark"] .brand-logo-light,
+:root:not([data-theme="portal-dark"]) .brand-logo-dark {
+  display: none;
+}

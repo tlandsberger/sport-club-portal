@@ -1,0 +1,43 @@
+{% extends "people/_import_base.html" %}
+{% block width %}wide{% endblock %}
+{% block intro %}Schritt 3 von 3: Vorschau{% if name %} für {{ name }}{% endif %}. Es wird noch nichts gespeichert.{% endblock %}
+{% block page %}
+<p class="mb-4 text-sm text-base-content/70">Zeilen ohne Geburtsdatum und ohne bekannte Mitgliedsnummer werden einer vorhandenen Person nur zugeordnet, wenn genau eine Person so heißt und ebenfalls kein Geburtsdatum hat. Sonst wird eine neue Person angelegt.</p>
+{% if plan.errors %}
+<div class="alert alert-soft alert-error mb-4" role="alert">
+  <div>
+    <p class="font-semibold">{{ plan.errors|length }} Fehler: Diese Zeilen werden übersprungen.</p>
+    <ul class="list-disc pl-5">{% for number, message in plan.errors %}<li>Zeile {{ number }}: {{ message }}</li>{% endfor %}</ul>
+  </div>
+</div>
+{% endif %}
+{% if plan.warnings %}
+<div class="alert alert-soft alert-error mb-4" role="alert">
+  <div>
+    <p class="font-semibold">{{ plan.warnings|length }} Warnung{{ plan.warnings|length|pluralize:"en" }}: Bitte prüfe diese Zeilen, sie werden trotzdem übernommen.</p>
+    <ul class="list-disc pl-5">{% for number, message in plan.warnings %}<li>Zeile {{ number }}: {{ message }}</li>{% endfor %}</ul>
+  </div>
+</div>
+{% endif %}
+{% if plan.notes %}
+<div class="alert alert-soft alert-success mb-4">
+  <ul class="list-disc pl-5">{% for number, message in plan.notes %}<li>{{ message }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+<section class="card bg-base-100 shadow-sm mb-4" aria-labelledby="h-creates"><div class="card-body">
+  <h2 class="card-title" id="h-creates">{{ plan.creates|length }} neue Person{{ plan.creates|length|pluralize:"en" }}</h2>
+  {% include "people/_import_rows.html" with rows=plan.creates %}
+</div></section>
+<section class="card bg-base-100 shadow-sm mb-4" aria-labelledby="h-updates"><div class="card-body">
+  <h2 class="card-title" id="h-updates">{{ plan.updates|length }} Aktualisierung{{ plan.updates|length|pluralize:"en" }}</h2>
+  {% include "people/_import_rows.html" with rows=plan.updates %}
+</div></section>
+<div class="flex flex-wrap gap-2">
+  <form method="post">{% csrf_token %}
+    <input type="hidden" name="step" value="apply">
+    <button type="submit" class="btn btn-primary"{% if not plan.creates and not plan.updates %} disabled{% endif %}>Importieren</button>
+  </form>
+  <form method="post">{% csrf_token %}<input type="hidden" name="step" value="remap"><button type="submit" class="btn">Zuordnung ändern</button></form>
+  <form method="post">{% csrf_token %}<input type="hidden" name="step" value="reset"><button type="submit" class="btn btn-ghost">Abbrechen</button></form>
+</div>
+{% endblock %}

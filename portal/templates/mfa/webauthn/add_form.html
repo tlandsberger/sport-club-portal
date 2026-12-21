@@ -1,0 +1,23 @@
+{% extends "mfa/webauthn/base.html" %}
+{% load allauth %}
+{% block head_title %}Passkey hinzufügen{% endblock head_title %}
+{% block content %}
+<h1 class="text-2xl font-bold">Passkey hinzufügen</h1>
+<p class="text-base-content/70">Dein Gerät fragt gleich nach Fingerabdruck, Gesicht oder PIN. Den Namen schlagen wir danach vor, passend zu deinem Passwortmanager (z. B. „Apple Passwörter“ oder „Google Passwortmanager“); du kannst ihn ändern.</p>
+{% url 'mfa_add_webauthn' as action_url %}
+<form method="post" action="{{ action_url }}" class="flex flex-col gap-4">
+  {% csrf_token %}
+  {% if request.GET.next %}<input type="hidden" name="next" value="{{ request.GET.next }}">{% endif %}
+  {# Immer als anmeldefähiger Passkey (resident key) anlegen. #}
+  <input type="checkbox" name="passwordless" id="{{ form.passwordless.auto_id }}" checked hidden>
+  {{ form.credential }}
+  {% for error in form.non_field_errors %}<div role="alert" class="alert alert-soft alert-error">{{ error }}</div>{% endfor %}
+  {% for error in form.credential.errors %}<div role="alert" class="alert alert-soft alert-error">{{ error }}</div>{% endfor %}
+  <div><button type="button" id="mfa_webauthn_add" class="btn btn-primary"><i class="bi bi-fingerprint" aria-hidden="true"></i> Passkey anlegen</button></div>
+</form>
+{% include "mfa/webauthn/snippets/scripts.html" %}
+{{ js_data|json_script:"js_data" }}
+<script data-allauth-onload="allauth.webauthn.forms.addForm" type="application/json">{
+  "ids": {"add": "mfa_webauthn_add", "passwordless": "{{ form.passwordless.auto_id }}", "credential": "{{ form.credential.auto_id }}", "data": "js_data"}
+}</script>
+{% endblock %}

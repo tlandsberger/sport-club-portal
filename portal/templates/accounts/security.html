@@ -1,0 +1,22 @@
+{% extends "layouts/page.html" %}
+{% load help %}
+{% block title %}Meine Anmeldung{% endblock %}
+{% block heading %}Meine Anmeldung{% endblock %}
+{% block heading_extra %}{% help_link "zugang" %}{% endblock %}
+{% block primary %}<button type="submit" form="abmelden" class="btn btn-primary"><i class="bi bi-box-arrow-right" aria-hidden="true"></i> Abmelden</button>{% endblock %}
+{% block more_forms %}<form id="abmelden" method="post" action="{% url 'account_logout' %}" hidden>{% csrf_token %}</form>{% endblock %}
+{% block intro %}Angemeldet als <strong>{{ user.email }}</strong>.{% endblock %}
+{% block page %}
+{% include "accounts/_login_methods.html" %}
+<ul class="list rounded-box bg-base-100 shadow-sm">
+  <li>
+    <a class="list-row items-center hover:bg-base-200" href="{% url 'usersessions_list' %}">
+      <i class="bi bi-laptop text-3xl text-primary" aria-hidden="true"></i>
+      <div class="list-col-grow"><h2 class="font-semibold">Angemeldete Geräte</h2><p class="text-sm text-base-content/70">Wo du gerade angemeldet bist – andere Geräte abmelden.</p></div>
+      <i class="bi bi-chevron-right" aria-hidden="true"></i>
+    </a>
+  </li>
+</ul>
+{% include "notifications/_settings.html" %}
+{% url 'email_change' as email_action %}{% include "accounts/_email_change.html" with action=email_action own=True %}
+{% endblock %}

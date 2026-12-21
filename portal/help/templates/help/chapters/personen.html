@@ -1,0 +1,64 @@
+{% load help %}
+<p>Unter <strong>Personen</strong> verwaltest du die Personen des Vereins. Was du dort siehst und tun darfst, hängt von deiner Rolle ab. Der Verein sind Vereinsleiter und Vereinsadministratoren, die Abteilung sind Abteilungsleiter und Abteilungsadministratoren.</p>
+
+<h2 id="rechte">Wer darf was</h2>
+<ul>
+  <li><strong>Verein:</strong> sieht alle Personen. Nur der Verein legt Personen an, ändert die Stammdaten (Name, Geburtsdatum, Geschlecht, Anschrift), pflegt Mitgliedschaften und importiert aus CSV-Dateien.</li>
+  <li><strong>Abteilung:</strong> sieht die Personen ihrer Abteilungen: aktive Abteilungsmitglieder, Übungsleiter, Abteilungsleiter und Abteilungsadministratoren der Abteilung sowie die Vertreter der aktiven Mitglieder. Sie lädt ein, vergibt und entzieht Rollen der eigenen Abteilung, ordnet Vertreter zu und pflegt die Werte der eigenen Felder. Personen anlegen und Stammdaten ändern kann sie nicht.</li>
+  <li>Niemand ändert die eigenen Rollen oder trägt sich selbst als Vertreter ein.</li>
+</ul>
+<p>Eine Person außerhalb deiner Sicht gibt es für dich nicht: Das Portal zeigt dir dafür eine „nicht gefunden“-Seite. Fehlt dir nur das Recht zum Ändern, zeigt es „verboten“.</p>
+
+<h2 id="liste">Liste und Suche</h2>
+<p>Die Liste zeigt Name, Jahrgang, Rollen und, bei mehreren Abteilungen, die Abteilungen. Mit <strong>Suche</strong> findest du Name, E-Mail oder Mitgliedsnummer. Der Filter <strong>Rolle</strong> und, bei mehreren Abteilungen, <strong>Abteilung</strong> grenzen ein; <strong>Anzeigen</strong> wendet sie an. Ein Tipp auf den Namen öffnet die Person. Die Liste zeigt 50 Personen je Seite; mit <strong>Weiter</strong> und <strong>Zurück</strong> blätterst du, Suche und Filter bleiben dabei erhalten. Bei dir selbst und den Personen, die du vertrittst, stehen alle Abteilungen, wie auf ihrer Seite.</p>
+{% screenshot 'personen-liste' 'Die Personenliste mit Suche, Filtern und den Namen der Personen.' %}
+
+<h2 id="anlegen">Person anlegen (Verein)</h2>
+<p><strong>Person anlegen</strong> öffnet das Formular. Nur der Name ist Pflicht. Gibt es schon jemanden mit gleichem Namen und Geburtsdatum, warnt das Portal: „Diese Person gibt es schon“. Öffne dann die vorhandene Person oder lege mit <strong>Trotzdem anlegen</strong> eine neue an. Änderst du eine Person später, tippst du auf <strong>Bearbeiten</strong>.</p>
+{% screenshot 'person-dublette' 'Das Formular „Person anlegen“ mit dem Hinweis, dass es die Person schon gibt.' %}
+
+<h2 id="mitgliedschaft">Mitgliedschaften (Verein)</h2>
+<p>Auf der Seite der Person findest du unter <strong>Weitere Aktionen</strong>:</p>
+<ul>
+  <li><strong>Vereinsmitgliedschaft:</strong> Eintritt mit Datum und Mitgliedsnummer, Nummer ändern, Austritt. Der Austritt beendet am selben Tag alle offenen Abteilungszeiträume; am Austrittstag ist die Person noch Mitglied. Die Rollen in Abteilungen entzieht das Portal am Tag nach dem Austritt automatisch, bei einem Austritt in der Vergangenheit sofort. Rollen des Vereins bleiben, bis jemand sie entzieht. Nach einem Austritt ist ein Wiedereintritt möglich; er überschreibt den früheren Eintritt, eine Vereinshistorie gibt es nicht.</li>
+  <li><strong>Abteilungseintritt:</strong> setzt die Vereinsmitgliedschaft voraus. Das Portal legt je Abteilung und Zeitraum eine Zeile an. Ein Wiedereintritt legt einen neuen Zeitraum an, die alten bleiben als Historie. Zeiträume derselben Abteilung dürfen sich nicht überschneiden. Der <strong>Austritt</strong> einer Abteilung steht bei ihrem Zeitraum unter „Mitgliedschaft“.</li>
+</ul>
+<p>Liegt ein Datum falsch, zum Beispiel ein Abteilungseintritt vor dem Vereinseintritt, sagt dir das Portal im Formular, was nicht passt. Im Einspartenverein, also bei genau einer Abteilung, entfällt die Auswahl der Abteilung und alle Abteilungsspalten und -filter.</p>
+
+<h2 id="rollen">Rollen vergeben</h2>
+<p><strong>Rolle vergeben</strong> zeigt nur die Rollen, die du vergeben darfst. <strong>Entziehen</strong> nimmt sie zurück.</p>
+<ul>
+  <li><strong>Abteilung:</strong> Übungsleiter, Abteilungsleiter und Abteilungsadministrator der eigenen Abteilung, für Personen der Abteilung.</li>
+  <li><strong>Vereinsleiter:</strong> zusätzlich Vereinsleiter und Übungsleiter (Verein).</li>
+  <li><strong>Vereinsadministrator:</strong> zusätzlich Vereinsadministrator. Die Rolle Vereinsadministrator vergibt und entzieht nur ein Vereinsadministrator.</li>
+  <li>Beim Abteilungsleiter gibt es die Einstellung <strong>Darf eigene Abrechnungen und Nachweise freigeben</strong>. Sie ist standardmäßig aus; setzen kann sie, wer die Rolle vergibt. Abrechnungen und Nachweise selbst kommen in einer späteren Ausbaustufe ins Portal.</li>
+</ul>
+<p>Nicht-Mitglieder dürfen Übungsleiter, Abteilungsleiter oder Abteilungsadministrator sein, etwa externe Übungsleiter.</p>
+
+<h2 id="vertreter">Vertreter zuordnen</h2>
+<p><strong>Vertreter zuordnen</strong> verknüpft eine Person mit einer vertretenen Person, zum Beispiel ein Elternteil mit einem Kind. Eine Person kann mehrere Vertreter haben, ein Vertreter mehrere Personen. Wer vertritt, sieht und pflegt die Daten und bekommt die Benachrichtigungen. Mit <strong>Lösen</strong> endet die Vertretung. Vertreten werden vorerst nur Minderjährige; die vertretene Person braucht ein Geburtsdatum.</p>
+<p>Die Abteilung ordnet nur zu, wenn die vertretene Person aktives Mitglied ihrer Abteilung ist und beide Personen ganz zu ihren Abteilungen gehören. Gibt es den Vertreter noch nicht als Person, legt ihn der Verein an.</p>
+
+<h2 id="einladen">Einladen und Zugang</h2>
+<p>Die Person braucht eine E-Mail-Adresse. Unter <strong>Einladen</strong> schickst du mit <strong>Einladung schicken</strong> eine Mail oder erzeugst mit <strong>Nur Einladungslink</strong> einen Link, den du selbst weitergibst. Der Abschnitt <strong>Zugang</strong> auf der Seite der Person zeigt den Stand und bietet je nach Stand:</p>
+<ul>
+  <li><strong>Einladung erneut schicken</strong>, <strong>Neuer Einladungslink</strong> und <strong>Einladung zurückziehen</strong></li>
+  <li><strong>Erneut einladen</strong> und <strong>Nur Einladungslink</strong>, wenn ein Benutzer seinen Zugang noch nicht eingerichtet hat</li>
+  <li><strong>Deaktivieren</strong> und <strong>Aktivieren</strong></li>
+  <li><strong>E-Mail-Adresse ändern</strong>, wenn jemand an die alte Adresse nicht mehr herankommt</li>
+</ul>
+<p>Die Abteilung lädt nur Personen ein, die ganz zu ihren Abteilungen gehören. Hat die Person eine Rolle im Verein, in einer anderen Abteilung oder vertritt sie jemanden außerhalb, übernimmt der Verein. Zugänge von Vereinsleitern verwaltet nur der Verein, die von Vereinsadministratoren nur ein Vereinsadministrator.</p>
+
+<h2 id="felder">Eigene Felder der Abteilung</h2>
+<p>Bei Personen mit Abteilungsmitgliedschaft steht ein Abschnitt <strong>Eigene Felder</strong>. <strong>Werte ändern</strong> pflegt sie für die Abteilungen, die du verwaltest. Der Verein pflegt sie für alle Abteilungen. Die Felder selbst legt die Abteilung fest, siehe <a href="{% url 'help_chapter' 'abteilungen' %}">Abteilungen einrichten</a>.</p>
+{% screenshot 'person' 'Die Seite einer Person mit Mitgliedschaft, Rollen und eigenen Feldern.' %}
+
+<h2 id="import">CSV-Import (Verein)</h2>
+<p>Unter <strong>Weitere Aktionen</strong> startet <strong>Importieren</strong> den Import in drei Schritten:</p>
+{% screenshot 'import-zuordnung' 'Der CSV-Import, Schritt 2: Du ordnest jeder Spalte der Datei ein Ziel zu.' %}
+<ol>
+  <li><strong>CSV-Datei auswählen</strong> (höchstens 2 MB). Die erste Zeile enthält die Überschriften. Trennzeichen Semikolon oder Komma (im Zweifel Semikolon), Zeichensatz UTF-8 oder Windows-1252. Passt keiner, meldet das Portal: „Datei enthält Zeichen, die weder UTF-8 noch Windows-1252 sind.“ Daten als <code>TT.MM.JJJJ</code> oder <code>JJJJ-MM-TT</code>.</li>
+  <li><strong>Spalten zuordnen:</strong> Das Portal schlägt eine Zuordnung vor. Ziele sind die Personendaten, Mitgliedsnummer, Eintritt in den Verein, Abteilungen und die eigenen Felder der Abteilungen. Nicht zugeordnete Spalten bleiben unbeachtet.</li>
+  <li><strong>Vorschau:</strong> Sie zeigt neue Personen, Aktualisierungen, Warnungen und Fehler. Zeilen mit Fehlern werden übersprungen, Zeilen mit Warnungen trotzdem übernommen. Erst <strong>Importieren</strong> speichert. Mit <strong>Zuordnung ändern</strong> gehst du zurück.</li>
+</ol>
+<p>Eine Zeile mit bekannter Mitgliedsnummer, sonst mit gleichem Namen und Geburtsdatum, aktualisiert die vorhandene Person; leere Zellen überschreiben nichts. Zeilen ohne Geburtsdatum und ohne bekannte Mitgliedsnummer aktualisieren eine vorhandene Person nur, wenn genau eine Person so heißt und ebenfalls kein Geburtsdatum hat; sonst legen sie eine neue Person an, und die Vorschau warnt: „Ohne Geburtsdatum: wird neu angelegt, auch wenn es die Person schon gibt.“ Doppelte Zeilen derselben Person fasst das Portal zusammen; stehen dabei zwei verschiedene Mitgliedsnummern, ist die spätere Zeile ein Fehler. Der Import löscht nie etwas. Im Einspartenverein ohne Abteilungsspalte kommen automatisch in die eine Abteilung: neue Personen, vorhandene Personen ohne Vereinsmitgliedschaft, wenn die Zeile Vereinsdaten (<strong>Mitgliedsnummer</strong> oder <strong>Eintritt in den Verein</strong>) enthält, und Vereinsmitglieder, für die die Zeile Werte eigener Felder enthält. Eine vorhandene Person ohne Vereinsmitgliedschaft und ohne Vereinsdaten in der Zeile bleibt, was sie ist.</p>

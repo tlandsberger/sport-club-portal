@@ -1,0 +1,10 @@
+{% autoescape off %}{{ greeting }},
+
+{{ body }}
+
+{{ url }}
+
+Tipp: Unter „Meine Anmeldung“ kannst du Push-Benachrichtigungen aufs Handy einschalten, dann kommen solche Hinweise dort an.
+
+{% include "email/_footer.txt" %}
+{% endautoescape %}

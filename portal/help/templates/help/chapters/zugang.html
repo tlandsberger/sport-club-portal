@@ -1,0 +1,21 @@
+{% load help %}
+<p>Unter <strong>Meine Anmeldung</strong> verwaltest du deinen Zugang. Du erreichst die Seite über deinen Namen unten in der Seitenleiste. Oben steht, mit welcher Adresse du angemeldet bist.</p>
+
+<h2 id="anmeldewege">Anmeldewege</h2>
+<ul>
+  <li><strong>Passkey:</strong> <strong>Hinzufügen</strong> richtet einen Passkey ein. Sobald einer da ist, steht dort <strong>Verwalten</strong>. Passkeys werden über iCloud, Google oder Microsoft auf deine Geräte übertragen. An fremden Geräten meldest du dich per QR-Code mit dem Handy an.</li>
+  <li><strong>Passwort:</strong> <strong>Festlegen</strong> bzw. <strong>Ändern</strong>. Mindestens 10 Zeichen.</li>
+  <li><strong>Anmeldecode per E-Mail:</strong> Er braucht keine Einrichtung und funktioniert immer.</li>
+</ul>
+<p>Es gibt keinen erzwungenen zweiten Faktor: Passkey, Passwort und Code sind gleichwertig. Richtest du etwas ein oder änderst es, bekommst du dazu eine Mail.</p>
+{% screenshot 'zugang' 'Die Seite „Meine Anmeldung“ mit Passkey, Passwort und Anmeldecode.' %}
+
+<h2 id="email">E-Mail-Adresse ändern</h2>
+<p>Unter <strong>E-Mail-Adresse</strong> trägst du die neue Adresse ein und tippst auf <strong>E-Mail-Adresse ändern</strong>. Das Portal schickt einen Link an die neue Adresse. Erst wenn du ihn bestätigst, gilt sie, auch für die Anmeldung. Die bisherige Adresse bekommt dann einen Hinweis. Bis zur Bestätigung gilt die alte Adresse; mit <strong>Änderung verwerfen</strong> brichst du ab.</p>
+<p>Kommst du an die alte Adresse nicht mehr heran, ändert sie der Verein oder deine Abteilung für dich.</p>
+
+<h2 id="geraete">Geräte und Abmelden</h2>
+<p>Unter <strong>Angemeldete Geräte</strong> siehst du, wo du angemeldet bist, und kannst andere Geräte abmelden. Meldest du dich an einem neuen Gerät an, bekommst du eine Mail. Der Knopf <strong>Abmelden</strong> beendet die Sitzung auf diesem Gerät.</p>
+
+<h2 id="vertreter">Vertretene Personen</h2>
+<p>Vertrittst du eine andere Person, zum Beispiel dein Kind, siehst du ihre Daten unter <a href="{% url 'help_chapter' 'meine-daten' %}">Meine Daten</a>. Ihr Zugang ist davon getrennt: Die Einladung nimmt immer die Person an, die damit angemeldet sein soll.</p>

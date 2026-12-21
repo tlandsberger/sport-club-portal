@@ -1,0 +1,14 @@
+{% extends "layouts/page.html" %}
+{% comment %}Formularseite der Personenverwaltung. Blöcke: title, heading, intro, form_body (Felder), submit (Knöpfe); person = zurück zur Detailseite.{% endcomment %}
+{% block width %}narrow{% endblock %}
+{% block back_url %}{% if person %}{% url 'people:detail' person.pk %}{% else %}{% url 'people:list' %}{% endif %}{% endblock %}
+{% block back_label %}{% if person %}{{ person.display_name|default:"Person" }}{% else %}Personen{% endif %}{% endblock %}
+{% block page %}
+<div class="card bg-base-100 shadow-sm"><div class="card-body">
+  <form method="post" class="flex flex-col gap-4" novalidate>{% csrf_token %}
+    {% block form_body %}{{ form }}{% endblock %}
+    <div class="flex flex-wrap gap-2">{% block submit %}<button type="submit" class="btn btn-primary">Speichern</button>{% endblock %}
+      <a class="btn" href="{% if person %}{% url 'people:detail' person.pk %}{% else %}{% url 'people:list' %}{% endif %}">Abbrechen</a></div>
+  </form>
+</div></div>
+{% endblock %}

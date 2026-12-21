@@ -1,0 +1,91 @@
+"""Verein (Singleton), Abteilungen und Piktogramme. Das Branding liegt im Portal, nie im Code."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from django.db import models
+
+
+class Pictogram(models.Model):
+    name = models.CharField("Name", max_length=100, unique=True)
+    image = models.FileField("Bild", upload_to="branding/pictograms/")
+    position = models.PositiveIntegerField("Reihenfolge", default=0)
+
+    class Meta:
+        ordering = ["position", "name"]
+        verbose_name = "Piktogramm"
+        verbose_name_plural = "Piktogramme"
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class Branding(models.Model):
+    """Gemeinsame Felder für Verein und Abteilung."""
+
+    display_name = models.CharField("Anzeigename", max_length=200, blank=True)
+    logo_light = models.FileField("Logo (hell)", upload_to="branding/", null=True, blank=True)
+    logo_dark = models.FileField("Logo (dunkel)", upload_to="branding/", null=True, blank=True)
+    colors = models.JSONField("Farben", default=dict, blank=True)
+    # Rückwärts: ``pictogram.clubs`` bzw. ``pictogram.departments`` (wer das Piktogramm nutzt)
+    pictogram = models.ForeignKey(
+        Pictogram,
+        verbose_name="Piktogramm",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="%(class)ss",
+    )
+
+    class Meta:
+        abstract = True
+
+
+class Club(Branding):
+    """Der Verein; es gibt genau einen Datensatz (``pk=1``)."""
+
+    name = models.CharField("Name", max_length=200)
+    short_name = models.CharField("Kurzname", max_length=50)
+    allow_department_branding = models.BooleanField("Abteilungen dürfen ein eigenes Branding haben", default=True)
+    welcome_text = models.TextField("Willkommenstext", blank=True)
+    mail_sender_name = models.CharField("Absendername für E-Mails", max_length=200, blank=True)
+    mail_footer = models.TextField("Fußzeile der E-Mails", blank=True)
+    contact_email = models.EmailField("Kontakt-E-Mail", blank=True)
+    place = models.CharField("Ort", max_length=200, blank=True)
+    website_url = models.URLField("Website", blank=True)
+    privacy_url = models.URLField("Datenschutzerklärung", blank=True)
+    imprint_url = models.URLField("Impressum", blank=True)
+    app_icon = models.FileField("App-Icon", upload_to="branding/", null=True, blank=True)
+    branding_version = models.PositiveIntegerField("Branding-Version", default=1)
+
+    class Meta:
+        verbose_name = "Verein"
+        verbose_name_plural = "Verein"
+
+    def __str__(self) -> str:
+        return self.name
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        self.pk = 1
+        super().save(*args, **kwargs)
+
+    @classmethod
+    def load(cls) -> Club:
+        club, _ = cls.objects.get_or_create(pk=1, defaults={"name": "Mein Verein", "short_name": "Verein"})
+        return club
+
+
+class Department(Branding):
+    name = models.CharField("Name", max_length=100, unique=True)
+    short_name = models.CharField("Kurzname", max_length=50, blank=True)
+    position = models.PositiveIntegerField("Reihenfolge", default=0)
+    is_active = models.BooleanField("Aktiv", default=True)
+
+    class Meta:
+        ordering = ["position", "name"]
+        verbose_name = "Abteilung"
+        verbose_name_plural = "Abteilungen"
+
+    def __str__(self) -> str:
+        return self.name

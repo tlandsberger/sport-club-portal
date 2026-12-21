@@ -1,0 +1,135 @@
+{% extends "layouts/page.html" %}
+{% block title %}{{ person.display_name|default:"Person" }}{% endblock %}
+{% block back_url %}{% url 'people:list' %}{% endblock %}
+{% block back_label %}Personen{% endblock %}
+{% block heading %}{{ person.display_name|default:"Person" }}{% endblock %}
+{% block heading_extra %}{% for label in role_labels %}<span class="badge badge-soft badge-primary">{{ label }}</span>{% endfor %}{% endblock %}
+{% block primary %}{% if can_edit %}<a class="btn btn-primary" href="{% url 'people:edit' person.pk %}"><i class="bi bi-pencil" aria-hidden="true"></i> Bearbeiten</a>{% elif can_invite %}<a class="btn btn-primary" href="{% url 'people:invite' person.pk %}"><i class="bi bi-envelope" aria-hidden="true"></i> Einladen</a>{% endif %}{% endblock %}
+{% block more %}
+{% if can_memberships %}<li><a href="{% url 'people:club_membership' person.pk %}"><i class="bi bi-person-badge" aria-hidden="true"></i> Vereinsmitgliedschaft</a></li>
+{% if club_membership and not club_membership.left_on %}<li><a href="{% url 'people:department_join' person.pk %}"><i class="bi bi-diagram-3" aria-hidden="true"></i> Abteilungseintritt</a></li>{% endif %}{% endif %}
+{% if can_add_role %}<li><a href="{% url 'people:role_add' person.pk %}"><i class="bi bi-person-gear" aria-hidden="true"></i> Rolle vergeben</a></li>{% endif %}
+{% if can_link %}<li><a href="{% url 'people:representation_add' person.pk %}"><i class="bi bi-people" aria-hidden="true"></i> Vertreter zuordnen</a></li>{% endif %}
+{% if can_edit and can_invite %}<li><a href="{% url 'people:invite' person.pk %}"><i class="bi bi-envelope" aria-hidden="true"></i> Einladen</a></li>{% endif %}
+{% endblock %}
+{% block page %}
+<div class="flex flex-col gap-6">
+<section class="card bg-base-100 shadow-sm" aria-labelledby="h-daten"><div class="card-body">
+  <h2 class="card-title" id="h-daten">Daten</h2>
+  <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+    <dt class="text-base-content/70">Geburtsdatum</dt><dd>{{ person.birth_date|date:"d.m.Y"|default:"–" }}</dd>
+    <dt class="text-base-content/70">Geschlecht</dt><dd>{{ person.get_gender_display|default:"–" }}</dd>
+    <dt class="text-base-content/70">Anschrift</dt><dd>{% if person.street or person.city %}{{ person.street }}{% if person.street %}<br>{% endif %}{{ person.postal_code }} {{ person.city }}{% if person.country %}<br>{{ person.country }}{% endif %}{% else %}–{% endif %}</dd>
+    <dt class="text-base-content/70">E-Mail</dt><dd class="break-all">{{ person.email|default:"–" }}</dd>
+    <dt class="text-base-content/70">Telefon</dt><dd>{{ person.phone|default:"–" }}</dd>
+  </dl>
+</div></section>
+
+<section class="card bg-base-100 shadow-sm" aria-labelledby="h-rollen" id="rollen"><div class="card-body">
+  <h2 class="card-title" id="h-rollen">Rollen</h2>
+  {% if roles %}
+  <ul class="list">
+    {% for item in roles %}
+    <li class="list-row items-center px-0">
+      <div class="list-col-grow">
+        <div class="font-semibold">{{ item.role.get_kind_display }}{% if item.role.department and multi_department %} ({{ item.role.department }}){% elif not item.role.department and item.role.kind == "trainer" %} (Verein){% endif %}</div>
+        {% if item.role.allows_self_approval %}<div class="text-sm text-base-content/70">Darf eigene Abrechnungen und Nachweise freigeben</div>{% endif %}
+      </div>
+      {% if item.removable %}<form method="post" action="{% url 'people:role_remove' person.pk item.role.pk %}">{% csrf_token %}<button class="btn btn-outline btn-sm" aria-label="Rolle {{ item.role.get_kind_display }} entziehen">Entziehen</button></form>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="text-base-content/70">Keine Rollen.</p>{% endif %}
+</div></section>
+
+<section class="card bg-base-100 shadow-sm" aria-labelledby="h-mitgliedschaft" id="mitgliedschaft"><div class="card-body">
+  <h2 class="card-title" id="h-mitgliedschaft">Mitgliedschaft</h2>
+  <p>{% if club_membership %}Vereinsmitglied seit {{ club_membership.joined_on|date:"d.m.Y" }}{% if club_membership.left_on %}, ausgetreten am {{ club_membership.left_on|date:"d.m.Y" }}{% endif %}{% if club_membership.member_number %} · Mitgliedsnummer {{ club_membership.member_number }}{% endif %}{% else %}Kein Vereinsmitglied.{% endif %}</p>
+  {% if periods %}
+  <h3 class="mt-2 font-semibold">{% if multi_department %}Abteilungen{% else %}Zeiträume in der Abteilung{% endif %}</h3>
+  <ul class="list">
+    {% for period in periods %}
+    <li class="list-row items-center px-0">
+      <div class="list-col-grow">{% if multi_department %}<span class="font-semibold">{{ period.department }}</span>: {% endif %}{{ period.joined_on|date:"d.m.Y" }} bis {{ period.left_on|date:"d.m.Y"|default:"heute" }}</div>
+      {% if can_memberships and not period.left_on %}<a class="btn btn-outline btn-sm" href="{% url 'people:department_leave' person.pk period.pk %}">Austritt</a>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</div></section>
+
+{% for item in profiles %}
+<section class="card bg-base-100 shadow-sm" aria-labelledby="h-felder-{{ item.profile.department.pk }}" id="felder-{{ item.profile.department.pk }}"><div class="card-body">
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <h2 class="card-title" id="h-felder-{{ item.profile.department.pk }}">Eigene Felder{% if multi_department %} – {{ item.profile.department }}{% endif %}</h2>
+    {% if item.editable %}<a class="btn btn-outline btn-primary btn-sm" href="{% url 'people:field_values' person.pk item.profile.department.pk %}"><i class="bi bi-pencil" aria-hidden="true"></i> Werte ändern</a>{% endif %}
+  </div>
+  {% include "people/_field_values.html" with values=item.values %}
+</div></section>
+{% endfor %}
+
+<section class="card bg-base-100 shadow-sm" aria-labelledby="h-vertreter" id="vertreter"><div class="card-body">
+  <h2 class="card-title" id="h-vertreter">Vertreter</h2>
+  {% if representatives or represented %}
+  <ul class="list">
+    {% for item in representatives %}{% with rep=item.rep %}
+    <li class="list-row items-center px-0">
+      <div class="list-col-grow"><a class="link link-hover font-semibold" href="{% url 'people:detail' rep.representative.pk %}">{{ rep.representative.display_name }}</a><div class="text-sm text-base-content/70">vertritt {{ person.display_name }}</div></div>
+      {% if item.removable %}<form method="post" action="{% url 'people:representation_remove' person.pk rep.pk %}">{% csrf_token %}<button class="btn btn-outline btn-sm" aria-label="Vertretung durch {{ rep.representative.display_name }} lösen">Lösen</button></form>{% endif %}
+    </li>
+    {% endwith %}{% endfor %}
+    {% for rep in represented %}
+    <li class="list-row items-center px-0">
+      <div class="list-col-grow"><a class="link link-hover font-semibold" href="{% url 'people:detail' rep.represented.pk %}">{{ rep.represented.display_name }}</a><div class="text-sm text-base-content/70">wird von {{ person.display_name }} vertreten</div></div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="text-base-content/70">Keine Vertreter.</p>{% endif %}
+</div></section>
+
+{% if can_manage_access or is_manager %}
+<section class="card bg-base-100 shadow-sm" aria-labelledby="h-zugang" id="zugang"><div class="card-body gap-4">
+  <h2 class="card-title" id="h-zugang">Zugang</h2>
+  {% url 'people:detail' person.pk as back %}
+  {% if target_user %}
+  <p>{% if not target_user.is_active %}Deaktiviert{% elif target_set_up %}Eingerichtet{% else %}Eingeladen, noch nicht eingerichtet{% endif %} · <span class="break-all">{{ target_user.email }}</span></p>
+  {% elif invitation %}
+  <p>Einladung an <span class="break-all">{{ invitation.email }}</span> offen{% if invitation.is_valid %} bis {{ invitation.expires_at|date:"d.m.Y" }}{% else %}, abgelaufen{% endif %}.</p>
+  {% else %}
+  <p class="text-base-content/70">Noch kein Zugang.</p>
+  {% endif %}
+  {% if can_manage_access %}
+  <div class="flex flex-wrap gap-2">
+    {% if invitation %}
+    <form method="post" action="{% url 'resend_invitation' invitation.pk %}">{% csrf_token %}<input type="hidden" name="weiter" value="{{ back }}"><button class="btn btn-outline btn-sm">Einladung erneut schicken</button></form>
+    <form method="post" action="{% url 'invitation_link' invitation.pk %}">{% csrf_token %}<input type="hidden" name="weiter" value="{{ back }}"><button class="btn btn-outline btn-sm">Neuer Einladungslink</button></form>
+    <form method="post" action="{% url 'delete_invitation' invitation.pk %}">{% csrf_token %}<input type="hidden" name="weiter" value="{{ back }}"><button class="btn btn-ghost btn-error btn-sm">Einladung zurückziehen</button></form>
+    {% elif target_user and not target_set_up %}
+    <form method="post" action="{% url 'reinvite_user' target_user.pk %}">{% csrf_token %}<input type="hidden" name="weiter" value="{{ back }}"><button class="btn btn-outline btn-sm" name="action" value="send">Erneut einladen</button> <button class="btn btn-outline btn-sm" name="action" value="link">Nur Einladungslink</button></form>
+    {% elif can_invite %}
+    <a class="btn btn-outline btn-primary btn-sm" href="{% url 'people:invite' person.pk %}"><i class="bi bi-envelope" aria-hidden="true"></i> Einladen</a>
+    {% endif %}
+    {% if target_user and target_user != user %}
+    <form method="post" action="{% url 'toggle_active' target_user.pk %}">{% csrf_token %}<input type="hidden" name="weiter" value="{{ back }}"><button class="btn btn-outline btn-sm">{% if target_user.is_active %}Deaktivieren{% else %}Aktivieren{% endif %}</button></form>
+    {% endif %}
+  </div>
+  {% endif %}
+</div></section>
+{% if can_manage_access and target_user %}
+{% url 'user_email_change' target_user.pk as email_base %}{% with email_action=email_base|add:"?weiter="|add:back %}{% include "accounts/_email_change.html" with action=email_action own=False %}{% endwith %}
+{% endif %}
+{% endif %}
+
+{% if changes is not None %}
+<section class="card bg-base-100 shadow-sm" aria-labelledby="h-aenderungen"><div class="card-body">
+  <h2 class="card-title" id="h-aenderungen">Letzte Änderungen</h2>
+  {% if changes %}
+  <ul class="list">{% for entry in changes %}
+    <li class="list-row px-0"><div class="list-col-grow"><div>{{ entry.summary }}</div><div class="text-sm text-base-content/70">{{ entry.at|date:"d.m.Y H:i" }} · {{ entry.who }}</div>
+      {% if entry.changes %}<ul class="mt-1 text-sm">{% for name, change in entry.changes.items %}<li>{{ name }}: {{ change.0|default:"–" }} → {{ change.1|default:"–" }}</li>{% endfor %}</ul>{% endif %}</div></li>
+  {% endfor %}</ul>
+  {% else %}<p class="text-base-content/70">Noch keine Einträge.</p>{% endif %}
+</div></section>
+{% endif %}
+</div>
+{% endblock %}

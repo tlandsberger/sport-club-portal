@@ -1,0 +1,22 @@
+<h2 id="anmeldung">Die Anmeldung klappt nicht</h2>
+<ul>
+  <li>Lass dir auf der Anmeldeseite einen <strong>Anmeldecode per E-Mail</strong> schicken. Das geht immer, solange du deine Adresse erreichst.</li>
+  <li>Kein Passkey auf diesem Gerät? Melde dich mit Passwort oder Code an und richte unter „Meine Anmeldung“ einen neuen Passkey ein.</li>
+  <li>Zu viele falsche Versuche sperren die Anmeldung kurz. Warte ein paar Minuten.</li>
+</ul>
+
+<h2 id="einladung">Die Einladung funktioniert nicht</h2>
+<p>Einladungen gelten 7 Tage. Ist sie abgelaufen oder hast du eine neuere bekommen, nimm die neueste Mail. Sonst schick eine Nachricht an den Verein, er lädt dich neu ein.</p>
+
+<h2 id="mail">Es kommt keine Mail an</h2>
+<ul>
+  <li>Sieh im Spam-Ordner nach.</li>
+  <li>Prüfe, ob der Verein deine richtige Adresse hat. Sie steht unter „Meine Anmeldung“.</li>
+  <li>Stimmt sie nicht, ändert sie der Verein oder deine Abteilung.</li>
+</ul>
+
+<h2 id="daten">Meine Daten stimmen nicht</h2>
+<p>Kontaktdaten änderst du selbst unter „Meine Daten“. Name, Geburtsdatum, Geschlecht und Mitgliedschaft ändert der Verein.</p>
+
+<h2 id="kontakt">Kontakt</h2>
+<p>Wende dich an die Leitung deiner Abteilung oder an den Verein{% if club.contact_email %}: <a href="mailto:{{ club.contact_email }}">{{ club.contact_email }}</a>{% endif %}.</p>

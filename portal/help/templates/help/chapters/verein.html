@@ -1,0 +1,28 @@
+{% load help %}
+<p>Unter <strong>Verein</strong> stellst du ein, wie das Portal für deinen Verein aussieht und was es anzeigt. Vereinsleiter sehen <strong>Allgemein</strong> und <strong>Abteilungen</strong>, ändern können sie dort nur die Abteilungen. Alles andere ändert der Vereinsadministrator.</p>
+
+<h2 id="allgemein">Allgemein</h2>
+<p>Der Reiter <strong>Allgemein</strong> enthält Name und Kurzname des Vereins, den Willkommenstext der Startseite, Kontakt-E-Mail, Ort, Website, Datenschutzerklärung, Impressum, den Absendernamen und die Fußzeile der E-Mails. Das Portal nutzt die Kontakt-E-Mail zum Beispiel unter „Fragen und Kontakt“. Der Kurzname steht unter dem App-Symbol auf dem Startbildschirm. Mit <strong>Speichern</strong> sicherst du die Änderungen.</p>
+{% screenshot 'verein-allgemein' 'Der Reiter „Allgemein“ der Vereinseinstellungen.' %}
+
+<h2 id="erscheinungsbild">Erscheinungsbild</h2>
+<p>Der Reiter <strong>Erscheinungsbild</strong> gilt für das ganze Portal:</p>
+{% screenshot 'verein-erscheinungsbild' 'Der Reiter „Erscheinungsbild“ mit Logo, App-Icon und Farben.' %}
+<ul>
+  <li><strong>Logo:</strong> eins für helle und optional eins für dunkle Flächen. Ohne dunkles Logo gilt das helle.</li>
+  <li><strong>App-Icon:</strong> quadratisch, am besten 512 × 512 Pixel. Daraus erzeugt das Portal Favicon und die Symbole der App.</li>
+  <li><strong>Farben</strong> für Leitfarbe, Zweitfarbe, Akzentfarbe, Neutralfarbe, Fläche, Hintergrund, Rahmen und Schrift, je für das helle und das dunkle Design. Leere Felder nutzen die Standardfarbe. Die Schriftfarbe auf Leit-, Zweit-, Akzent- und Neutralfarbe wählt das Portal selbst. Hat die Schrift auf der Fläche zu wenig Kontrast, steht oben „Zu wenig Kontrast“; speichern geht trotzdem. Prüfe beide Designs.</li>
+  <li><strong>Abteilungen dürfen ein eigenes Erscheinungsbild verwenden:</strong> Ausgeschaltet gilt überall das Erscheinungsbild des Vereins. Die Einstellungen der Abteilungen bleiben gespeichert.</li>
+</ul>
+<p>Bilder: PNG, JPEG oder WebP, höchstens 5 MB. SVG nimmt das Portal nicht an. Nach dem Speichern wirken neue Farben und Logos sofort.</p>
+
+<h2 id="abteilungen">Abteilungen</h2>
+<p>Der Reiter <strong>Abteilungen</strong> listet alle Abteilungen. Vereinsleiter und Vereinsadministratoren legen sie an (<strong>Abteilung anlegen</strong>), benennen sie um und sortieren sie; die Reihenfolge gilt für Auswahllisten und Übersichten. Gelöscht werden Abteilungen nicht: Eine inaktive Abteilung erscheint nirgends zur Auswahl, ihre Daten bleiben. Erscheinungsbild und eigene Felder einer Abteilung richtet die Abteilung ein, siehe <a href="{% url 'help_chapter' 'abteilungen' %}">Abteilungen einrichten</a>.</p>
+<p>Hat der Verein genau eine aktive Abteilung, blendet das Portal Abteilungsauswahl, -spalten und -filter aus. Mit der zweiten Abteilung erscheinen sie.</p>
+<p>Über der Liste warnt das Portal, wenn in einer Abteilung nicht jede Abrechnung freigegeben werden kann. Dann ernenne einen Vereinsleiter, einen zweiten Abteilungsleiter oder erlaube dem Abteilungsleiter, eigene Abrechnungen freizugeben. Die Abrechnung selbst kommt in einer späteren Ausbaustufe ins Portal; die Einstellung lässt sich schon jetzt vorbereiten.</p>
+
+<h2 id="piktogramme">Piktogramme</h2>
+<p>Der Reiter <strong>Piktogramme</strong> sammelt eigene Bilder mit Namen für Abteilungen. Am besten nimmst du ein einfarbiges Motiv auf transparentem Hintergrund (PNG oder WebP, quadratisch): Das Portal zeigt es in der Schriftfarbe auf einem Kreis in der Leitfarbe. <strong>Hinzufügen</strong> legt eins an, die Pfeile sortieren, und ein Piktogramm lässt sich löschen. Nutzen es der Verein oder Abteilungen, nennt die Rückfrage sie („Wird verwendet von: …“); dort fällt das Piktogramm nach dem Löschen weg. Ordne es im Erscheinungsbild des Vereins oder der Abteilung zu.</p>
+
+<h2 id="rollen">Vereinsrollen</h2>
+<p>Den ersten Vereinsadministrator lädt das Portal beim ersten Start ein. Weitere Vereinsleiter und Vereinsadministratoren ernennst du bei der Person unter <strong>Rolle vergeben</strong>, siehe <a href="{% url 'help_chapter' 'personen' %}">Personen verwalten</a>. Die Rolle Vereinsadministrator vergibt nur ein Vereinsadministrator. Die technische Verwaltung steht nur Vereinsadministratoren offen.</p>

@@ -1,0 +1,101 @@
+{% extends "layouts/page.html" %}
+{% load static %}
+{% block title %}Bausteine{% endblock %}
+{% block width %}wide{% endblock %}
+{% block heading %}Bausteine{% endblock %}
+{% block primary %}<a class="btn btn-primary" href="#b-buttons"><i class="bi bi-plus-lg" aria-hidden="true"></i> Hauptaktion</a>{% endblock %}
+{% block more %}
+<li><a href="#b-hinweise"><i class="bi bi-box-arrow-up-right" aria-hidden="true"></i> Unterseite</a></li>
+<li><a href="#b-hinweise"><i class="bi bi-download" aria-hidden="true"></i> Export</a></li>
+<li><a class="text-error" href="#b-hinweise"><i class="bi bi-trash" aria-hidden="true"></i> Eintrag löschen</a></li>
+{% endblock %}
+{% block intro %}Referenz für das Erscheinungsbild des Portals (DaisyUI, hell und dunkel). Der Seitenkopf zeigt Hauptaktion und Menü „Weitere Aktionen“.{% endblock %}
+{% block page %}
+<div class="grid gap-6 lg:grid-cols-2">
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="b-buttons"><div class="card-body">
+    <h2 class="card-title" id="b-buttons">Schaltflächen</h2>
+    <p class="text-sm text-base-content/70">Normal groß auf Seitenebene (Seitenkopf, Formulare, Filter), klein nur in Zeilen, Abschnittsköpfen und Hinweisleisten.</p>
+    <h3 class="text-sm font-semibold">Seite</h3>
+    <div class="flex flex-wrap gap-2">
+      <button type="button" class="btn btn-primary">Speichern</button>
+      <button type="button" class="btn btn-outline btn-primary"><i class="bi bi-pencil" aria-hidden="true"></i> Bearbeiten</button>
+      <button type="button" class="btn">Abbrechen</button>
+      <button type="button" class="btn btn-ghost">Später</button>
+      <button type="button" class="btn btn-primary" disabled>Deaktiviert</button>
+    </div>
+    <h3 class="text-sm font-semibold">Gefährlich</h3>
+    <div class="flex flex-wrap gap-2">
+      <button type="button" class="btn btn-ghost btn-error"><i class="bi bi-trash" aria-hidden="true"></i> Löschen</button>
+      <button type="button" class="btn btn-outline btn-error"><i class="bi bi-x-circle" aria-hidden="true"></i> Absagen</button>
+      <button type="button" class="btn btn-error"><i class="bi bi-trash" aria-hidden="true"></i> Endgültig löschen</button>
+    </div>
+    <h3 class="text-sm font-semibold">Zeile und Abschnitt</h3>
+    <div class="flex flex-wrap items-center gap-2">
+      <button type="button" class="btn btn-primary btn-sm">Anmelden</button>
+      <button type="button" class="btn btn-outline btn-sm">Entfernen</button>
+      <button type="button" class="btn btn-ghost btn-sm">Nicht dabei?</button>
+      <button type="button" class="btn btn-ghost btn-square btn-sm" aria-label="Zurücknehmen" title="Zurücknehmen"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i></button>
+      <button type="button" class="btn btn-outline btn-primary btn-sm"><i class="bi bi-plus-lg" aria-hidden="true"></i> Termin</button>
+    </div>
+    <div class="flex flex-wrap items-center gap-2">
+      <span class="badge badge-soft badge-primary">Abteilungsleiter</span>
+      <span class="badge badge-soft badge-primary">Übungsleiter</span>
+      <span class="badge badge-soft badge-error">abgesagt</span>
+    </div>
+  </div></section>
+
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="b-hinweise"><div class="card-body">
+    <h2 class="card-title" id="b-hinweise">Hinweise</h2>
+    <div role="alert" class="alert alert-soft alert-success"><i class="bi bi-info-circle text-lg" aria-hidden="true"></i><span>Die Mitgliederversammlung findet am 12. Dezember statt. <a class="link" href="#">Details</a></span></div>
+    <div role="alert" class="alert alert-soft alert-error"><i class="bi bi-exclamation-triangle text-lg" aria-hidden="true"></i><span>Meldeschluss ist Freitag, 18 Uhr. Später eingehende Meldungen können nicht berücksichtigt werden.</span></div>
+  </div></section>
+
+  <section class="lg:col-span-2" aria-labelledby="b-kacheln">
+    <h2 class="mb-3 text-lg font-semibold" id="b-kacheln">Kacheln</h2>
+    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {% for icon, title, text in tiles %}
+      {% include "partials/tile.html" with url="#b-kacheln" icon=icon title=title text=text %}
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="b-formular"><div class="card-body">
+    <h2 class="card-title" id="b-formular">Formular</h2>
+    <form class="flex flex-col gap-2">
+      <div class="fieldset"><label class="fieldset-legend text-sm" for="b-name">Name</label><input class="input w-full" id="b-name" value="Mia Muster"></div>
+      <div class="fieldset"><label class="fieldset-legend text-sm" for="b-mail">E-Mail</label><input class="input input-error w-full" id="b-mail" value="mia@" aria-invalid="true" aria-describedby="b-mail-fehler"><p class="label text-error" id="b-mail-fehler">Bitte eine gültige E-Mail-Adresse angeben.</p></div>
+      <div class="fieldset"><label class="fieldset-legend text-sm" for="b-gruppe">Abteilung</label>
+        <select class="select w-full" id="b-gruppe"><option>Leichtathletik</option><option>Turnen</option></select></div>
+      <label class="label gap-3 text-base text-base-content"><input class="checkbox checkbox-primary" type="checkbox" checked> Fotos dürfen veröffentlicht werden</label>
+      <label class="label gap-3 text-base text-base-content"><input class="toggle toggle-primary" type="checkbox" role="switch"> Erinnerung per E-Mail</label>
+    </form>
+  </div></section>
+
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="b-tabelle"><div class="card-body">
+    <h2 class="card-title" id="b-tabelle">Tabelle</h2>
+    <div class="overflow-x-auto">
+      <table class="table">
+        <thead class="text-base-content/70"><tr><th scope="col">Name</th><th scope="col">Abteilung</th><th scope="col">Status</th></tr></thead>
+        <tbody>
+          <tr><td>Emma Beispiel</td><td>Leichtathletik</td><td>aktiv</td></tr>
+          <tr><td>Jonas Probe</td><td>Turnen</td><td>aktiv</td></tr>
+          <tr><td>Lena Muster</td><td>Turnen</td><td><span class="text-error">ausgetreten</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div></section>
+
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="b-liste"><div class="card-body">
+    <h2 class="card-title" id="b-liste">Liste</h2>
+    <ul class="list">
+      <li><a href="#" class="list-row items-center px-2 hover:bg-base-200"><i class="bi bi-calendar-event text-2xl text-primary" aria-hidden="true"></i><div class="list-col-grow"><div class="font-semibold">Training Kindergruppe</div><div class="text-sm text-base-content/70">Montag, 17:00–18:30 Uhr</div></div><i class="bi bi-chevron-right" aria-hidden="true"></i></a></li>
+      <li><a href="#" class="list-row items-center px-2 hover:bg-base-200"><i class="bi bi-trophy text-2xl text-primary" aria-hidden="true"></i><div class="list-col-grow"><div class="font-semibold">Vereinsfest</div><div class="text-sm text-base-content/70">Samstag, 9:00 Uhr</div></div><i class="bi bi-chevron-right" aria-hidden="true"></i></a></li>
+    </ul>
+  </div></section>
+
+  <section class="card bg-neutral text-neutral-content shadow-sm" aria-labelledby="b-logo"><div class="card-body">
+    <h2 class="card-title" id="b-logo">Logo</h2>
+    <p class="text-xl font-bold">{{ club_brand.name }}</p>
+  </div></section>
+</div>
+{% endblock %}

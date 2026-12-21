@@ -1,0 +1,50 @@
+{% extends "layouts/page.html" %}
+{% comment %}Mitgliedschaften: kind = club (Eintritt, Austritt, Nummer), department_join, department_leave.{% endcomment %}
+{% block title %}{% if kind == "club" %}Vereinsmitgliedschaft{% elif kind == "department_join" %}Abteilungseintritt{% else %}Abteilungsaustritt{% endif %}{% endblock %}
+{% block width %}narrow{% endblock %}
+{% block back_url %}{% url 'people:detail' person.pk %}{% endblock %}
+{% block back_label %}{{ person.display_name|default:"Person" }}{% endblock %}
+{% block heading %}{% if kind == "club" %}Vereinsmitgliedschaft{% elif kind == "department_join" %}Abteilungseintritt{% else %}Austritt aus {{ membership.department }}{% endif %}{% endblock %}
+{% block intro %}{% if kind == "club" %}{% if active %}{{ person.display_name }} ist seit {{ membership.joined_on|date:"d.m.Y" }} Vereinsmitglied.{% elif membership %}{{ person.display_name }} ist am {{ membership.left_on|date:"d.m.Y" }} ausgetreten. Ein Wiedereintritt ist möglich.{% else %}{{ person.display_name }} ist noch kein Vereinsmitglied.{% endif %}{% elif kind == "department_join" %}{% if single %}{{ person.display_name }} tritt der Abteilung bei.{% else %}Für {{ person.display_name }}. Ein Wiedereintritt legt einen neuen Zeitraum an, die alten bleiben stehen.{% endif %}{% else %}{{ person.display_name }} ist seit {{ membership.joined_on|date:"d.m.Y" }} Mitglied.{% endif %}{% endblock %}
+{% block page %}
+<div class="flex flex-col gap-6">
+{% if kind == "club" %}
+  {% if page_errors %}<div role="alert" class="alert alert-soft alert-error"><i class="bi bi-exclamation-triangle text-lg" aria-hidden="true"></i><div>{% for error in page_errors %}<p>{{ error }}</p>{% endfor %}</div></div>{% endif %}
+  {% if membership %}
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-nummer"><div class="card-body">
+    <h2 class="card-title" id="h-nummer">Mitgliedsnummer</h2>
+    <form method="post" class="flex flex-col gap-4" novalidate>{% csrf_token %}<input type="hidden" name="action" value="number">
+      {{ number_form }}
+      <div><button type="submit" class="btn btn-primary">Speichern</button></div>
+    </form>
+  </div></section>
+  {% endif %}
+  {% if active %}
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-austritt"><div class="card-body">
+    <h2 class="card-title" id="h-austritt">Austritt</h2>
+    <p class="text-sm text-base-content/70">Beendet zum selben Tag alle Abteilungszeiträume. Die Rollen in Abteilungen enden am Tag nach dem Austritt.</p>
+    <form method="post" class="flex flex-col gap-4" novalidate>{% csrf_token %}<input type="hidden" name="action" value="leave">
+      {{ leave_form }}
+      <div><button type="submit" class="btn btn-outline btn-error">Austritt eintragen</button></div>
+    </form>
+  </div></section>
+  {% else %}
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-eintritt"><div class="card-body">
+    <h2 class="card-title" id="h-eintritt">{% if membership %}Wiedereintritt{% else %}Eintritt{% endif %}</h2>
+    <form method="post" class="flex flex-col gap-4" novalidate>{% csrf_token %}<input type="hidden" name="action" value="join">
+      {{ join_form }}
+      <div><button type="submit" class="btn btn-primary">Eintritt eintragen</button></div>
+    </form>
+  </div></section>
+  {% endif %}
+{% else %}
+  <div class="card bg-base-100 shadow-sm"><div class="card-body">
+    <form method="post" class="flex flex-col gap-4" novalidate>{% csrf_token %}
+      {% if kind == "department_join" %}{{ join_form }}{% else %}{{ leave_form }}{% endif %}
+      <div class="flex flex-wrap gap-2"><button type="submit" class="btn btn-primary">{% if kind == "department_join" %}Eintritt eintragen{% else %}Austritt eintragen{% endif %}</button>
+        <a class="btn" href="{% url 'people:detail' person.pk %}">Abbrechen</a></div>
+    </form>
+  </div></div>
+{% endif %}
+</div>
+{% endblock %}

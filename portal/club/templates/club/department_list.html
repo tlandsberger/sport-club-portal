@@ -1,0 +1,38 @@
+{% extends "layouts/page.html" %}
+{% load help %}
+{% block title %}Abteilungen{% endblock %}
+{% block heading %}{% if can_manage %}Verein{% else %}Abteilungen{% endif %}{% endblock %}
+{% block heading_extra %}{% if can_manage %}{% help_link "verein" %}{% else %}{% help_link "abteilungen" %}{% endif %}{% endblock %}
+{% block primary %}{% if can_manage %}<a class="btn btn-primary" href="{% url 'club_department_create' %}"><i class="bi bi-plus-lg" aria-hidden="true"></i> Abteilung anlegen</a>{% endif %}{% endblock %}
+{% block intro %}{% if can_manage %}Abteilungen des Vereins. Die Reihenfolge gilt für Auswahllisten und Übersichten.{% else %}Erscheinungsbild und eigene Felder deiner Abteilungen.{% endif %}{% endblock %}
+{% block page %}
+{% if can_manage %}{% include "club/_tabs.html" %}{% include "club/_gaps.html" %}{% endif %}
+<section class="card bg-base-100 shadow-sm" aria-labelledby="h-abteilungen"><div class="card-body">
+  <h2 class="card-title" id="h-abteilungen">{{ departments|length }} Abteilung{{ departments|length|pluralize:"en" }}</h2>
+  {% if departments %}
+  {% if can_manage %}<form id="reihenfolge" method="post" action="{% url 'club_department_sort' %}" hidden>{% csrf_token %}</form>{% endif %}
+  <ul class="list"{% if can_manage %} data-sortable-url="{% url 'club_department_sort' %}"{% endif %}>
+    {% for department in departments %}
+    <li class="list-row items-center px-0" id="sort-{{ department.pk }}">
+      {% if can_manage %}{% include "partials/sort_buttons.html" with pk=department.pk name=department.name %}{% endif %}
+      <div class="list-col-grow">
+        {% if can_manage %}<a class="link link-hover font-semibold" href="{% url 'club_department_edit' department.pk %}">{{ department.name }}</a>
+        {% elif department.pk in configurable %}<a class="link link-hover font-semibold" href="{% url 'club_department_branding' department.pk %}">{{ department.name }}</a>
+        {% else %}<span class="font-semibold">{{ department.name }}</span>{% endif %}
+        {% if not department.is_active %}<span class="badge badge-ghost badge-sm">inaktiv</span>{% endif %}
+        {% if department.short_name %}<div class="text-sm text-base-content/70">{{ department.short_name }}</div>{% endif %}
+      </div>
+      {% if department.pk in configurable %}
+      <a class="btn btn-ghost btn-sm" href="{% url 'club_department_branding' department.pk %}"><i class="bi bi-palette" aria-hidden="true"></i> Erscheinungsbild</a>
+      <a class="btn btn-ghost btn-sm" href="{% url 'people:department_fields' department.pk %}"><i class="bi bi-ui-checks" aria-hidden="true"></i> Eigene Felder</a>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% if can_manage %}{% include "partials/sort_status.html" %}{% endif %}
+  {% else %}
+  <p class="text-base-content/70">Noch keine Abteilungen.</p>
+  {% endif %}
+</div></section>
+{% endblock %}
+{% block scripts %}{% if can_manage %}{% include "partials/sort_scripts.html" %}{% endif %}{% endblock %}
