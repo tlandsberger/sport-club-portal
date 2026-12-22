@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Collection, Iterable
+from collections.abc import Callable, Collection, Iterable
 from datetime import date
 from typing import TYPE_CHECKING, Any
 
@@ -28,6 +28,8 @@ from .models import (
 )
 
 if TYPE_CHECKING:
+    from django.http import HttpRequest
+
     from portal.accounts.models import User
 
 
@@ -36,6 +38,30 @@ ADULT_AGE = 18
 
 class MembershipError(ValueError):
     """Eine Änderung ist fachlich nicht möglich; die Meldung ist für Benutzer gedacht."""
+
+
+# Weitere Abschnitte von „Meine Daten“, die andere Apps anmelden; ``people`` kennt sie nicht.
+MyDataSection = Callable[["HttpRequest", Person], "str | None"]
+_my_data_sections: list[MyDataSection] = []
+
+
+def register_my_data_section(func: MyDataSection) -> None:
+    """Abschnitt anmelden (in ``AppConfig.ready``): ``func(request, person)`` liefert für die gewählte Person
+    fertiges HTML (eigene Karte) oder ``None``. Doppeltes Anmelden zählt einmal."""
+    if func not in _my_data_sections:
+        _my_data_sections.append(func)
+
+
+def my_data_sections(request: HttpRequest, person: Person) -> list[str]:
+    return [html for func in list(_my_data_sections) if (html := func(request, person))]
+
+
+def snapshot_my_data_sections() -> list[MyDataSection]:
+    return list(_my_data_sections)
+
+
+def restore_my_data_sections(sections: Iterable[MyDataSection]) -> None:
+    _my_data_sections[:] = sections
 
 
 def _fmt(day: date) -> str:

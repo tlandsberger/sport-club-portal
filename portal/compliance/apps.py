@@ -14,8 +14,9 @@ class ComplianceConfig(AppConfig):
         from portal.events import services as event_services
         from portal.events import trainers
         from portal.people import demo as demo_data
+        from portal.people import services as people
 
-        from . import audience, catalog, consents, declarations, demo, hints, notices, proofs, retention, status
+        from . import audience, catalog, consents, declarations, demo, hints, notices, proofs, retention, status, views
         from .models import Kind, Proof
 
         catalog.register_usage(declarations.answered_versions)
@@ -30,6 +31,8 @@ class ComplianceConfig(AppConfig):
         scheduler.register_daily(retention.daily)
         scheduler.register_periodic(notices.daily)
         scheduler.register_periodic(notices.weekly)
+        scheduler.register_periodic(notices.coming_of_age)
+        people.register_my_data_section(views.my_data_section)
         trainers.register_assign_hint(hints.assign_hint, hints.assign_hints)
         billing.register_submit_hint(hints.missing)
         demo_data.register(demo.create, phase=demo.PHASE)

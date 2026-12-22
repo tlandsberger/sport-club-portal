@@ -1,0 +1,60 @@
+{% extends "layouts/page.html" %}
+{% load events static %}
+{% block title %}{{ template.name }}{% endblock %}
+{% block width %}narrow{% endblock %}
+{% block back_url %}{{ back }}{% endblock %}
+{% block back_label %}Meine Daten{% endblock %}
+{% block heading %}{{ template.name }}{% endblock %}
+{% block heading_extra %}{% if state %}{% include "compliance/_consent_state.html" %}{% endif %}{% endblock %}
+{% block intro %}Einwilligung für {{ person.display_name }} · {{ template.department|organizer_name }} · Version {{ version.number }}{% endblock %}
+{% block primary %}{% if can_answer and not granted %}<button type="submit" form="einwilligen" class="btn btn-primary"><i class="bi bi-check-lg" aria-hidden="true"></i> Einwilligen</button>{% endif %}{% endblock %}
+{% block more_forms %}{% if can_answer and not granted %}<form id="einwilligen" method="post" action="{{ url }}" hidden>{% csrf_token %}<input type="hidden" name="granted" value="1"><input type="hidden" name="version" value="{{ version.number }}"></form>{% endif %}{% endblock %}
+{% block page %}
+<div class="flex flex-col gap-4">
+  {% if not allowed %}
+  <p class="text-base-content/70">{% if own %}Über deine Einwilligungen entscheidet eine Person, die dich vertritt, solange du minderjährig bist.{% else %}{{ person.display_name }} entscheidet selbst.{% endif %}</p>
+  {% endif %}
+  {% if retired %}
+  <p>Diese Einwilligung wird nicht mehr abgefragt.{% if allowed %} Du kannst sie widerrufen.{% endif %}</p>
+  {% endif %}
+  <div class="card bg-base-100 shadow-sm"><div class="card-body">
+    <p class="whitespace-pre-line">{{ version.text }}</p>
+  </div></div>
+  {% if can_answer and open %}
+  <form method="post" action="{{ url }}">{% csrf_token %}
+    <input type="hidden" name="granted" value="0"><input type="hidden" name="version" value="{{ version.number }}">
+    <button type="submit" class="btn">Ablehnen</button>
+  </form>
+  {% endif %}
+  {% if can_answer and granted %}
+  <form method="post" action="{{ url }}" data-confirm-dialog="widerrufen">{% csrf_token %}
+    <input type="hidden" name="granted" value="0"><input type="hidden" name="version" value="{{ version.number }}">
+    <button type="submit" class="btn">Widerrufen</button>
+    <dialog id="widerrufen" class="modal" aria-labelledby="widerrufen-titel"{% if confirm %} open{% endif %}>
+      <div class="modal-box">
+        <h2 id="widerrufen-titel" class="text-lg font-bold">Einwilligung „{{ template.name }}“ widerrufen?</h2>
+        <p class="py-4">Der Widerruf gilt für {{ person.display_name }} ab sofort.</p>
+        <div class="modal-action">
+          <a class="btn" href="{{ url }}" data-dialog-cancel>Abbrechen</a>
+          <button class="btn btn-error" type="submit" name="confirmed" value="1">Widerrufen</button>
+        </div>
+      </div>
+    </dialog>
+  </form>
+  {% endif %}
+  {% if rows %}
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-verlauf"><div class="card-body">
+    <h2 class="card-title" id="h-verlauf">Verlauf</h2>
+    <ul class="list">
+      {% for row in rows %}
+      <li class="list-row items-center px-0 max-sm:flex max-sm:flex-wrap">
+        <div class="list-col-grow">{{ row.record.recorded_at|date:"d.m.Y" }} · Version {{ row.record.version.number }} · {{ row.record.get_channel_display }}{% if row.record.channel == "paper" %}, erfasst von {{ row.record.recorded_by_name }}{% endif %}</div>
+        {% include "compliance/_consent_state.html" with state=row.label %}
+      </li>
+      {% endfor %}
+    </ul>
+  </div></section>
+  {% endif %}
+</div>
+{% endblock %}
+{% block scripts %}{% if can_answer and granted %}<script src="{% static 'js/confirm-dialog.js' %}" defer></script>{% endif %}{% endblock %}

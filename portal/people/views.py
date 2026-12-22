@@ -839,6 +839,7 @@ def my_data(request: HttpRequest) -> HttpResponse:
         "contact_form": contact,
         "field_forms": field_forms,
         "role_labels": services.role_labels(person),
+        "sections": services.my_data_sections(request, person),
         "club_membership": ClubMembership.objects.filter(person=person).first(),
         "departments": services.person_departments(person),
     }

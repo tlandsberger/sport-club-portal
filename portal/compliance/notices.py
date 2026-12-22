@@ -7,6 +7,9 @@ Empfänger sind die, die für die Person antworten (``declarations.answerers``),
   zusätzlich „fehlt“), läuft ab (je Frist einmal). Nach einem vollständigen Lauf ist der Tag erledigt (Cache).
 - ``weekly`` (montags 9 bis 20 Uhr): je Prüfer eine Sammelnachricht über offene Prüfungen und fehlende Nachweise
   seines Bereichs.
+- ``coming_of_age`` (9 bis 20 Uhr): am 18. Geburtstag „Prüfe deine Einwilligungen“ an die Person selbst, wenn sie
+  einen aktiven Benutzer hat und eine Einwilligung sie betrifft (Spec 5.4); ausgefallene Tage werden bis zu
+  ``CATCH_UP_DAYS`` nachgeholt.
 - ``proof_rejected``: sofort nach dem Commit, ohne die Begründung.
 
 Schlüssel je Anlass, damit nichts doppelt rausgeht; die verschickten werden vorab geladen (feste Zahl Abfragen).
@@ -17,7 +20,7 @@ höchstens ``MAX_REMINDER_DAYS``, neue Fassung nur ``VERSION_DAYS`` lang; Ruling
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
@@ -30,6 +33,8 @@ from portal.club import branding
 from portal.club.models import Department
 from portal.notifications import services as notifications
 from portal.notifications.models import SentNotification
+from portal.people import services as people
+from portal.people.models import Person
 
 from . import audience, declarations, rights, status
 from .models import Declaration, Kind, Proof, ProofReview, ProofStatus, TemplateVersion
@@ -37,6 +42,7 @@ from .models import Declaration, Kind, Proof, ProofReview, ProofStatus, Template
 KIND = "compliance"
 FIRST_HOUR, END_HOUR = 9, 20
 VERSION_DAYS = 60
+CATCH_UP_DAYS = 7
 MISSING = (status.State.OPEN, status.State.REJECTED)
 
 
@@ -192,6 +198,52 @@ def _remind(local: datetime) -> None:
                 url=url,
                 mail_prefix=prefix(template.department),
                 department=template.department,
+            )
+
+
+# Volljährigkeit
+
+
+def coming_of_age(today: date | None = None) -> None:
+    """Zum 18. Geburtstag daran erinnern, die bisher von den Vertretern erteilten Einwilligungen zu prüfen; bis zu
+    ``CATCH_UP_DAYS`` danach, falls der Lauf ausfiel. Ohne ``today`` (Zeitplaner) nur zwischen 9 und 20 Uhr
+    Ortszeit."""
+    if today is None:
+        local = timezone.localtime()
+        if not FIRST_HOUR <= local.hour < END_HOUR:
+            return
+        today = local.date()
+    before = today - timedelta(days=CATCH_UP_DAYS + 1)
+    years = {day.year - people.ADULT_AGE for day in (before, today)}
+    born = Person.objects.filter(birth_date__year__in=years, user__is_active=True).select_related("user")
+    persons = [person for person in born if people.is_adult(person, today) and not people.is_adult(person, before)]
+    if not persons:
+        return
+    # Der Schlüssel trägt das Jahr des Geburtstags, damit ein Nachholen über den Jahreswechsel nicht doppelt zählt.
+    keys = {
+        person.pk: f"compliance-adult-{person.pk}-{person.birth_date.year + people.ADULT_AGE}"
+        for person in persons
+        if person.birth_date is not None
+    }
+    sent = _sent(Q(key__in=keys.values()))
+    persons = [person for person in persons if keys[person.pk] not in sent]
+    if not persons:
+        return
+    affected = status.for_persons(persons, today, [Kind.CONSENT])
+    if not affected:
+        return
+    prefix = _branding()(None)
+    for person in persons:
+        if person.pk in affected:
+            notifications.notify(
+                person.user,
+                key=keys[person.pk],
+                kind=KIND,
+                title="Prüfe deine Einwilligungen",
+                body="Du bist jetzt volljährig und entscheidest selbst über deine Einwilligungen. Was deine "
+                "Vertreter entschieden haben, gilt weiter, bis du es änderst.",
+                url=reverse("people:my_data"),
+                mail_prefix=prefix,
             )
 
 

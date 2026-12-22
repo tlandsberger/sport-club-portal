@@ -230,6 +230,14 @@ async function templatePages(page: Page): Promise<Entry[]> {
   ];
 }
 
+/** Einwilligung der Elternteil-Sicht (Demo: „Fotos und Veröffentlichung“ für das Kind). */
+async function consentPages(page: Page): Promise<Entry[]> {
+  await page.goto("/meine-daten/");
+  await page.getByRole("navigation", { name: "Person wählen" }).getByRole("link", { name: DEMO.child.name }).click();
+  const consent = await hrefOf(page.getByRole("link", { name: /^Lesen und entscheiden\s?: Fotos und Veröffentlichung/ }));
+  return [{ path: consent, heading: "Fotos und Veröffentlichung" }];
+}
+
 /** Prüfliste mit Ulfs eingereichtem Nachweis, der Nachweis selbst, die Übersicht sowie das Erfassen auf Papier und
  * direkt (Abteilungsleiterin Leichtathletik). */
 async function proofPages(page: Page): Promise<Entry[]> {
@@ -482,7 +490,8 @@ for (const scheme of ["light", "dark"] as const) {
         const context = await browser.newContext({ colorScheme: scheme });
         const page = await context.newPage();
         await loginWithPassword(page, user.email, DEMO_PASSWORD);
-        for (const { path, heading } of pages) {
+        const extra = user === DEMO.parent ? await consentPages(page) : [];
+        for (const { path, heading } of [...pages, ...extra]) {
           await test.step(`${user.name}: ${path}`, async () => {
             await page.goto(path);
             await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible();

@@ -1,6 +1,6 @@
-"""Seiten „Vorlagen“ je Veranstalter (Spec 5.1), „Meine Nachweise“, Erklärungen und Nachweise (Spec 5.3, 5.5, 5.6).
-Rechte über ``rights``, ``declarations`` und ``proofs``, Änderungen über ``catalog``, ``declarations`` und
-``proofs``."""
+"""Seiten „Vorlagen“ je Veranstalter (Spec 5.1), „Meine Nachweise“, Erklärungen, Nachweise und Einwilligungen
+(Spec 5.3–5.6). Rechte über ``rights``, ``declarations``, ``proofs`` und ``consents``, Änderungen über ``catalog``,
+``declarations``, ``proofs`` und ``consents``."""
 
 from __future__ import annotations
 
@@ -11,8 +11,9 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.db.models import Max
-from django.http import Http404, HttpRequest, HttpResponse, HttpResponseBase
+from django.http import Http404, HttpRequest, HttpResponse, HttpResponseBadRequest, HttpResponseBase
 from django.shortcuts import get_object_or_404, redirect, render
+from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
@@ -24,7 +25,7 @@ from portal.events import organizers, visibility
 from portal.people import rights as people_rights
 from portal.people.models import Person
 
-from . import catalog, declarations, overview, proofs, rights, status
+from . import catalog, consents, declarations, overview, proofs, rights, status
 from .forms import AcceptForm, PaperForm, ProofForm, RejectForm, TemplateForm, VersionForm
 from .models import Audience, Declaration, Feature, Kind, Proof, ProofStatus, Template, TemplateVersion
 
@@ -398,6 +399,89 @@ def declaration_delete(request: HttpRequest, pk: int) -> HttpResponse:
     if declarations.entry_for(person, template) is None and not person.declarations.filter(version__template=template):
         return redirect(overview_url or "home")
     return redirect(url)
+
+
+# Einwilligungen
+
+
+def my_data_section(request: HttpRequest, person: Person) -> str | None:
+    """Abschnitt „Einwilligungen“ unter „Meine Daten“ (``people.services.register_my_data_section``)."""
+    items = consents.my_consents(person)
+    if not items:
+        return None
+    context = {
+        "items": items,
+        "person": person,
+        "allowed": consents.can_answer(request.user, person),
+        "own": person == people_rights.person_of(request.user),
+    }
+    return render_to_string("compliance/_my_consents.html", context, request)
+
+
+@login_required
+def consent(request: HttpRequest, person_pk: int, template_pk: int) -> HttpResponse:
+    """Text lesen, einwilligen, ablehnen oder widerrufen; darunter der Verlauf. Wer die Person nur vertritt oder
+    selbst ist, ohne zu antworten, liest nur."""
+    template = get_object_or_404(Template.objects.select_related("department"), pk=template_pk, kind=Kind.CONSENT)
+    person = get_object_or_404(Person, pk=person_pk)
+    allowed = consents.can_answer(request.user, person)
+    if not allowed and person not in visibility.own_persons(request.user):
+        if people_rights.can_view_person(request.user, person) or rights.can_record_consent(
+            request.user, template, person
+        ):
+            raise PermissionDenied
+        raise Http404
+    items = consents.my_consents(person)
+    item = next((found for found in items if found.entry.template.pk == template.pk), None)
+    rows = consents.history(person, [template]).get(template.pk, [])
+    # Einträge bleiben einsehbar, auch wenn die Einwilligung die Person nicht mehr betrifft.
+    if item is None and not rows:
+        raise Http404
+    url = reverse("compliance_consent", args=[person_pk, template_pk])
+    granted = item is not None and item.entry.state == status.State.GRANTED
+    if request.method == "POST":
+        value = request.POST.get("granted")
+        # Nicht (mehr) abgefragt: nur der Widerruf einer geltenden Einwilligung.
+        if item is None or (item.retired and value == "1"):
+            raise Http404
+        if not allowed:
+            raise PermissionDenied
+        if value not in ("0", "1"):
+            return HttpResponseBadRequest()
+        number = request.POST.get("version", "")
+        read = int(number) if number.isascii() and number.isdigit() else 0
+        if value == "0" and granted and not request.POST.get("confirmed"):
+            return redirect(f"{url}?widerrufen=1")
+        try:
+            consents.answer(person, template, value == "1", request.user, read_version=read)
+        except consents.ConsentError as problem:
+            messages.error(request, str(problem))
+        else:
+            verb = "erteilt" if value == "1" else "widerrufen" if granted else "abgelehnt"
+            messages.success(request, f"Einwilligung „{template}“ {verb}.")
+        return redirect(url)
+    version = catalog.current_version(template) if item is not None else rows[0].record.version
+    return render(
+        request,
+        "compliance/my_consents.html",
+        {
+            "template": template,
+            "person": person,
+            "version": version,
+            "rows": rows,
+            "state": item.label if item is not None else "",
+            "retired": item is not None and item.retired,
+            "granted": granted,
+            "open": item is not None and item.entry.state == status.State.OPEN,
+            "can_answer": allowed and item is not None,
+            "allowed": allowed,
+            "own": person == people_rights.person_of(request.user),
+            "confirm": request.GET.get("widerrufen") == "1",
+            "url": url,
+            "back": reverse("people:my_data") + f"?person={person.pk}#einwilligungen",
+            "menu_url_name": "people:my_data",
+        },
+    )
 
 
 # Nachweise
