@@ -41,10 +41,12 @@ class ComplianceConfig(AppConfig):
         def export(person: object) -> dict[str, object]:
             given = declarations.export_person(person)
             submitted = proofs.export_person(person)
+            consented = consents.export_person(person)
             return (
                 audience.export_person(person)
                 | ({"Erklärungen": given} if given else {})
                 | ({"Nachweise": submitted} if submitted else {})
+                | ({"Einwilligungen": consented} if consented else {})
             )
 
         event_services.register_export("Erklärungen und Nachweise", export)

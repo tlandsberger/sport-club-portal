@@ -253,8 +253,9 @@ class ProofReview(models.Model):
 
 
 class ConsentRecord(models.Model):
-    """Ein Vorgang zu einer Einwilligung (``consents``): erteilt oder abgelehnt bzw. widerrufen. Einträge ändern sich
-    nie; der jüngste gültige ist der Stand. Bei Papier steht in ``recorded_by_name``, wer erfasst hat, bei der
+    """Ein Vorgang zu einer Einwilligung (``consents``): erteilt oder abgelehnt bzw. widerrufen. Was erklärt wurde,
+    ändert sich nie; nur ``withdrawal`` ordnet ein nachgetragenes Papier neu ein. Der jüngste gültige Eintrag ist der
+    Stand. Bei Papier steht in ``recorded_by_name``, wer erfasst hat, bei der
     Gast-Seite für Minderjährige in ``guardian_name`` die erziehungsberechtigte Person."""
 
     person = models.ForeignKey(
@@ -264,6 +265,8 @@ class ConsentRecord(models.Model):
         TemplateVersion, on_delete=models.PROTECT, related_name="consent_records", verbose_name="Version"
     )
     granted = models.BooleanField("Eingewilligt")
+    # Nein, dem ein gültiges Ja vorausging. Gespeichert, weil die Aufbewahrung dieses Ja später löscht.
+    withdrawal = models.BooleanField("Widerruf", default=False)
     recorded_at = models.DateTimeField("Zeitpunkt")
     recorded_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,

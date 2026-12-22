@@ -147,3 +147,40 @@ def test_paper_retired_consent_only_withdraws(users, turnen):
     assert post(client, made, person, False).status_code == 302
     content = client.get(url(made, person)).content.decode()
     assert "widerrufen" in content and 'name="given_on"' not in content
+
+
+def labels(person, made):
+    """Verlauf, der älteste zuerst."""
+    return [row.label for row in reversed(consents.history(person, [made])[made.pk])]
+
+
+def test_backdated_grant_turns_following_decline_into_withdrawal(users, turnen):
+    made = consent(turnen, [Audience.DEPARTMENT_MEMBERS])
+    backdate(made)
+    person, user = grown(turnen)
+    consents.answer(person, made, False, user, read_version=1)
+    assert labels(person, made) == ["abgelehnt"]
+    consents.record_paper(person, made, True, users["turnen_head"], timezone.localdate() - timedelta(days=5))
+    assert labels(person, made) == ["eingewilligt", "widerrufen"]
+
+
+def test_backdated_decline_takes_over_the_withdrawal(users, turnen):
+    made = consent(turnen, [Audience.DEPARTMENT_MEMBERS])
+    backdate(made)
+    person, user = grown(turnen)
+    head, today = users["turnen_head"], timezone.localdate()
+    consents.record_paper(person, made, True, head, today - timedelta(days=10))
+    consents.answer(person, made, False, user, read_version=1)
+    assert labels(person, made) == ["eingewilligt", "widerrufen"]
+    consents.record_paper(person, made, False, head, today - timedelta(days=5))
+    assert labels(person, made) == ["eingewilligt", "widerrufen", "abgelehnt"]
+
+
+def test_decline_after_content_change_is_no_withdrawal(users, turnen):
+    made = consent(turnen, [Audience.DEPARTMENT_MEMBERS])
+    backdate(made)
+    person, user = grown(turnen)
+    consents.answer(person, made, True, user, read_version=1)
+    catalog.add_version(made, TEXT + " neu", True, None)
+    consents.answer(person, made, False, user, read_version=2)
+    assert labels(person, made) == ["eingewilligt", "abgelehnt"]

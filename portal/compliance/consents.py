@@ -1,14 +1,14 @@
 """Einwilligungen (Spec 5.4): erteilen, ablehnen bzw. widerrufen, auf Papier erfassen und ihr Stand.
 
-Je Vorgang ein Eintrag (``ConsentRecord``), nie geändert. Stand ist der jüngste Eintrag auf der jüngsten Version mit
-geändertem Inhalt oder einer späteren; ältere Einträge zählen dann nicht mehr (offen, „nicht eingewilligt“). Wer für
-eine Person antwortet, regelt dieselbe Regel wie bei Erklärungen (``declarations.answerers``). Ja und Ablehnung nur,
-solange sich die Vorlage an die Person richtet; eine geltende Einwilligung lässt sich immer widerrufen. Keine
-Bestätigung per Mail; das Protokoll nennt nie den Text der Vorlage.
-
-Gäste (ohne Benutzer) antworten auf ihrer Gast-Seite (``guest_consents``, ``answer_as_guest``): nur Vorlagen mit der
-Zielgruppe Gäste, volljährig per Klick, minderjährig oder ohne Geburtsdatum nur mit dem Namen der
-erziehungsberechtigten Person."""
+Je Vorgang ein Eintrag (``ConsentRecord``); Antwort, Version und Zeitpunkt werden nie geändert, nur die Einordnung als
+Widerruf (``withdrawal``) wird bei nachgetragenem Papier neu berechnet. Stand ist der jüngste Eintrag auf der jüngsten
+Version mit geändertem Inhalt oder einer späteren; ältere Einträge zählen dann nicht mehr (offen, „nicht eingewilligt“).
+Wer für eine Person antwortet, regelt dieselbe Regel wie bei Erklärungen (``declarations.answerers``). Ja und Ablehnung
+nur, solange sich die Vorlage an die Person richtet; eine geltende Einwilligung lässt sich immer widerrufen. Keine
+Bestätigung per Mail; das Protokoll nennt nie den Text der Vorlage. Gäste (ohne Benutzer) antworten auf ihrer Gast-Seite
+(``guest_consents``, ``answer_as_guest``): nur Vorlagen mit der Zielgruppe Gäste, volljährig per Klick, minderjährig
+oder ohne Geburtsdatum nur mit dem Namen der erziehungsberechtigten Person.
+"""
 
 from __future__ import annotations
 
@@ -127,31 +127,19 @@ class HistoryRow:
 
 
 def history(person: Person, templates: Sequence[Template]) -> dict[int, list[HistoryRow]]:
-    """Je Vorlage alle Einträge der Person, der neueste zuerst; zwei Abfragen."""
+    """Je Vorlage alle Einträge der Person, der neueste zuerst; eine Abfrage."""
     return {template_id: rows for (_, template_id), rows in histories([person.pk], templates).items()}
 
 
 def histories(person_ids: Collection[int], templates: Sequence[Template]) -> dict[tuple[int, int], list[HistoryRow]]:
-    """Je (Person, Vorlage) alle Einträge, der neueste zuerst; zwei Abfragen. Ein Nein nach einem Ja, das bis dahin
-    galt (kein geänderter Inhalt dazwischen), ist ein Widerruf, sonst eine Ablehnung."""
-    changes: dict[int, list[int]] = {}
-    for template_id, number in TemplateVersion.objects.filter(template__in=templates, content_changed=True).values_list(
-        "template_id", "number"
-    ):
-        changes.setdefault(template_id, []).append(number)
+    """Je (Person, Vorlage) alle Einträge, der neueste zuerst; eine Abfrage. Ob ein Nein ein Widerruf oder eine
+    Ablehnung ist, steht am Eintrag (``_classify``)."""
     found: dict[tuple[int, int], list[HistoryRow]] = {}
-    granted_in: dict[tuple[int, int], int] = {}  # (Person, Vorlage) → Versionsnummer des letzten Ja
     rows = ConsentRecord.objects.filter(person_id__in=person_ids, version__template__in=templates)
     for row in rows.select_related("version").order_by("recorded_at", "pk"):
-        key, number = (row.person_id, row.version.template_id), row.version.number
-        if row.granted:
-            label = "eingewilligt"
-            granted_in[key] = number
-        else:
-            since = granted_in.pop(key, None)
-            stood = since is not None and not any(since < n <= number for n in changes.get(key[1], []))
-            label = "widerrufen" if stood else "abgelehnt"
-        found.setdefault(key, []).insert(0, HistoryRow(row, label))
+        no = "widerrufen" if row.withdrawal else "abgelehnt"
+        label = "eingewilligt" if row.granted else no
+        found.setdefault((row.person_id, row.version.template_id), []).insert(0, HistoryRow(row, label))
     return found
 
 
@@ -197,6 +185,27 @@ def my_consents(person: Person, today: date | None = None) -> list[MyConsent]:
 # Erteilen, ablehnen, widerrufen
 
 
+def _classify(record: ConsentRecord) -> None:
+    """``withdrawal`` für den neuen Eintrag und den direkt folgenden setzen (nachgetragenes Papier schiebt sich
+    dazwischen): Widerruf ist ein Nein, dem unmittelbar ein Ja vorausgeht, das bis dahin galt. Betrachtet werden nur
+    Einträge mit demselben Textstand, also ohne geänderten Inhalt dazwischen."""
+    template = record.version.template
+    changes = list(template.versions.filter(content_changed=True).values_list("number", flat=True))
+
+    def text_state(row: ConsentRecord) -> int:
+        return sum(number <= row.version.number for number in changes)
+
+    rows = ConsentRecord.objects.filter(person_id=record.person_id, version__template=template)
+    ordered = rows.select_related("version").order_by("recorded_at", "pk")
+    same = [row for row in ordered if text_state(row) == text_state(record)]
+    index = next(i for i, row in enumerate(same) if row.pk == record.pk)
+    before = same[index - 1] if index else None
+    record.withdrawal = not record.granted and before is not None and before.granted
+    ConsentRecord.objects.filter(pk=record.pk).update(withdrawal=record.withdrawal)
+    for after in same[index + 1 : index + 2]:
+        ConsentRecord.objects.filter(pk=after.pk).update(withdrawal=not after.granted and record.granted)
+
+
 @transaction.atomic
 def answer(person: Person, template: Template, granted: bool, by: Any, *, read_version: int) -> ConsentRecord:
     """Im Portal einwilligen oder ablehnen bzw. widerrufen. ``read_version`` ist die angezeigte Nummer: Kam
@@ -223,6 +232,7 @@ def answer(person: Person, template: Template, granted: bool, by: Any, *, read_v
         recorded_by_name=str(people_rights.person_of(by)),
         channel=Channel.PORTAL,
     )
+    _classify(record)
     _log(record, stands, by)
     return record
 
@@ -253,6 +263,7 @@ def record_paper(person: Person, template: Template, granted: bool, by: Any, giv
         recorded_by_name=str(people_rights.person_of(by) or by),
         channel=Channel.PAPER,
     )
+    _classify(record)
     record.standing_note = _standing_note(record)
     # Widerrufen ist nur etwas, wenn der neue Eintrag der Stand wird.
     _log(record, stands and not record.standing_note, by, record.standing_note)
@@ -349,6 +360,7 @@ def answer_as_guest(
         channel=Channel.GUEST_PAGE,
         guardian_name=guardian,
     )
+    _classify(record)
     _log(record, stands, None)
     return record
 
@@ -372,3 +384,26 @@ def _log(record: ConsentRecord, stood: bool, by: Any, note: str = "") -> None:
         actor=by,
         person_id=record.person_id,
     )
+
+
+# Auskunft
+
+
+def export_person(person: Any) -> list[dict[str, Any]]:
+    """Alle Einträge der Person, der älteste zuerst, ohne den Text der Vorlage. „Erziehungsberechtigt“ nur, wenn auf
+    der Gast-Seite für eine minderjährige Person geantwortet wurde."""
+    rows = ConsentRecord.objects.filter(person=person).select_related("version__template")
+    exported = []
+    for row in rows.order_by("recorded_at", "pk"):
+        entry: dict[str, Any] = {
+            "Vorlage": row.version.template.name,
+            "Version": row.version.number,
+            "Eingewilligt": "Ja" if row.granted else "Nein",
+            "Am": timezone.localtime(row.recorded_at).isoformat(),
+            "Weg": row.get_channel_display(),
+            "Erfasst von": row.recorded_by_name,
+        }
+        if row.guardian_name:
+            entry["Erziehungsberechtigt"] = row.guardian_name
+        exported.append(entry)
+    return exported

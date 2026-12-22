@@ -171,6 +171,7 @@ class ConsentRecordAdmin(ReadOnlyAdmin):
         "person",
         "version",
         "granted",
+        "withdrawal",
         "recorded_at",
         "recorded_by",
         "recorded_by_name",
