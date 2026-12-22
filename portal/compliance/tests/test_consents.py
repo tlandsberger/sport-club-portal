@@ -376,10 +376,10 @@ def test_consents_not_in_trainer_hints(turnen):
 
 
 def test_consents_not_in_trainer_views(client_for, users, turnen, child):
-    """Bis zur eigenen Darstellung erscheinen Einwilligungen nicht in der Übersicht; Erinnerungen und Hinweise
-    fragen nur die Arten für Übungsleiter ab."""
+    """Die Übersicht zeigt Einwilligungen mit eigener Darstellung; Hinweise und die Erinnerungen an Fehlendes fragen
+    nur die Arten für Übungsleiter ab."""
     made = consent(turnen, [Audience.DEPARTMENT_MEMBERS, Audience.TRAINERS])
     response = client_for("turnen_head").get(reverse("compliance_overview", args=[turnen.pk]))
-    assert response.status_code == 200 and made.name not in response.content.decode()
+    assert response.status_code == 200 and made.name in response.content.decode()
     assert not [e for e in status.for_templates(kinds=status.TRAINER_KINDS) if e.template.pk == made.pk]
     assert {e.template.pk for e in status.for_templates()} == {made.pk}

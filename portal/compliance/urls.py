@@ -23,6 +23,11 @@ urlpatterns = [
     path("nachweise/eintrag/<int:pk>/ablehnen/", views.proof_reject, name="compliance_proof_reject"),
     path("nachweise/uebersicht/", views.overview_start, name="compliance_overview_start"),
     path("nachweise/uebersicht/<str:scope>/", views.overview_page, name="compliance_overview"),
+    path(
+        "einwilligungen/papier/<int:template_pk>/<int:person_pk>/",
+        views.consent_paper,
+        name="compliance_consent_paper",
+    ),
     path("einwilligungen/<int:person_pk>/<int:template_pk>/", views.consent, name="compliance_consent"),
     path("vorlagen/", views.templates_start, name="compliance_start"),
     # Vor den Veranstalter-Pfaden, sonst passte „eintrag“ als Veranstalter.

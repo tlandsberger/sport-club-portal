@@ -27,7 +27,15 @@ from portal.people import rights as people_rights
 from portal.people.models import Person
 
 from . import catalog, consents, declarations, overview, proofs, rights, status
-from .forms import AcceptForm, PaperForm, ProofForm, RejectForm, TemplateForm, VersionForm
+from .forms import (
+    AcceptForm,
+    ConsentPaperForm,
+    PaperForm,
+    ProofForm,
+    RejectForm,
+    TemplateForm,
+    VersionForm,
+)
 from .models import Audience, Declaration, Feature, Kind, Proof, ProofStatus, Template, TemplateVersion
 
 
@@ -530,6 +538,57 @@ def consent(request: HttpRequest, person_pk: int, template_pk: int) -> HttpRespo
             "url": url,
             "back": reverse("people:my_data") + f"?person={person.pk}#einwilligungen",
             "menu_url_name": "people:my_data",
+        },
+    )
+
+
+@login_required
+def consent_paper(request: HttpRequest, template_pk: int, person_pk: int) -> HttpResponse:
+    """Für Leiter und Administratoren: Einwilligung oder Widerruf auf Papier erfassen, darunter der Verlauf."""
+    template = get_object_or_404(Template.objects.select_related("department"), pk=template_pk, kind=Kind.CONSENT)
+    person = get_object_or_404(Person, pk=person_pk)
+    # Erst die Sicht (404), dann das Recht (403), dann der Service.
+    allowed = rights.can_record_consent(request.user, template, person)
+    if not (
+        allowed or person in visibility.own_persons(request.user) or people_rights.can_view_person(request.user, person)
+    ):
+        raise Http404
+    if not allowed:
+        raise PermissionDenied
+    entry = consents.entry_for(person, template)
+    rows = consents.history(person, [template]).get(template.pk, [])
+    if entry is None and not rows:
+        raise Http404
+    record = consents.current([person.pk], [template])[(person.pk, template.pk)]
+    # Nicht mehr abgefragt: nur eine geltende Einwilligung lässt sich noch widerrufen.
+    retired = entry is None and record is not None and record.granted
+    form = None
+    if entry is not None or retired:
+        form = ConsentPaperForm(request.POST or None, retired=retired)
+    overview_url = _overview_url(request)
+    url = reverse("compliance_consent_paper", args=[template.pk, person.pk]) + _next_query(overview_url)
+    if request.method == "POST":
+        if form is None:
+            raise Http404
+        if form.is_valid():
+            data = form.cleaned_data
+            try:
+                record = consents.record_paper(person, template, data["granted"] == "1", request.user, data["given_on"])
+            except consents.ConsentError as problem:
+                form.add_error(None, str(problem))
+            else:
+                messages.success(request, f"Einwilligung „{template}“ für {person} erfasst{record.standing_note}.")
+                return redirect(url)
+    return render(
+        request,
+        "compliance/consent_paper.html",
+        {
+            "template": template,
+            "person": person,
+            "form": form,
+            "rows": rows,
+            "back_to_person": people_rights.can_view_person(request.user, person),
+            "overview_url": overview_url,
         },
     )
 

@@ -63,6 +63,20 @@ def current(person_ids: Collection[int], templates: Sequence[Template]) -> dict[
     return found
 
 
+def standing_grants(templates: Sequence[Template]) -> dict[tuple[int, int], ConsentRecord]:
+    """Alle geltenden Einwilligungen zu den Vorlagen als (Vorlage, Person) → Eintrag, auch von Personen, die nicht
+    mehr gefragt werden. Drei Abfragen."""
+    persons = ConsentRecord.objects.filter(version__template__in=templates).values_list("person_id", flat=True)
+    person_ids = set(persons.order_by().distinct())
+    if not person_ids:
+        return {}
+    return {
+        (template_id, person_id): record
+        for (person_id, template_id), record in current(person_ids, templates).items()
+        if record is not None and record.granted
+    }
+
+
 def answers(
     templates: Sequence[Template], person_ids: Collection[int], today: date
 ) -> dict[tuple[int, int], status.Answer]:
@@ -113,26 +127,31 @@ class HistoryRow:
 
 
 def history(person: Person, templates: Sequence[Template]) -> dict[int, list[HistoryRow]]:
-    """Je Vorlage alle Einträge der Person, der neueste zuerst; zwei Abfragen. Ein Nein nach einem Ja, das bis
-    dahin galt (kein geänderter Inhalt dazwischen), ist ein Widerruf, sonst eine Ablehnung."""
+    """Je Vorlage alle Einträge der Person, der neueste zuerst; zwei Abfragen."""
+    return {template_id: rows for (_, template_id), rows in histories([person.pk], templates).items()}
+
+
+def histories(person_ids: Collection[int], templates: Sequence[Template]) -> dict[tuple[int, int], list[HistoryRow]]:
+    """Je (Person, Vorlage) alle Einträge, der neueste zuerst; zwei Abfragen. Ein Nein nach einem Ja, das bis dahin
+    galt (kein geänderter Inhalt dazwischen), ist ein Widerruf, sonst eine Ablehnung."""
     changes: dict[int, list[int]] = {}
     for template_id, number in TemplateVersion.objects.filter(template__in=templates, content_changed=True).values_list(
         "template_id", "number"
     ):
         changes.setdefault(template_id, []).append(number)
-    found: dict[int, list[HistoryRow]] = {}
-    granted_in: dict[int, int] = {}  # Vorlage → Versionsnummer des letzten Ja
-    rows = ConsentRecord.objects.filter(person=person, version__template__in=templates)
+    found: dict[tuple[int, int], list[HistoryRow]] = {}
+    granted_in: dict[tuple[int, int], int] = {}  # (Person, Vorlage) → Versionsnummer des letzten Ja
+    rows = ConsentRecord.objects.filter(person_id__in=person_ids, version__template__in=templates)
     for row in rows.select_related("version").order_by("recorded_at", "pk"):
-        template_id, number = row.version.template_id, row.version.number
+        key, number = (row.person_id, row.version.template_id), row.version.number
         if row.granted:
             label = "eingewilligt"
-            granted_in[template_id] = number
+            granted_in[key] = number
         else:
-            since = granted_in.pop(template_id, None)
-            stood = since is not None and not any(since < n <= number for n in changes.get(template_id, []))
+            since = granted_in.pop(key, None)
+            stood = since is not None and not any(since < n <= number for n in changes.get(key[1], []))
             label = "widerrufen" if stood else "abgelehnt"
-        found.setdefault(template_id, []).insert(0, HistoryRow(row, label))
+        found.setdefault(key, []).insert(0, HistoryRow(row, label))
     return found
 
 
@@ -212,7 +231,8 @@ def answer(person: Person, template: Template, granted: bool, by: Any, *, read_v
 def record_paper(person: Person, template: Template, granted: bool, by: Any, given_on: date) -> ConsentRecord:
     """Auf Papier erteilte oder widerrufene Einwilligung nachtragen. Sie gilt für die Version, die am Tag der
     Unterschrift aktuell war (älter als das Portal: die erste); vor einem späteren geänderten Inhalt zählt sie
-    nicht mehr. Zeitpunkt ist der Tag der Unterschrift, bei heute der Moment der Erfassung."""
+    nicht mehr. Zeitpunkt ist der Tag der Unterschrift, bei heute der Moment der Erfassung. Wird der Eintrag nicht
+    der Stand, steht der Grund in ``standing_note`` (nicht gespeichert)."""
     if not rights.can_record_consent(by, template, person):
         raise PermissionDenied
     today = timezone.localdate()
@@ -233,8 +253,21 @@ def record_paper(person: Person, template: Template, granted: bool, by: Any, giv
         recorded_by_name=str(people_rights.person_of(by) or by),
         channel=Channel.PAPER,
     )
-    _log(record, stands, by)
+    record.standing_note = _standing_note(record)
+    # Widerrufen ist nur etwas, wenn der neue Eintrag der Stand wird.
+    _log(record, stands and not record.standing_note, by, record.standing_note)
     return record
+
+
+def _standing_note(record: ConsentRecord) -> str:
+    """Zusatz für Protokoll und Meldung, wenn ein nachgetragener Eintrag nicht der Stand ist, sonst leer."""
+    template = record.version.template
+    latest = current([record.person_id], [template])[(record.person_id, template.pk)]
+    if latest is not None and latest.pk == record.pk:
+        return ""
+    if record.version.number < catalog.content_since([template]).get(template.pk, 0):
+        return " (gilt nicht als Stand, der Text hat sich seither geändert)"
+    return " (gilt nicht als Stand, es gibt einen jüngeren Eintrag)"
 
 
 # Gast-Seite
@@ -320,7 +353,7 @@ def answer_as_guest(
     return record
 
 
-def _log(record: ConsentRecord, stood: bool, by: Any) -> None:
+def _log(record: ConsentRecord, stood: bool, by: Any, note: str = "") -> None:
     """Ein Nein nach gültigem Ja ist ein Widerruf, sonst eine Ablehnung."""
     if record.granted:
         action, verb = "consent_grant", "erteilt"
@@ -334,7 +367,8 @@ def _log(record: ConsentRecord, stood: bool, by: Any) -> None:
         action,
         f"{record.person}: Einwilligung „{version.template}“ (Version {version.number}) {verb}"
         + (paper if record.channel == Channel.PAPER else "")
-        + (" (auf der Gast-Seite)" if record.channel == Channel.GUEST_PAGE else ""),
+        + (" (auf der Gast-Seite)" if record.channel == Channel.GUEST_PAGE else "")
+        + note,
         actor=by,
         person_id=record.person_id,
     )

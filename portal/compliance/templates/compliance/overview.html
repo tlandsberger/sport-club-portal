@@ -2,7 +2,7 @@
 {% load events %}
 {% block title %}Übersicht Nachweise – {{ department|organizer_name }}{% endblock %}
 {% block heading %}Übersicht Nachweise – {{ department|organizer_name }}{% endblock %}
-{% block intro %}Stand der Erklärungen und Nachweise, die von den Übungsleitern verlangt werden.{% endblock %}
+{% block intro %}Stand der Erklärungen und Nachweise der Übungsleiter und der Einwilligungen.{% endblock %}
 {% block page %}
 <div class="flex flex-col gap-6">
   {% if organizers %}
@@ -17,8 +17,17 @@
     <div class="flex flex-wrap items-center gap-2">
       <h2 class="card-title" id="h-vorlage-{{ row.template.pk }}">{{ row.template.name }}</h2>
       <span class="badge badge-ghost badge-sm">{{ row.template.get_kind_display }}</span>
+      {% if not row.template.is_active %}<span class="badge badge-ghost badge-sm">inaktiv</span>{% endif %}
       {% if department and not row.template.department_id %}<span class="badge badge-ghost badge-sm">{{ None|organizer_name }}</span>{% endif %}
     </div>
+    {% if row.template.is_active %}
+    {% if row.template.kind == "consent" %}
+    <dl class="grid grid-cols-3 gap-2 text-sm sm:grid-cols-5">
+      <div><dt class="text-base-content/70">eingewilligt</dt><dd class="font-semibold">{{ row.counts.granted }}</dd></div>
+      <div><dt class="text-base-content/70">abgelehnt</dt><dd class="font-semibold">{{ row.counts.declined }}</dd></div>
+      <div><dt class="text-base-content/70">offen</dt><dd class="font-semibold">{{ row.counts.open }}</dd></div>
+    </dl>
+    {% else %}
     <dl class="grid grid-cols-3 gap-2 text-sm sm:grid-cols-5">
       <div><dt class="text-base-content/70">offen</dt><dd class="font-semibold">{{ row.counts.open }}</dd></div>
       <div><dt class="text-base-content/70">eingereicht</dt><dd class="font-semibold">{{ row.counts.pending }}</dd></div>
@@ -26,6 +35,8 @@
       <div><dt class="text-base-content/70">gültig</dt><dd class="font-semibold">{{ row.counts.valid }}</dd></div>
       <div><dt class="text-base-content/70">abgelehnt</dt><dd class="font-semibold">{{ row.counts.rejected }}</dd></div>
     </dl>
+    {% endif %}
+    {% endif %}
     {% if row.persons %}
     <details class="collapse collapse-arrow bg-base-200">
       <summary class="collapse-title font-semibold">Personen ({{ row.persons|length }})<span class="sr-only">: {{ row.template.name }}</span></summary>
@@ -36,11 +47,18 @@
           <li class="list-row items-center px-0 max-sm:flex max-sm:flex-wrap">
             <div class="list-col-grow">
               <span class="font-semibold">{{ entry.person.display_name }}</span>
+              {% if row.template.kind == "consent" %}
+              {% include "compliance/_consent_state.html" with state=line.label %}
+              {% with record=line.record %}{% if record %}<div class="text-sm text-base-content/70">{% if entry.state == "open" %}Eintrag vom {{ record.recorded_at|date:"d.m.Y" }} {{ record.get_channel_display }} gilt nicht mehr, weil sich der Text geändert hat{% else %}{{ record.recorded_at|date:"d.m.Y" }} {{ record.get_channel_display }}{% endif %}</div>{% endif %}{% endwith %}
+              {% else %}
               {% include "compliance/_proof_state.html" with state=entry.state %}
+              {% endif %}
               {% if entry.valid_until %}<div class="text-sm text-base-content/70">gültig bis {{ entry.valid_until|date:"d.m.Y" }}</div>{% endif %}
             </div>
             {% if line.may_record %}
-            {% if row.template.kind == "declaration" %}
+            {% if row.template.kind == "consent" %}
+            <a class="btn btn-sm" href="{% url 'compliance_consent_paper' row.template.pk entry.person.pk %}?next={{ request.path|urlencode }}">Auf Papier erfassen<span class="sr-only">: {{ row.template.name }} ({{ entry.person.display_name }})</span></a>
+            {% elif row.template.kind == "declaration" %}
             <a class="btn btn-sm" href="{% url 'compliance_declaration_paper' row.template.pk entry.person.pk %}?next={{ request.path|urlencode }}">{% if entry.state == "valid" %}Einträge ansehen{% else %}Auf Papier erfassen{% endif %}<span class="sr-only">: {{ row.template.name }} ({{ entry.person.display_name }})</span></a>
             {% elif entry.state == "pending" %}
             <a class="btn btn-sm" href="{% url 'compliance_proof_detail' entry.answer.pk %}">Prüfen<span class="sr-only">: {{ row.template.name }} ({{ entry.person.display_name }})</span></a>
@@ -54,8 +72,28 @@
         </ul>
       </div>
     </details>
-    {% else %}
+    {% elif row.template.is_active %}
     <p class="text-sm text-base-content/70">Zurzeit verlangt diese Vorlage von niemandem etwas.</p>
+    {% endif %}
+    {% if row.retired %}
+    <details class="collapse collapse-arrow bg-base-200">
+      <summary class="collapse-title font-semibold">Nicht mehr abgefragt ({{ row.retired|length }})<span class="sr-only">: {{ row.template.name }}</span></summary>
+      <div class="collapse-content">
+        <p class="text-sm text-base-content/70">Diese Einwilligungen gelten noch. Du kannst einen Widerruf auf Papier nachtragen.</p>
+        <ul class="list">
+          {% for line in row.retired %}
+          <li class="list-row items-center px-0 max-sm:flex max-sm:flex-wrap">
+            <div class="list-col-grow">
+              <span class="font-semibold">{{ line.entry.person.display_name }}</span>
+              {% include "compliance/_consent_state.html" with state=line.label %}
+              <div class="text-sm text-base-content/70">{{ line.record.recorded_at|date:"d.m.Y" }} {{ line.record.get_channel_display }}</div>
+            </div>
+            <a class="btn btn-sm" href="{% url 'compliance_consent_paper' row.template.pk line.entry.person.pk %}?next={{ request.path|urlencode }}">Widerruf erfassen<span class="sr-only">: {{ row.template.name }} ({{ line.entry.person.display_name }})</span></a>
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+    </details>
     {% endif %}
   </div></section>
   {% empty %}

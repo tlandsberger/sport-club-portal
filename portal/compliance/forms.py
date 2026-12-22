@@ -103,6 +103,21 @@ class PaperForm(forms.Form):
     )
 
 
+class ConsentPaperForm(PaperForm):
+    """Einwilligung oder Widerruf auf Papier; ``retired``: nicht mehr abgefragt, nur noch widerrufen."""
+
+    granted = forms.ChoiceField(
+        label="Entscheidung",
+        choices=[("1", "Ja, eingewilligt"), ("0", "Nein, abgelehnt oder widerrufen")],
+        widget=forms.RadioSelect,
+    )
+
+    def __init__(self, *args: Any, retired: bool = False, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        if retired:
+            self.fields["granted"].choices = [("0", "Nein, widerrufen")]  # type: ignore[attr-defined]
+
+
 class VersionForm(forms.Form):
     text = forms.CharField(label="Text", widget=forms.Textarea(attrs={"rows": 12}))
     content_changed = forms.BooleanField(label="Inhalt geändert – alle müssen neu antworten", required=False)

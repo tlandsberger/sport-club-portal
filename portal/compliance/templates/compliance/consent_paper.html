@@ -1,0 +1,34 @@
+{% extends "layouts/page.html" %}
+{% load events %}
+{% block title %}{{ template.name }} – {{ person.display_name }}{% endblock %}
+{% block width %}narrow{% endblock %}
+{% block back_url %}{% if overview_url %}{{ overview_url }}{% elif back_to_person %}{% url 'people:detail' person.pk %}{% else %}{% url 'home' %}{% endif %}{% endblock %}
+{% block back_label %}{% if overview_url %}Übersicht Nachweise{% elif back_to_person %}{{ person.display_name }}{% else %}Start{% endif %}{% endblock %}
+{% block heading %}{{ template.name }}{% endblock %}
+{% block intro %}Einwilligung für {{ person.display_name }} · {{ template.department|organizer_name }}. Trage nach, was auf Papier erteilt oder widerrufen wurde.{% endblock %}
+{% block page %}
+<div class="flex flex-col gap-6">
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-verlauf"><div class="card-body">
+    <h2 class="card-title" id="h-verlauf">Verlauf</h2>
+    {% if rows %}
+    <ul class="list">
+      {% for row in rows %}
+      <li class="list-row items-center px-0 max-sm:flex max-sm:flex-wrap">
+        <div class="list-col-grow">{{ row.record.recorded_at|date:"d.m.Y" }} · Version {{ row.record.version.number }} · {{ row.record.get_channel_display }}{% if row.record.channel == "paper" %}, erfasst von {{ row.record.recorded_by_name }}{% elif row.record.guardian_name %}, {{ row.record.guardian_name }} (erziehungsberechtigt){% else %} von {{ row.record.recorded_by_name }}{% endif %}</div>
+        {% include "compliance/_consent_state.html" with state=row.label %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}<p class="text-base-content/70">Noch kein Eintrag.</p>{% endif %}
+  </div></section>
+  {% if form %}
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-erfassen"><div class="card-body">
+    <h2 class="card-title" id="h-erfassen">Auf Papier erfassen</h2>
+    <form method="post" class="flex flex-col gap-4" novalidate>{% csrf_token %}
+      {{ form }}
+      <div><button type="submit" class="btn btn-primary">Erfassen</button></div>
+    </form>
+  </div></section>
+  {% endif %}
+</div>
+{% endblock %}

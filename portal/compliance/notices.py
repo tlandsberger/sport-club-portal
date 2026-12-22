@@ -4,7 +4,9 @@ Empfänger sind die, die für die Person antworten (``declarations.answerers``),
 
 - ``daily`` (Zeitplaner, 9 bis 20 Uhr Ortszeit): fehlend (je Vorlage, Person und Monat einmal), neue Fassung einer
   abgegebenen Erklärung (je Version einmal und nur, solange sie jünger als 60 Tage ist; im selben Monat nicht
-  zusätzlich „fehlt“), läuft ab (je Frist einmal). Nach einem vollständigen Lauf ist der Tag erledigt (Cache).
+  zusätzlich „fehlt“), läuft ab (je Frist einmal). Einwilligungen fehlen nie; nur wenn eine neue Version mit
+  geändertem Inhalt (jünger als 60 Tage) eine frühere Antwort (Ja oder Nein) aufhebt, einmal je Version. Nach einem
+  vollständigen Lauf ist der Tag erledigt (Cache).
 - ``weekly`` (montags 9 bis 20 Uhr): je Prüfer eine Sammelnachricht über offene Prüfungen und fehlende Nachweise
   seines Bereichs.
 - ``coming_of_age`` (9 bis 20 Uhr): am 18. Geburtstag „Prüfe deine Einwilligungen“ an die Person selbst, wenn sie
@@ -37,7 +39,7 @@ from portal.people import services as people
 from portal.people.models import Person
 
 from . import audience, declarations, rights, status
-from .models import Declaration, Kind, Proof, ProofReview, ProofStatus, TemplateVersion
+from .models import ConsentRecord, Declaration, Kind, Proof, ProofReview, ProofStatus, TemplateVersion
 
 KIND = "compliance"
 FIRST_HOUR, END_HOUR = 9, 20
@@ -143,6 +145,7 @@ def daily(now: datetime | None = None) -> None:
     if cache.get(done):
         return
     _remind(local)
+    _remind_consents(local)
     cache.set(done, True, timeout=24 * 60 * 60)
 
 
@@ -196,6 +199,62 @@ def _remind(local: datetime) -> None:
                 title=title,
                 body=body,
                 url=url,
+                mail_prefix=prefix(template.department),
+                department=template.department,
+            )
+
+
+def _reopened(now: datetime) -> list[tuple[status.Entry, int]]:
+    """Offene Einwilligungen, die vor einer neuen Version mit geändertem Inhalt beantwortet waren (Ja oder Nein,
+    Ruling R8), je mit der ID dieser Version, solange sie jünger als ``VERSION_DAYS`` ist. Feste Zahl Abfragen."""
+    changed = {
+        version.template_id: version
+        for version in TemplateVersion.objects.filter(
+            template__kind=Kind.CONSENT,
+            template__is_active=True,
+            content_changed=True,
+            number__gt=1,
+            created_at__gt=now - timedelta(days=VERSION_DAYS),
+        )
+        .select_related("template")
+        .order_by("number")
+    }
+    if not changed:
+        return []
+    templates = [version.template for version in changed.values()]
+    open_ = [e for e in status.for_templates(templates, now.date()) if e.state == status.State.OPEN]
+    if not open_:
+        return []
+    answered = set(
+        ConsentRecord.objects.filter(
+            version__template__in=templates, person_id__in={e.person.pk for e in open_}
+        ).values_list("person_id", "version__template_id", "version__number")
+    )
+    before = {(person, template) for person, template, number in answered if number < changed[template].number}
+    return [(e, changed[e.template.pk].pk) for e in open_ if (e.person.pk, e.template.pk) in before]
+
+
+def _remind_consents(local: datetime) -> None:
+    reopened = _reopened(local)
+    if not reopened:
+        return
+    sent = _sent(Q(key__startswith="compliance-consent-"))
+    users = declarations.answerers_of({entry.person.pk for entry, _ in reopened})
+    prefix = _branding()
+    for entry, version in reopened:
+        template, person = entry.template, entry.person
+        for user in users.get(person.pk, []):
+            key = f"compliance-consent-{version}-{person.pk}:{user.pk}"
+            if key in sent:
+                continue
+            whose = "" if user.person_id == person.pk else f" ({person})"
+            notifications.notify(
+                user,
+                key=key,
+                kind=KIND,
+                title=f"Einwilligung geändert: {template}{whose}",
+                body=f"Die Einwilligung „{template}“ wurde geändert. Bitte entscheide neu.",
+                url=reverse("compliance_consent", args=[person.pk, template.pk]),
                 mail_prefix=prefix(template.department),
                 department=template.department,
             )

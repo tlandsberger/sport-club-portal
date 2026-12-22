@@ -250,7 +250,11 @@ async function proofPages(page: Page): Promise<Entry[]> {
   const open = DEMO.athleticsAdmin.name;
   const paper = await hrefOf(page.locator('a[href*="/papier/"]').filter({ hasText: `Ehrenkodex (${open})` }));
   const record = await hrefOf(page.locator("a").filter({ hasText: `Erweitertes Führungszeugnis (${open})` }));
+  const consent = await hrefOf(
+    page.locator('a[href*="/einwilligungen/papier/"]').filter({ hasText: "Fotos und Veröffentlichung" }).first(),
+  );
   return [
+    { path: consent, heading: "Fotos und Veröffentlichung" },
     { path: "/nachweise/pruefen/", heading: "Nachweise prüfen" },
     { path: detail, heading: "Erste-Hilfe-Kurs" },
     { path: overview, heading: /^Übersicht Nachweise – / },

@@ -277,6 +277,9 @@ class ConsentRecord(models.Model):
     channel = models.CharField("Weg", max_length=20, choices=Channel, default=Channel.PORTAL)
     guardian_name = models.CharField("Erziehungsberechtigte Person", max_length=200, blank=True)
 
+    # Nicht gespeichert: warum ein gerade nachgetragener Eintrag nicht der Stand ist (``consents.record_paper``).
+    standing_note: str = ""
+
     class Meta:
         ordering = ["-recorded_at", "-pk"]
         verbose_name = "Einwilligung"
