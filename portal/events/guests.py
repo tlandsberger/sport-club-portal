@@ -60,7 +60,7 @@ from portal.people.models import (
     RoleKind,
 )
 
-from . import guest_mail, hooks, registration
+from . import guest_mail, hooks, registration, targeting
 from .models import (
     Event,
     GuestProfile,
@@ -402,10 +402,34 @@ def needs_confirmation(profile: GuestProfile) -> bool:
     return Participation.objects.filter(person_id=profile.person_id, status=ParticipationStatus.PENDING).exists()
 
 
+def page_open(profile: GuestProfile) -> bool:
+    """Gilt die Gast-Seite noch (Ruling R18)? Nur, solange die Daten der Person als Gastdaten gepflegt werden
+    (``editable_ids``). Ist sie inzwischen Mitglied, hat einen Benutzer, eine offene Einladung oder eine andere Rolle,
+    zeigt die Seite nur den Hinweis, sich im Portal anzumelden – ohne Termine, Daten oder Aktionen."""
+    return profile.person_id in editable_ids([profile.person_id])
+
+
+def guest_organizer_q(person_id: int, prefix: str = "occurrence__event__") -> Q:
+    """Filter auf Veranstaltungen der Veranstalter, bei denen die Person (noch) die Rolle Gast hat; ``prefix`` führt
+    vom gefilterten Modell zur Veranstaltung."""
+    departments = set(
+        RoleAssignment.objects.filter(person_id=person_id, kind=RoleKind.GUEST).values_list("department_id", flat=True)
+    )
+    query = Q(**{f"{prefix}department_id__in": [item for item in departments if item is not None]})
+    if None in departments:
+        query |= Q(**{f"{prefix}department__isnull": True})
+    return query
+
+
 def page_participations(profile: GuestProfile) -> list[Participation]:
-    """Alle Teilnahmen des Gastes ohne Funktion, kommende zuerst (die Gast-Seite zeigt auch unbestätigte)."""
-    rows = Participation.objects.filter(person_id=profile.person_id, function__isnull=True).select_related(
-        "occurrence__event__department"
+    """Kommende Teilnahmen des Gastes ohne Funktion bei Veranstaltern, bei denen er Gast ist, die nächste zuerst (die
+    Gast-Seite zeigt auch unbestätigte). Gilt die Seite nicht mehr (``page_open``), keine."""
+    if not page_open(profile):
+        return []
+    rows = (
+        Participation.objects.filter(person_id=profile.person_id, function__isnull=True)
+        .filter(guest_organizer_q(profile.person_id))
+        .select_related("occurrence__event__department")
     )
     now = timezone.now()
     upcoming = [row for row in rows if row.occurrence.ends_at > now]
@@ -421,24 +445,34 @@ def can_cancel(participation: Participation) -> bool:
     return registration.can_self_unregister(participation.occurrence)
 
 
-def further_occurrences(profile: GuestProfile) -> list[Occurrence]:
-    """Weitere offene Termine der Veranstaltungen, zu denen der Gast angemeldet ist: Anmeldezeitraum offen, nicht
-    abgesagt, ohne aktive Teilnahme und passend zur Zielgruppe (``registration.check_guest_register``)."""
-    person = profile.person
+def _further_candidates(person: Person) -> QuerySet[Occurrence]:
+    """Kommende, nicht abgesagte Termine der Veranstaltungen, zu denen der Gast angemeldet ist, bei „Gäste
+    willkommen“ und aktivem Veranstalter, ohne aktive Teilnahme des Gastes."""
     events = Participation.objects.filter(person=person).values("occurrence__event_id")
-    now = timezone.now()
-    found = (
+    return (
         Occurrence.objects.select_related("event__department")
-        .filter(event_id__in=events, event__guests_welcome=True, cancelled_at__isnull=True, ends_at__gt=now)
+        .filter(event_id__in=events, event__guests_welcome=True, cancelled_at__isnull=True, ends_at__gt=timezone.now())
+        .exclude(event__department__is_active=False)
         .exclude(
             Exists(Participation.objects.filter(occurrence=OuterRef("pk"), person=person, status__in=ACTIVE_STATUSES))
         )
         .order_by("starts_at", "pk")
     )
+
+
+def further_occurrences(profile: GuestProfile) -> list[Occurrence]:
+    """Weitere offene Termine der Veranstaltungen, zu denen der Gast angemeldet ist: Anmeldezeitraum offen, nicht
+    abgesagt, ohne aktive Teilnahme und passend zur Zielgruppe (``registration.check_guest_register``). Ein
+    gemeinsamer ``MatchContext`` für alle Kandidaten: feste Zahl Abfragen, unabhängig von der Zahl der Termine."""
+    if not page_open(profile):
+        return []
+    person = profile.person
+    candidates = list(_further_candidates(person)[: SIGNUP_SHOWN * 2])
+    ctx = targeting.MatchContext.build([person], candidates)
     result = []
-    for occurrence in found[: SIGNUP_SHOWN * 2]:
+    for occurrence in candidates:
         try:
-            registration.check_guest_register(occurrence, person)
+            registration.check_guest_register(occurrence, person, ctx=ctx, check_active=False)
         except registration.RegistrationError:
             continue
         result.append(occurrence)
@@ -450,7 +484,9 @@ def further_occurrences(profile: GuestProfile) -> list[Occurrence]:
 def confirm(profile: GuestProfile) -> list[Participation]:
     """„Anmeldung bestätigen“ (nur per POST): ``confirmed_at`` setzen und die unbestätigten Teilnahmen in Reihenfolge
     der Anmeldung übernehmen (angemeldet oder Warteliste). Danach „Angemeldet“ mit Kalenderdatei. Ein zweites
-    Bestätigen ändert nichts."""
+    Bestätigen ändert nichts. Gilt die Seite nicht mehr (``page_open``), 404."""
+    if not page_open(profile):
+        raise Http404
     with transaction.atomic():
         profile = GuestProfile.objects.select_for_update().select_related("person").get(pk=profile.pk)
         if not needs_confirmation(profile):
@@ -479,11 +515,19 @@ def confirm(profile: GuestProfile) -> list[Participation]:
 
 
 def _own_row(profile: GuestProfile, participation_id: Any) -> Participation:
+    """Eigene Teilnahme ohne Funktion bei einem Veranstalter, bei dem die Person Gast ist; sonst und bei nicht mehr
+    gültiger Seite 404."""
+    if not page_open(profile):
+        raise Http404
     try:
         pk = int(participation_id)
     except TypeError, ValueError:
         raise Http404 from None
-    row = Participation.objects.filter(pk=pk, person_id=profile.person_id, function__isnull=True).first()
+    row = (
+        Participation.objects.filter(pk=pk, person_id=profile.person_id, function__isnull=True)
+        .filter(guest_organizer_q(profile.person_id))
+        .first()
+    )
     if row is None:
         raise Http404
     return row
@@ -500,17 +544,24 @@ def cancel(profile: GuestProfile, participation_id: Any) -> Participation:
 def register_further(profile: GuestProfile, occurrence_id: Any) -> Participation:
     """Weiteren Termin über die Gast-Seite anmelden: eigene Fragen wie bei der letzten Anmeldung zur Veranstaltung,
     Abteilungsfelder aus dem aktuellen Abteilungsprofil (das Profil bleibt unverändert). Erst
-    nach der Bestätigung; Termine außerhalb von ``further_occurrences`` 404."""
+    nach der Bestätigung; Termine außerhalb von ``further_occurrences`` und bei nicht mehr gültiger Seite 404. Geprüft
+    wird nur der gewählte Termin."""
+    if not page_open(profile):
+        raise Http404
     if needs_confirmation(profile):
         raise registration.RegistrationError("Bitte bestätige zuerst deine Anmeldung.")
     try:
         pk = int(occurrence_id)
     except TypeError, ValueError:
         raise Http404 from None
-    occurrence = next((item for item in further_occurrences(profile) if item.pk == pk), None)
+    person = profile.person
+    occurrence = _further_candidates(person).filter(pk=pk).first()
     if occurrence is None:
         raise Http404
-    person = profile.person
+    try:
+        registration.check_guest_register(occurrence, person, check_active=False)
+    except registration.RegistrationError:
+        raise Http404 from None
     last = (
         Participation.objects.filter(person=person, occurrence__event_id=occurrence.event_id)
         .order_by("-registered_at", "-pk")
@@ -548,8 +599,8 @@ def own_fields(profile: GuestProfile) -> list[FieldDefinition]:
 
 
 def can_edit_own(profile: GuestProfile) -> bool:
-    """Eigene Daten über die Gast-Seite ändern: nur, solange sie als Gastdaten gepflegt werden."""
-    return profile.person_id in editable_ids([profile.person_id])
+    """Eigene Daten über die Gast-Seite ändern: nur, solange sie als Gastdaten gepflegt werden (``page_open``)."""
+    return page_open(profile)
 
 
 def update_own(profile: GuestProfile, data: dict[str, Any]) -> Person:
@@ -606,7 +657,8 @@ def cleanup_unconfirmed(now: Any = None) -> int:
     davon, ob die Teilnahmen inzwischen abgesagt oder weggefallen sind. Von Übungsleitern oder der Leitung
     eingetragene Gäste nie. Person, Gastdaten, Teilnahmen und Rolle gehen mit, das Änderungsprotokoll über die Person
     auch; übrig bleibt nur ein Eintrag ohne Namen über das Löschen (Ruling R11, wie bei ``cleanup``). Dazu das
-    Protokoll der Anmeldungen je IP-Adresse nach einem Tag. Liefert die Zahl der gelöschten Personen."""
+    Protokoll der Anmeldungen je IP-Adresse nach einem Tag und übrige unbestätigte Teilnahmen nach 24 Stunden (Ruling
+    R20). Liefert die Zahl der gelöschten Personen."""
     now = now or timezone.now()
     GuestSignupLog.objects.filter(created_at__lt=now - SIGNUP_LOG_KEEP).delete()
     candidates = GuestProfile.objects.filter(
@@ -616,6 +668,12 @@ def cleanup_unconfirmed(now: Any = None) -> int:
     count = 0
     for person_id in sorted(removable):
         with transaction.atomic():
+            # In der Transaktion erneut prüfen: Der Gast könnte inzwischen bestätigt haben oder anders gebunden sein.
+            still = GuestProfile.objects.filter(
+                person_id=person_id, via_link=True, confirmed_at__isnull=True, created_at__lt=now - PENDING_KEEP
+            ).exists()
+            if not still or person_id not in editable_ids([person_id]):
+                continue
             Person.objects.filter(pk=person_id).delete()
             audit.forget_person(person_id)
             audit.log(
@@ -626,7 +684,25 @@ def cleanup_unconfirmed(now: Any = None) -> int:
                 person_id=person_id,
             )
         count += 1
+    _drop_stale_pending(now)
     return count
+
+
+def _drop_stale_pending(now: Any) -> None:
+    """Unbestätigte Teilnahmen älter als 24 Stunden löschen, auch bei Personen, die bleiben (z. B. inzwischen Mitglied
+    oder Benutzer; Ruling R20). Je Person ein Eintrag ohne Namen."""
+    stale = Participation.objects.filter(status=ParticipationStatus.PENDING, registered_at__lt=now - PENDING_KEEP)
+    for person_id in sorted(set(stale.values_list("person_id", flat=True))):
+        with transaction.atomic():
+            removed = stale.filter(person_id=person_id).delete()[1].get(Participation._meta.label, 0)
+            if removed:
+                audit.log(
+                    Area.EVENTS,
+                    "participation_pending_delete",
+                    f"{removed} unbestätigte Anmeldung(en) gelöscht (automatisch nach 24 Stunden)",
+                    actor=None,
+                    person_id=person_id,
+                )
 
 
 def cleanup_unconfirmed_job() -> None:

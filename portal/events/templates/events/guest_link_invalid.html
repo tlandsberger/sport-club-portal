@@ -1,9 +1,12 @@
 {% extends "events/guest_base.html" %}
-{% block title %}{% if state == "unavailable" %}Anmeldung derzeit nicht möglich{% elif state == "page" %}Gast-Seite{% else %}Anmeldelink{% endif %}{% endblock %}
+{% block title %}{% if state == "unavailable" %}Anmeldung derzeit nicht möglich{% elif state == "page" or state == "portal" %}Gast-Seite{% else %}Anmeldelink{% endif %}{% endblock %}
 {% block content %}
 {% if state == "unavailable" %}
 <h1 class="text-2xl font-bold">Anmeldung derzeit nicht möglich</h1>
 <p class="text-base-content/70">Für {{ event.title }} ist eine Anmeldung als Gast gerade nicht möglich. Wende dich bitte an die Person, die dir den Link gegeben hat{% if club.contact_email %}, oder an den Verein (<a class="link" href="mailto:{{ club.contact_email }}">{{ club.contact_email }}</a>){% endif %}.</p>
+{% elif state == "portal" %}
+<h1 class="text-2xl font-bold">Bitte melde dich im Portal an.</h1>
+<div><a class="btn btn-primary" href="{% url 'account_login' %}">Zur Anmeldung</a></div>
 {% elif state == "page" %}
 <h1 class="text-2xl font-bold">Diese Seite gibt es nicht (mehr)</h1>
 <p class="text-base-content/70">Der Link zu deiner Gast-Seite ist nicht gültig. Unbestätigte Anmeldungen werden nach 24 Stunden gelöscht; melde dich dann einfach neu an.</p>

@@ -511,7 +511,7 @@ def event_detail(request: HttpRequest, pk: int) -> HttpResponse:
             "past": occurrences.filter(ends_at__lte=now).order_by("-starts_at")[:PAST_SHOWN],
             "confirm_event": confirm == "veranstaltung",
             "confirm": int(confirm) if confirm.isdigit() else None,
-            "quick": _quick_access(event, "event_qr") if can_manage else None,
+            "quick": _quick_access(event, "event_qr") if can_manage and occurrences.exists() else None,
             "attachments": _attachment_items(event.attachments.all(), "attachment_download", event.pk),
             "confirm_attachment": confirm,
         },
@@ -1042,7 +1042,7 @@ def calendar_renew(request: HttpRequest, pk: int) -> HttpResponse:
 def calendar_feed(request: HttpRequest, token: str) -> HttpResponse:
     """Der Feed ohne Anmeldung: Der Schlüssel ist der Zugang, die Berechtigung wird bei jedem Abruf geprüft."""
     feed = get_object_or_404(CalendarFeed.objects.select_related("user__person", "person"), token=token)
-    if not calendar_service.may_use(feed):
+    if not calendar_service.use_or_drop(feed):
         raise Http404
     response = HttpResponse(calendar_service.feed_ics(feed), content_type="text/calendar; charset=utf-8")
     calendar_service.record_fetch(feed)
@@ -1767,14 +1767,26 @@ def guest_page(request: HttpRequest, token: str) -> HttpResponse:
     profile, missing = _guest_profile(request, token)
     if missing is not None:
         return missing
+    if not guests.page_open(profile):
+        # Ruling R18: Die Person ist kein reiner Gast mehr – nur der Hinweis, ohne Termine, Daten oder Aktionen.
+        if request.method == "POST":
+            raise Http404
+        return _guest_render(request, "events/guest_link_invalid.html", {"state": "portal"}, department=None)
     if request.method == "POST":
         action = request.POST.get("action", "")
         try:
             if action == "confirm":
                 rows = guests.confirm(profile)
-                if rows:
+                active = [row for row in rows if row.status in guests.ACTIVE_STATUSES]
+                if active:
                     messages.success(
                         request, "Danke, deine Anmeldung ist bestätigt. Du bekommst eine Mail mit der Kalenderdatei."
+                    )
+                elif rows:
+                    messages.warning(
+                        request,
+                        "Deine Anmeldung ist bestätigt, aber keiner der gewählten Termine ist mehr offen. "
+                        "Du bist für keinen Termin angemeldet.",
                     )
             elif action == "cancel":
                 row = guests.cancel(profile, request.POST.get("participation"))

@@ -35,7 +35,15 @@ from portal.core import audit
 from portal.core.models import Area
 from portal.people import fields as people_fields
 from portal.people import rights
-from portal.people.models import DepartmentMembership, DepartmentProfile, FieldDefinition, FieldType, Person
+from portal.people.models import (
+    DepartmentMembership,
+    DepartmentProfile,
+    FieldDefinition,
+    FieldType,
+    Person,
+    RoleAssignment,
+    RoleKind,
+)
 
 from . import hooks, targeting, visibility
 from .locks import locked_reason
@@ -292,23 +300,33 @@ def unregister(participation: Participation, by: Any, *, force: bool = False) ->
 # Gäste ohne Benutzer (öffentlicher Anmeldelink, Gast-Seite)
 
 GUEST_NOT_WELCOME = "Für diesen Termin ist keine Anmeldung als Gast möglich."
+GUEST_USE_PORTAL = "Bitte melde dich im Portal an."
 
 
-def check_guest_register(occurrence: Occurrence, person: Person) -> None:
+def check_guest_register(
+    occurrence: Occurrence,
+    person: Person,
+    *,
+    ctx: targeting.MatchContext | None = None,
+    check_active: bool = True,
+) -> None:
     """Darf sich ein Gast selbst anmelden (Anmeldelink, Gast-Seite)? Nur als Gast des Veranstalters bei „Gäste
     willkommen“, bei offenem Anmeldezeitraum, nicht abgesagt, und bei „Vorgabe“ nur passend zur Zielgruppe. Sonst
-    ``RegistrationError`` mit dem Grund (in Du-Form)."""
+    ``RegistrationError`` mit dem Grund (in Du-Form). Für Listen: ``ctx`` vorab für alle Termine gebaut
+    (``occurrence.event.department`` vorab geladen) und ``check_active=False``, wenn aktive Teilnahmen schon
+    ausgeschlossen sind – dann ohne Abfragen je Termin."""
     department = occurrence.event.department
     if department is not None and not department.is_active:
         raise RegistrationError(GUEST_NOT_WELCOME)
-    ctx = targeting.MatchContext.build([person], [occurrence])
+    if ctx is None:
+        ctx = targeting.MatchContext.build([person], [occurrence])
     if not targeting.is_welcome_guest(occurrence, person, ctx):
         raise RegistrationError(GUEST_NOT_WELCOME)
     when = timezone.localtime(occurrence.starts_at)
     label = f"{occurrence.event.title} am {when:%d.%m.%Y}"
     if occurrence.is_cancelled:
         raise RegistrationError(f"{label} ist abgesagt.")
-    if _active(occurrence, person) is not None:
+    if check_active and _active(occurrence, person) is not None:
         raise RegistrationError(f"Für {label} bist du schon angemeldet.")
     state = window(occurrence)
     if state == "not_yet":
@@ -421,10 +439,21 @@ def confirm_pending(participation: Participation) -> Participation:
 
 
 def unregister_guest(participation: Participation) -> list[Participation]:
-    """Gast sagt über die Gast-Seite ab: bis zum Anmeldeschluss (unbestätigte jederzeit). Liefert die Nachgerückten."""
+    """Gast sagt über die Gast-Seite ab: bis zum Anmeldeschluss (unbestätigte jederzeit), nur bei einem Veranstalter,
+    bei dem die Person (noch) Gast ist, und solange ihre Daten Gastdaten sind (Ruling R18; sonst im Portal). Liefert
+    die Nachgerückten."""
+    from .guests import editable_ids  # guests baut auf diesem Modul auf
+
     occurrence = Occurrence.objects.select_related("event__department").get(pk=participation.occurrence_id)
     if participation.function_id is not None:
         raise RegistrationError("Funktionen der Übungsleiter änderst du über die Einteilung am Termin.")
+    roles = RoleAssignment.objects.filter(person_id=participation.person_id, kind=RoleKind.GUEST)
+    organizer = occurrence.event.department_id
+    is_guest_here = (
+        roles.filter(department__isnull=True) if organizer is None else roles.filter(department_id=organizer)
+    ).exists()
+    if not is_guest_here or participation.person_id not in editable_ids([participation.person_id]):
+        raise RegistrationError(GUEST_USE_PORTAL)
     if participation.status != PENDING and not can_self_unregister(occurrence):
         raise RegistrationError("Absagen geht nur bis zum Anmeldeschluss. Wende dich bitte an die Übungsleitung.")
     locked = locked_reason(participation)
