@@ -5,6 +5,9 @@ Einteilung durch andere, außerhalb der Zielgruppe, Übungsleiter fehlt, Ferien 
 Zeitplaner (alle 5 Minuten): Anmeldung offen und Erinnerung vor dem Anmeldeschluss (nur Einzeltermine), Stunden
 bestätigen, Übungsleiter fehlt zwei Tage vorher.
 
+Gäste ohne Benutzer bekommen Absage, „findet doch statt“, Änderung, Nachrücken und Ferien je Termin per Mail mit der
+aktuellen Kalenderdatei (``guest_mail.notice``); unbestätigte Anmeldungen zählen nirgends mit (Ruling R1).
+
 Schlüssel je Anlass und Termin, bei Nachrichten über eine bestimmte Person auch mit der Person, damit nichts doppelt
 rausgeht. Jede Nachricht trägt das Branding des Veranstalters. Die Knöpfe an Push-Benachrichtigungen prüfen die
 Rechte erneut über die Services.
@@ -32,11 +35,11 @@ from portal.notifications.services import Action, ActionResult
 from portal.people.models import Person, RoleKind
 from portal.people.services import recipients
 
-from . import hooks, registration, targeting, trainers, visibility
+from . import guest_mail, hooks, registration, targeting, trainers, visibility
 from .locks import locked_reason
-from .models import Event, EventFavorite, Occurrence, Participation, ParticipationStatus, TargetMode
+from .models import INACTIVE_STATUSES, Event, EventFavorite, Occurrence, Participation, ParticipationStatus, TargetMode
 
-REGISTERED, CANCELLED = ParticipationStatus.REGISTERED, ParticipationStatus.CANCELLED
+REGISTERED = ParticipationStatus.REGISTERED
 
 # „Anmeldung offen“ höchstens so lange vor dem Termin: Das Versandprotokoll wird nach ``KEEP_DAYS`` geleert, frühere
 # Nachrichten gingen sonst ein zweites Mal raus.
@@ -107,7 +110,7 @@ def _involved(occurrence: Occurrence) -> list[Person]:
     """Angemeldete, Warteliste und eingeteilte Übungsleiter."""
     rows = (
         Participation.objects.filter(occurrence_id=occurrence.pk)
-        .exclude(status=CANCELLED)
+        .exclude(status__in=INACTIVE_STATUSES)
         .select_related("person")
         .order_by("person_id")
     )
@@ -137,8 +140,12 @@ def _active_organizer(prefix: str = "") -> Q:
 def _to_involved(occurrence: Occurrence, key: str, title: str, body: str, *, kind: str, by: Any) -> None:
     """Eine Nachricht je Benutzer an alle Beteiligten (auch für mehrere vertretene Personen nur einmal)."""
     department = occurrence.event.department
-    for person in _involved(occurrence):
+    persons = _involved(occurrence)
+    guest_ids = guest_mail.guest_ids(persons)
+    for person in persons:
         _send(person, key, title, body, _url(occurrence), kind=kind, department=department, exclude=by)
+        if person.pk in guest_ids:
+            guest_mail.notice(person, [occurrence], title, body)
 
 
 def cancelled(occurrence: Occurrence, by: Any = None) -> None:
@@ -172,7 +179,7 @@ def location_changed(event: Event, occurrences: list[Occurrence], by: Any = None
     order = {occurrence.pk: occurrence for occurrence in occurrences}
     rows = (
         Participation.objects.filter(occurrence_id__in=order)
-        .exclude(status=CANCELLED)
+        .exclude(status__in=INACTIVE_STATUSES)
         .select_related("person")
         .order_by("occurrence__starts_at", "occurrence_id")
     )
@@ -188,6 +195,9 @@ def location_changed(event: Event, occurrences: list[Occurrence], by: Any = None
     stamp = _stamp()
     text = f"Neuer Ort für {event.title}: {event.location}." if event.location else ""
     text = text or f"Für {event.title} ist kein Ort mehr angegeben."
+    for person_id in guest_mail.guest_ids(persons.values()):
+        mine = [occurrence for pk, occurrence in order.items() if pk in found[person_id]]
+        guest_mail.notice(persons[person_id], mine, f"Geändert: {event.title}", text)
     for user, ids in per_user.items():
         if user.pk == getattr(by, "pk", None):
             continue
@@ -242,6 +252,12 @@ def promoted(participation: Participation) -> None:
         department=occurrence.event.department,
         actions=actions,
     )
+    guest_mail.notice(
+        person,
+        [occurrence],
+        f"Nachgerückt: {occurrence.event.title}",
+        f"Ein Platz ist frei geworden: Du bist jetzt für {_at(occurrence)} angemeldet.",
+    )
 
 
 def off_target(participation: Participation, by: Any = None) -> None:
@@ -250,7 +266,7 @@ def off_target(participation: Participation, by: Any = None) -> None:
     department = occurrence.event.department
     rows = (
         Participation.objects.filter(occurrence_id=occurrence.pk, function__isnull=False)
-        .exclude(status=CANCELLED)
+        .exclude(status__in=INACTIVE_STATUSES)
         .select_related("person")
     )
     addressees = [row.person for row in rows] or list(_leaders(department))
@@ -391,13 +407,22 @@ def _closure_bundle(changes: list[tuple[Occurrence, str, str]], by: Any, kind: s
         return
     occurrences = {occurrence.pk: (occurrence, entry) for occurrence, entry, _period in changes}
     rows = (
-        Participation.objects.filter(occurrence_id__in=occurrences).exclude(status=CANCELLED).select_related("person")
+        Participation.objects.filter(occurrence_id__in=occurrences)
+        .exclude(status__in=INACTIVE_STATUSES)
+        .select_related("person")
     )
     persons: dict[int, Person] = {}
     found: dict[int, set[int]] = {}
     for row in rows:
         persons[row.person_id] = row.person
         found.setdefault(row.person_id, set()).add(row.occurrence_id)
+    # Gäste per Mail je Termin, mit der Kalenderdatei des Termins.
+    for person_id in sorted(guest_mail.guest_ids(persons.values())):
+        person = persons[person_id]
+        for pk in sorted(found[person_id]):
+            occurrence, entry = occurrences[pk]
+            title = f"{entry}: {occurrence.event.title} am {_day(occurrence)} {one}"
+            guest_mail.notice(person, [occurrence], title, f"{_at(occurrence)} {one}.")
     bundles: dict[tuple[User, str], set[int]] = {}
     for person_id, person in persons.items():
         for user in recipients(person):
@@ -570,7 +595,7 @@ def notify_confirm_hours(now: datetime | None = None) -> None:
 def notify_trainer_missing(now: datetime | None = None) -> None:
     """Zwei Tage vorher, wenn noch immer kein abrechnungsrelevanter Übungsleiter eingeteilt ist; je Termin einmal."""
     now = now or timezone.now()
-    staffed = Participation.objects.filter(function__is_billable=True).exclude(status=CANCELLED)
+    staffed = Participation.objects.filter(function__is_billable=True).exclude(status__in=INACTIVE_STATUSES)
     due = (
         Occurrence.objects.filter(
             _active_organizer(),
@@ -681,6 +706,7 @@ def register_hooks() -> None:
     hooks.connect("handed_over", handed_over)
     hooks.connect("trainer_missing", trainer_missing)
     hooks.connect("closures_changed", closures_changed)
+    hooks.connect("guest_added", guest_mail.added)
 
 
 def register_actions() -> None:

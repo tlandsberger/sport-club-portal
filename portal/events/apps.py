@@ -8,6 +8,7 @@ class EventsConfig(AppConfig):
 
     def ready(self) -> None:
         from portal.club import services as club_services
+        from portal.core import scheduler
         from portal.people import demo as demo_data
         from portal.people import rights
 
@@ -19,3 +20,4 @@ class EventsConfig(AppConfig):
         notices.register_jobs()
         demo_data.register(demo.create)
         rights.register_department_persons(guests.department_guests)
+        scheduler.register_periodic(guests.cleanup_unconfirmed_job)

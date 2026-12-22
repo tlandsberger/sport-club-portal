@@ -42,14 +42,21 @@ class ClubGeneralForm(forms.ModelForm):
             "imprint_url",
             "mail_sender_name",
             "mail_footer",
+            "guest_privacy_text",
         )
-        widgets = {"welcome_text": forms.Textarea(attrs={"rows": 4}), "mail_footer": forms.Textarea(attrs={"rows": 3})}
+        widgets = {
+            "welcome_text": forms.Textarea(attrs={"rows": 4}),
+            "mail_footer": forms.Textarea(attrs={"rows": 3}),
+            "guest_privacy_text": forms.Textarea(attrs={"rows": 6}),
+        }
         help_texts = {
             "short_name": "Für das App-Symbol auf dem Startbildschirm.",
             "welcome_text": "Steht auf der Startseite über den Kacheln.",
             "place": "Ort für Dokumente wie das Abrechnungs-PDF.",
             "mail_sender_name": "Ohne Angabe gilt der Vereinsname.",
             "mail_footer": "Ohne Angabe stehen Name und Kontakt-E-Mail des Vereins unter jeder Mail.",
+            "guest_privacy_text": "Steht auf der öffentlichen Anmeldeseite für Gäste; wer sich "
+            "anmeldet, stimmt ihm zu. Ohne Text lässt sich der Anmeldelink nicht nutzen.",
         }
 
     def __init__(self, *args: Any, read_only: bool = False, **kwargs: Any) -> None:

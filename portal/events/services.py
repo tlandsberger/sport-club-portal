@@ -23,6 +23,7 @@ from portal.people.models import FieldDefinition
 from . import closures as closure_service
 from . import hooks, registration, schedules, targeting, trainers
 from .models import (
+    INACTIVE_STATUSES,
     CatalogEntry,
     Closure,
     ClosurePeriod,
@@ -35,7 +36,6 @@ from .models import (
     Occurrence,
     OccurrenceTargetGroup,
     Participation,
-    ParticipationStatus,
     Schedule,
     TargetGroup,
     TargetGroupTemplate,
@@ -284,7 +284,7 @@ def has_registrations(event: Event) -> bool:
     """Gibt es Anmeldungen (nicht abgemeldet) oder bestätigte Stunden an Terminen der Veranstaltung? Eingeteilte
     Übungsleiter ohne bestätigte Stunden zählen nicht (Ruling R16), sonst ließen sich Veranstaltungen mit festen
     Übungsleitern nicht löschen."""
-    registered = Q(function__isnull=True) & ~Q(status=ParticipationStatus.CANCELLED)
+    registered = Q(function__isnull=True) & ~Q(status__in=INACTIVE_STATUSES)
     return Participation.objects.filter(registered | Q(confirmed_at__isnull=False), occurrence__event=event).exists()
 
 

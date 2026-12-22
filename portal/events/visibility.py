@@ -4,7 +4,8 @@ Ein Benutzer sieht einen Termin, wenn für ihn selbst oder eine vertretene Perso
 
 1. aktives Mitglied der veranstaltenden Abteilung,
 2. bei einer Vereinsveranstaltung aktives Vereinsmitglied,
-3. eine Teilnahme am Termin (angemeldet oder Warteliste, auch mit Funktion; abgemeldete zählen nicht),
+3. eine Teilnahme am Termin (angemeldet oder Warteliste, auch mit Funktion; abgemeldete und unbestätigte zählen
+   nicht),
 4. Übungsleiter des Veranstalters (Abteilung: Rolle in dieser Abteilung; Verein: Rolle im Verein oder in einer aktiven
    Abteilung).
 
@@ -24,7 +25,7 @@ from django.utils import timezone
 from portal.people import rights
 from portal.people.models import ClubMembership, DepartmentMembership, Person, Representation, RoleAssignment, RoleKind
 
-from .models import Event, Occurrence, Participation, ParticipationStatus
+from .models import INACTIVE_STATUSES, Event, Occurrence, Participation
 from .targeting import MatchContext, in_base_circle
 
 
@@ -58,10 +59,9 @@ def _active_on_day(model: type[ClubMembership] | type[DepartmentMembership], per
 
 
 def _participation_q(persons: Q) -> Q:
-    """Bedingung 3: Teilnahme am Termin, angemeldet oder auf der Warteliste (abgemeldete zählen nicht)."""
-    rows = Participation.objects.filter(persons, occurrence_id=OuterRef("pk")).exclude(
-        status=ParticipationStatus.CANCELLED
-    )
+    """Bedingung 3: Teilnahme am Termin, angemeldet oder auf der Warteliste (abgemeldete und unbestätigte zählen
+    nicht)."""
+    rows = Participation.objects.filter(persons, occurrence_id=OuterRef("pk")).exclude(status__in=INACTIVE_STATUSES)
     return Q(Exists(rows))
 
 

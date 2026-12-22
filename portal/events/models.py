@@ -510,6 +510,8 @@ class GuestProfile(models.Model):
     consent_at = models.DateTimeField("Datenschutzhinweis zugestimmt am", null=True, blank=True)
     token = models.CharField("Schlüssel der Gast-Seite", max_length=64, unique=True, default=new_guest_token)
     confirmed_at = models.DateTimeField("Bestätigt am", null=True, blank=True)
+    # Über den öffentlichen Anmeldelink entstanden (Double-Opt-in); ohne Bestätigung nach 24 Stunden gelöscht.
+    via_link = models.BooleanField("Über den Anmeldelink", default=False, editable=False)
     created_at = models.DateTimeField("Angelegt", auto_now_add=True)
 
     class Meta:
@@ -521,10 +523,33 @@ class GuestProfile(models.Model):
         return str(self.person)
 
 
+class GuestSignupLog(models.Model):
+    """Anmeldung über den öffentlichen Anmeldelink, für die Begrenzung je IP-Adresse. ``ip_hash`` ist ein SHA-256 der
+    Adresse mit dem geheimen Schlüssel des Portals; die Adresse selbst wird nicht gespeichert. Nach einem Tag
+    gelöscht."""
+
+    ip_hash = models.CharField("IP-Adresse (Hash)", max_length=64, db_index=True)
+    created_at = models.DateTimeField("Angelegt", default=timezone.now, db_index=True)
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]
+        verbose_name = "Anmeldung über den Anmeldelink"
+        verbose_name_plural = "Anmeldungen über den Anmeldelink"
+
+    def __str__(self) -> str:
+        return f"{timezone.localtime(self.created_at):%d.%m.%Y %H:%M}"
+
+
 class ParticipationStatus(models.TextChoices):
     REGISTERED = "registered", "angemeldet"
     WAITLIST = "waitlist", "Warteliste"
     CANCELLED = "cancelled", "abgemeldet"
+    # Gast über den Anmeldelink, noch nicht bestätigt: zählt nirgends mit, nur die Gast-Seite zeigt sie (Ruling R1).
+    PENDING = "pending", "unbestätigt"
+
+
+# Status, die wie „abgemeldet“ nirgends mitzählen (Plätze, Warteliste, Sichtbarkeit, Listen, Benachrichtigungen).
+INACTIVE_STATUSES = (ParticipationStatus.CANCELLED, ParticipationStatus.PENDING)
 
 
 class Participation(models.Model):
@@ -596,4 +621,4 @@ class Participation(models.Model):
 
     @property
     def is_active(self) -> bool:
-        return self.status != ParticipationStatus.CANCELLED
+        return self.status not in INACTIVE_STATUSES

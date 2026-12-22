@@ -19,15 +19,19 @@ from django.forms import ModelForm
 from django.http import Http404, HttpRequest, HttpResponse, HttpResponseNotAllowed
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
-from django.utils import timezone
+from django.utils import formats, timezone
+from django.utils.cache import add_never_cache_headers
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
 from portal.accounts.permissions import rights_required
-from portal.club.models import Department
+from portal.club import branding as club_branding
+from portal.club.models import Club, Department
 from portal.core import ordering
+from portal.core.middleware import client_ip
+from portal.people import fields as people_fields
 from portal.people import rights
-from portal.people.models import Person
+from portal.people.models import DepartmentProfile, Person
 
 from . import agenda as agenda_service
 from . import (
@@ -53,6 +57,8 @@ from .forms import (
     EventQuestionForm,
     EventTypeForm,
     GuestForm,
+    GuestSelfForm,
+    GuestSignupForm,
     OccurrenceForm,
     RegistrationFieldsForm,
     SaveAsTemplateForm,
@@ -60,6 +66,7 @@ from .forms import (
     criteria_form,
 )
 from .models import (
+    INACTIVE_STATUSES,
     CatalogEntry,
     Closure,
     ClosurePeriod,
@@ -475,12 +482,15 @@ def event_detail(request: HttpRequest, pk: int) -> HttpResponse:
     now = timezone.now()
     confirm = request.GET.get("loeschen", "")
     upcoming = occurrences.filter(ends_at__gt=now).order_by("starts_at")
+    show_link = can_manage and event.guests_welcome
     return render(
         request,
         "events/event_detail.html",
         {
             "event": event,
             "can_manage": can_manage,
+            "signup_url": guests.signup_link(event) if show_link else "",
+            "signup_problem": guests.signup_problem(event) if show_link else "",
             "target_groups": _described(event.target_groups.prefetch_related("departments")),
             "templates": TargetGroupTemplate.objects.filter(department=event.department),
             "can_configure": rights.can_configure_events(request.user, event.department),
@@ -1098,7 +1108,7 @@ def occurrence_unregister(request: HttpRequest, pk: int, person_pk: int) -> Http
     """Abmelden: eigene Personen bis zum Anmeldeschluss, wer den Termin leitet jede Person zu jeder Zeit."""
     occurrence = get_visible_occurrence(request, pk)
     participation = get_object_or_404(
-        Participation.objects.select_related("person").exclude(status=ParticipationStatus.CANCELLED),
+        Participation.objects.select_related("person").exclude(status__in=INACTIVE_STATUSES),
         occurrence=occurrence,
         person_id=person_pk,
     )
@@ -1211,7 +1221,7 @@ def occurrence_guest_add(request: HttpRequest, pk: int) -> HttpResponse:
     data = request.POST if request.method == "POST" else None
     form = GuestForm(data)
     answers = registration.answers_form(occurrence.event, None, exception=True, data=data, by=request.user)
-    if request.method == "POST" and form.is_valid() and answers.is_valid():
+    if request.method == "POST" and all([form.is_valid(), answers.is_valid()]):
         values = {**form.cleaned_data, "answers": answers.answers(), "note": answers.cleaned_data["note"]}
         try:
             found = guests.add_guest(occurrence, values, request.user)
@@ -1235,7 +1245,13 @@ def occurrence_guest_edit(request: HttpRequest, pk: int, person_pk: int) -> Http
     occurrence = get_visible_occurrence(request, pk)
     if not participants.can_see_participants(request.user, occurrence):
         raise PermissionDenied
-    person = get_object_or_404(Person, pk=person_pk, event_participations__occurrence=occurrence)
+    person = get_object_or_404(
+        Person.objects.filter(
+            event_participations__occurrence=occurrence,
+            event_participations__status__in=[ParticipationStatus.REGISTERED, ParticipationStatus.WAITLIST],
+        ).distinct(),
+        pk=person_pk,
+    )
     if not guests.can_edit_guest(request.user, person):
         raise PermissionDenied
     profile = guests.profile_of(person)
@@ -1264,7 +1280,7 @@ def _function_row(request: HttpRequest, pk: int, participation_pk: int) -> tuple
     occurrence = get_visible_occurrence(request, pk)
     participation = get_object_or_404(
         Participation.objects.select_related("person", "function", "occurrence__event")
-        .exclude(status=ParticipationStatus.CANCELLED)
+        .exclude(status__in=INACTIVE_STATUSES)
         .filter(function__isnull=False),
         pk=participation_pk,
         occurrence=occurrence,
@@ -1312,7 +1328,7 @@ def trainer_hand_over(request: HttpRequest, pk: int, participation_pk: int) -> H
             return redirect(target)
     assigned = set(
         Participation.objects.filter(occurrence=occurrence, function__isnull=False)
-        .exclude(status=ParticipationStatus.CANCELLED)
+        .exclude(status__in=INACTIVE_STATUSES)
         .values_list("person_id", flat=True)
     )
     candidates = [person for person in trainers.eligible_trainers(occurrence.event) if person.pk not in assigned]
@@ -1590,3 +1606,176 @@ def event_question_sort(request: HttpRequest, pk: int) -> HttpResponse:
     return ordering.handle(
         request, EventQuestion, "position", "event_questions", queryset=event.questions.all(), url_args=(event.pk,)
     )
+
+
+# Öffentlich: Anmeldelink und Gast-Seite (ohne Anmeldung)
+
+NOINDEX = "noindex, nofollow"
+
+
+def _guest_render(
+    request: HttpRequest, template: str, context: dict[str, Any], *, department: Any, status: int = 200
+) -> HttpResponse:
+    """Öffentliche Seite im Branding des Veranstalters; nicht für Suchmaschinen, nicht zwischenspeichern."""
+    response = render(request, template, {"guest_brand": club_branding.effective(department), **context}, status=status)
+    response["X-Robots-Tag"] = NOINDEX
+    add_never_cache_headers(response)
+    return response
+
+
+def _occurrence_choices(occurrences: list[Occurrence]) -> list[tuple[int, str]]:
+    """Auswahl der Termine für den Anmeldelink; belegte Plätze in einer Abfrage."""
+    counts = registration.taken_many(occurrences)
+    choices = []
+    for occurrence in occurrences:
+        starts = timezone.localtime(occurrence.starts_at)
+        ends = timezone.localtime(occurrence.ends_at)
+        text = f"{formats.date_format(starts, 'l, d.m.Y')}, {starts:%H:%M}–{ends:%H:%M} Uhr"
+        capacity = occurrence.event.capacity
+        if capacity is not None and counts[occurrence.pk] >= capacity:
+            text += " (ausgebucht, Warteliste)"
+        choices.append((occurrence.pk, text))
+    return choices
+
+
+def guest_signup(request: HttpRequest, token: str) -> HttpResponse:
+    """Öffentlicher Anmeldelink: Termine wählen, Daten, Datenschutzhinweis; legt einen unbestätigten Gast an."""
+    if request.method not in ("GET", "POST"):
+        return HttpResponseNotAllowed(["GET", "POST"])
+    event = guests.event_for_token(token)
+    if event is None:
+        return _guest_render(request, "events/guest_link_invalid.html", {"state": "link"}, department=None, status=404)
+    department = event.department
+    if guests.signup_problem(event):
+        return _guest_render(
+            request, "events/guest_link_invalid.html", {"state": "unavailable", "event": event}, department=department
+        )
+    choices = _occurrence_choices(guests.signup_occurrences(event))
+    data = request.POST if request.method == "POST" else None
+    form = GuestSignupForm(data, occurrences=choices)
+    answers = registration.answers_form(event, None, data=data)
+    context: dict[str, Any] = {"event": event, "form": form, "answers": answers, "occurrence_choices": choices}
+    if request.method == "POST":
+        if form.is_spam:
+            # Honeypot ausgefüllt: so tun, als hätte es geklappt, nichts speichern.
+            return _guest_render(
+                request, "events/guest_signup_done.html", {**context, "done": True}, department=department
+            )
+        ip = client_ip(request.META)
+        if guests.is_rate_limited(ip):
+            form.add_error(None, guests.TOO_MANY)
+        # Beide Formulare prüfen, damit alle Fehler auf einmal erscheinen.
+        elif all([form.is_valid(), answers.is_valid()]):
+            values = {**form.cleaned_data, "answers": answers.answers(), "note": answers.cleaned_data["note"]}
+            try:
+                guests.signup(event, values, ip=ip)
+            except ValidationError as problem:
+                form.add_error(None, problem)
+            else:
+                return _guest_render(
+                    request, "events/guest_signup_done.html", {**context, "done": True}, department=department
+                )
+    context["privacy_text"] = Club.load().guest_privacy_text
+    return _guest_render(request, "events/guest_signup.html", context, department=department)
+
+
+def _guest_profile(request: HttpRequest, token: str) -> Any:
+    profile = guests.profile_for_token(token)
+    if profile is None:
+        return None, _guest_render(
+            request, "events/guest_link_invalid.html", {"state": "page"}, department=None, status=404
+        )
+    return profile, None
+
+
+def guest_page(request: HttpRequest, token: str) -> HttpResponse:
+    """Gast-Seite: GET zeigt nur an (Mail-Scanner bestätigen nichts); bestätigen, absagen und weitere Termine
+    anmelden nur per POST."""
+    if request.method not in ("GET", "POST"):
+        return HttpResponseNotAllowed(["GET", "POST"])
+    profile, missing = _guest_profile(request, token)
+    if missing is not None:
+        return missing
+    if request.method == "POST":
+        action = request.POST.get("action", "")
+        try:
+            if action == "confirm":
+                rows = guests.confirm(profile)
+                if rows:
+                    messages.success(
+                        request, "Danke, deine Anmeldung ist bestätigt. Du bekommst eine Mail mit der Kalenderdatei."
+                    )
+            elif action == "cancel":
+                row = guests.cancel(profile, request.POST.get("participation"))
+                messages.success(request, f"Du hast für {row.occurrence} abgesagt.")
+            elif action == "register":
+                row = guests.register_further(profile, request.POST.get("occurrence"))
+                where = "auf der Warteliste" if row.status == ParticipationStatus.WAITLIST else "angemeldet"
+                messages.success(request, f"Du bist für {row.occurrence} {where}.")
+        except registration.RegistrationError as problem:
+            messages.error(request, str(problem))
+        except ValidationError as problem:
+            messages.error(request, " ".join(problem.messages))
+        return redirect("guest_page", profile.token)
+    entries = [
+        {"participation": row, "can_cancel": guests.can_cancel(row)} for row in guests.page_participations(profile)
+    ]
+    pending = guests.needs_confirmation(profile)
+    context = {
+        "profile": profile,
+        "person": profile.person,
+        "participations": entries,
+        "pending": pending,
+        "further": [] if pending else guests.further_occurrences(profile),
+        "can_edit": guests.can_edit_own(profile),
+    }
+    return _guest_render(request, "events/guest_page.html", context, department=guests.page_department(profile))
+
+
+def guest_data(request: HttpRequest, token: str) -> HttpResponse:
+    """„Meine Daten ändern“ auf der Gast-Seite: Rumpf-, Kontakt- und Gastdaten, selbst änderbare Felder."""
+    if request.method not in ("GET", "POST"):
+        return HttpResponseNotAllowed(["GET", "POST"])
+    profile, missing = _guest_profile(request, token)
+    if missing is not None:
+        return missing
+    if not guests.can_edit_own(profile):
+        return redirect("guest_page", profile.token)
+    person = profile.person
+    definitions = guests.own_fields(profile)
+    stored = {
+        item.department_id: item.values
+        for item in DepartmentProfile.objects.filter(
+            person=person, department_id__in={d.department_id for d in definitions}
+        )
+    }
+    extra = {}
+    initial = {name: getattr(person, name) for name in guests.PERSON_FIELDS}
+    initial |= {name: getattr(profile, name) for name in guests.PROFILE_FIELDS}
+    for definition in definitions:
+        key = f"f{definition.pk}"
+        extra[key] = people_fields.form_field(definition, False)
+        value = (stored.get(definition.department_id) or {}).get(definition.key)
+        if value is not None:
+            initial[key] = registration.initial_field_value(definition, value)
+    form = GuestSelfForm(request.POST if request.method == "POST" else None, initial=initial, extra=extra)
+    if request.method == "POST" and form.is_valid():
+        try:
+            guests.update_own(profile, form.cleaned_data)
+        except ValidationError as problem:
+            form.add_error(None, problem)
+        else:
+            messages.success(request, "Deine Daten sind gespeichert.")
+            return redirect("guest_page", profile.token)
+    context = {"profile": profile, "form": form, "extra_fields": [form[name] for name in form.extra_names]}
+    return _guest_render(request, "events/guest_data.html", context, department=guests.page_department(profile))
+
+
+@require_POST
+@login_required
+def event_guest_link(request: HttpRequest, pk: int) -> HttpResponse:
+    """Neuen Anmeldelink für Gäste erzeugen (Leitung); der alte gilt dann nicht mehr."""
+    event = _event(request, pk)
+    guests.renew_signup_link(event, request.user)
+    messages.success(request, "Neuer Anmeldelink erzeugt. Der bisherige Link gilt nicht mehr.")
+    return redirect("event_detail", event.pk)

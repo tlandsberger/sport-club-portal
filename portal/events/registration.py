@@ -39,15 +39,16 @@ from portal.people.models import DepartmentMembership, DepartmentProfile, FieldD
 
 from . import hooks, targeting, visibility
 from .locks import locked_reason
-from .models import Event, EventQuestion, Occurrence, Participation, ParticipationStatus, TargetMode
+from .models import INACTIVE_STATUSES, Event, EventQuestion, Occurrence, Participation, ParticipationStatus, TargetMode
 from .participants import can_lead
 
 Window = Literal["not_yet", "open", "closed"]
 
-REGISTERED, WAITLIST, CANCELLED = (
+REGISTERED, WAITLIST, CANCELLED, PENDING = (
     ParticipationStatus.REGISTERED,
     ParticipationStatus.WAITLIST,
     ParticipationStatus.CANCELLED,
+    ParticipationStatus.PENDING,
 )
 CANDIDATES_MIN_CHARS = 3
 CANDIDATES_LIMIT = 10
@@ -91,6 +92,21 @@ def taken(occurrence: Occurrence) -> int:
     return rows.count()
 
 
+def taken_many(occurrences: Iterable[Occurrence]) -> dict[int, int]:
+    """Wie ``taken`` für viele Termine in einer Abfrage (``occurrence.event`` vorab laden)."""
+    items = list(occurrences)
+    plain: dict[int, int] = {}
+    with_function: dict[int, int] = {}
+    rows = Participation.objects.filter(occurrence_id__in=[item.pk for item in items], status=REGISTERED)
+    for occurrence_id, function_id in rows.values_list("occurrence_id", "function_id"):
+        target = plain if function_id is None else with_function
+        target[occurrence_id] = target.get(occurrence_id, 0) + 1
+    return {
+        item.pk: plain.get(item.pk, 0) + (with_function.get(item.pk, 0) if counts_trainers(item) else 0)
+        for item in items
+    }
+
+
 def waiting(occurrence: Occurrence) -> int:
     return Participation.objects.filter(occurrence_id=occurrence.pk, status=WAITLIST).count()
 
@@ -118,7 +134,9 @@ def _in_base_circle(occurrence: Occurrence, person: Person) -> bool:
 
 def _active(occurrence: Occurrence, person: Person) -> Participation | None:
     return (
-        Participation.objects.filter(occurrence_id=occurrence.pk, person_id=person.pk).exclude(status=CANCELLED).first()
+        Participation.objects.filter(occurrence_id=occurrence.pk, person_id=person.pk)
+        .exclude(status__in=INACTIVE_STATUSES)
+        .first()
     )
 
 
@@ -254,7 +272,7 @@ def unregister(participation: Participation, by: Any, *, force: bool = False) ->
         raise RegistrationError(locked)
     with transaction.atomic():
         participation.refresh_from_db()
-        if participation.status == CANCELLED:
+        if participation.status in INACTIVE_STATUSES:
             return []
         freed = participation.status == REGISTERED
         before = participation.get_status_display()
@@ -267,6 +285,162 @@ def unregister(participation: Participation, by: Any, *, force: bool = False) ->
             action, text = "participation_unregister", f"{person} von Termin „{occurrence}“ abgemeldet"
         _log(action, text, participation, by, {"Status": [before, participation.get_status_display()]})
         promoted = _promote(occurrence, by) if freed else []
+    _emit_promoted(promoted)
+    return promoted
+
+
+# Gäste ohne Benutzer (öffentlicher Anmeldelink, Gast-Seite)
+
+GUEST_NOT_WELCOME = "Für diesen Termin ist keine Anmeldung als Gast möglich."
+
+
+def check_guest_register(occurrence: Occurrence, person: Person) -> None:
+    """Darf sich ein Gast selbst anmelden (Anmeldelink, Gast-Seite)? Nur als Gast des Veranstalters bei „Gäste
+    willkommen“, bei offenem Anmeldezeitraum, nicht abgesagt, und bei „Vorgabe“ nur passend zur Zielgruppe. Sonst
+    ``RegistrationError`` mit dem Grund (in Du-Form)."""
+    department = occurrence.event.department
+    if department is not None and not department.is_active:
+        raise RegistrationError(GUEST_NOT_WELCOME)
+    ctx = targeting.MatchContext.build([person], [occurrence])
+    if not targeting.is_welcome_guest(occurrence, person, ctx):
+        raise RegistrationError(GUEST_NOT_WELCOME)
+    when = timezone.localtime(occurrence.starts_at)
+    label = f"{occurrence.event.title} am {when:%d.%m.%Y}"
+    if occurrence.is_cancelled:
+        raise RegistrationError(f"{label} ist abgesagt.")
+    if _active(occurrence, person) is not None:
+        raise RegistrationError(f"Für {label} bist du schon angemeldet.")
+    state = window(occurrence)
+    if state == "not_yet":
+        raise RegistrationError(f"Die Anmeldung für {label} ist noch nicht geöffnet.")
+    if state == "closed":
+        raise RegistrationError(f"Die Anmeldung für {label} ist geschlossen.")
+    if occurrence.event.target_mode == TargetMode.REQUIRED and targeting.match(occurrence, person, ctx) == (
+        targeting.Match.NO
+    ):
+        raise RegistrationError(f"Für {label} gehörst du nicht zur Zielgruppe.")
+
+
+def _place(occurrence: Occurrence, participation: Participation) -> None:
+    """Angemeldet oder Warteliste nach Höchstzahl (wie ``register``), mit erneutem Zählen nach dem Schreiben."""
+    capacity = occurrence.event.capacity
+    full = capacity is not None and (taken(occurrence) >= capacity or waiting(occurrence) > 0)
+    participation.status = WAITLIST if full else REGISTERED
+    participation.registered_at = timezone.now()
+    participation.save()
+    if participation.status == REGISTERED and capacity is not None and taken(occurrence) > capacity:
+        participation.status = WAITLIST
+        participation.save(update_fields=["status", "updated_at"])
+
+
+def register_guest(
+    occurrence: Occurrence,
+    person: Person,
+    *,
+    answers: dict[str, Any],
+    note: str = "",
+    pending: bool = False,
+    cleaned: bool = False,
+) -> Participation:
+    """Gast meldet sich selbst an (ohne Benutzer, ``check_guest_register``). ``pending``: unbestätigt über den
+    Anmeldelink, zählt nirgends mit (Ruling R1). ``cleaned``: ``answers`` sind schon in gespeicherter Form (z. B. aus
+    dem Abteilungsprofil) und werden nicht ins Profil zurückgeschrieben. Protokolliert ohne Handelnden."""
+    with transaction.atomic():
+        occurrence = Occurrence.objects.select_related("event__department").get(pk=occurrence.pk)
+        event = occurrence.event
+        values = answers if cleaned else clean_answers(event, answers)
+        # Abgefragte Felder zuerst ins Abteilungsprofil, damit die Zielgruppe sie sieht; bei einem Fehler rollt die
+        # Transaktion alles zurück.
+        if not cleaned:
+            _write_profile(occurrence, person, values, None)
+        check_guest_register(occurrence, person)
+        existing = Participation.objects.filter(occurrence=occurrence, person=person).first()
+        previous = existing.get_status_display() if existing else None
+        participation = existing or Participation(occurrence=occurrence, person=person)
+        participation.function = None
+        participation.registered_by = None
+        participation.exception_by = None
+        participation.answers = values
+        participation.note = note.strip()
+        participation.confirmed_at = None
+        participation.confirmed_by = None
+        participation.minutes = None
+        participation.off_target = _match(occurrence, person) == targeting.Match.NO
+        if pending:
+            participation.status = PENDING
+            participation.registered_at = timezone.now()
+            participation.save()
+        else:
+            _place(occurrence, participation)
+        changes: dict[str, Any] = {"Status": [previous, participation.get_status_display()]}
+        if participation.off_target:
+            changes["Außerhalb der Zielgruppe"] = [None, "ja"]
+        suffixes: dict[str, str] = {PENDING: " (unbestätigt)", WAITLIST: " (Warteliste)"}
+        where = suffixes.get(participation.status, "")
+        text = f"{person} als Gast für Termin „{occurrence}“ angemeldet{where}"
+        _log("participation_guest_register", text, participation, None, changes)
+    if participation.off_target and not pending:
+        hooks.emit("off_target", participation=participation, by=None)
+    return participation
+
+
+def confirm_pending(participation: Participation) -> Participation:
+    """Unbestätigte Teilnahme nach dem Bestätigen übernehmen: angemeldet oder Warteliste (Höchstzahl wie bei jeder
+    Anmeldung). Ist der Termin inzwischen abgesagt, geschlossen oder passt der Gast nicht mehr, wird sie abgemeldet."""
+    with transaction.atomic():
+        participation = Participation.objects.select_for_update().get(pk=participation.pk)
+        if participation.status != PENDING:
+            return participation
+        occurrence = Occurrence.objects.select_related("event__department").get(pk=participation.occurrence_id)
+        person = participation.person
+        problem = ""
+        try:
+            check_guest_register(occurrence, person)
+        except RegistrationError as error:
+            problem = str(error)
+        if problem:
+            participation.status = CANCELLED
+            participation.save(update_fields=["status", "updated_at"])
+            text = f"Unbestätigte Anmeldung von {person} für Termin „{occurrence}“ verfällt: {problem}"
+            _log("participation_guest_expire", text, participation, None, {"Status": ["unbestätigt", "abgemeldet"]})
+            return participation
+        participation.off_target = _match(occurrence, person) == targeting.Match.NO
+        _place(occurrence, participation)
+        where = " (Warteliste)" if participation.status == WAITLIST else ""
+        text = f"{person} hat die Anmeldung als Gast für Termin „{occurrence}“ bestätigt{where}"
+        _log(
+            "participation_guest_confirm",
+            text,
+            participation,
+            None,
+            {"Status": ["unbestätigt", participation.get_status_display()]},
+        )
+    if participation.off_target:
+        hooks.emit("off_target", participation=participation, by=None)
+    return participation
+
+
+def unregister_guest(participation: Participation) -> list[Participation]:
+    """Gast sagt über die Gast-Seite ab: bis zum Anmeldeschluss (unbestätigte jederzeit). Liefert die Nachgerückten."""
+    occurrence = Occurrence.objects.select_related("event__department").get(pk=participation.occurrence_id)
+    if participation.function_id is not None:
+        raise RegistrationError("Funktionen der Übungsleiter änderst du über die Einteilung am Termin.")
+    if participation.status != PENDING and not can_self_unregister(occurrence):
+        raise RegistrationError("Absagen geht nur bis zum Anmeldeschluss. Wende dich bitte an die Übungsleitung.")
+    locked = locked_reason(participation)
+    if locked:
+        raise RegistrationError(locked)
+    with transaction.atomic():
+        participation.refresh_from_db()
+        if participation.status == CANCELLED:
+            return []
+        freed = participation.status == REGISTERED
+        before = participation.get_status_display()
+        participation.status = CANCELLED
+        participation.save(update_fields=["status", "updated_at"])
+        text = f"{participation.person} hat als Gast für Termin „{occurrence}“ abgesagt (Gast-Seite)"
+        _log("participation_guest_unregister", text, participation, None, {"Status": [before, "abgemeldet"]})
+        promoted = _promote(occurrence, None) if freed else []
     _emit_promoted(promoted)
     return promoted
 
@@ -525,6 +699,11 @@ def _initial_field(definition: FieldDefinition, value: Any) -> Any:
     return value
 
 
+def initial_field_value(definition: FieldDefinition, value: Any) -> Any:
+    """Gespeicherter Wert eines Abteilungsfelds als Startwert eines Formularfelds (``people_fields.form_field``)."""
+    return _initial_field(definition, value)
+
+
 class AnswersForm(forms.Form):
     """Angaben bei der Anmeldung: Felder ``f<ID>`` und ``q<ID>`` und ein freier Hinweis."""
 
@@ -660,7 +839,7 @@ def exception_candidates(occurrence: Occurrence, query: str, by: Any) -> list[Pe
     query = query.strip()
     if len(query) < CANDIDATES_MIN_CHARS:
         return []
-    present = Participation.objects.filter(occurrence_id=occurrence.pk).exclude(status=CANCELLED)
+    present = Participation.objects.filter(occurrence_id=occurrence.pk).exclude(status__in=INACTIVE_STATUSES)
     persons = targeting.base_circle(occurrence).exclude(pk__in=present.values("person_id"))
     for word in query.split():
         persons = persons.filter(Q(first_name__icontains=word) | Q(last_name__icontains=word))

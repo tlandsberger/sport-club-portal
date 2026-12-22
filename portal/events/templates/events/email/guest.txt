@@ -1,0 +1,12 @@
+{% autoescape off %}{{ greeting }},
+{% for paragraph in paragraphs %}
+{{ paragraph }}
+{% endfor %}
+{{ button }}: {{ url }}
+{% if has_ics %}
+Im Anhang findest du die Kalenderdatei. Öffnest du sie, übernimmt dein Kalender den Termin; eine spätere Datei zum selben Termin aktualisiert ihn.
+{% endif %}
+Auf deiner Gast-Seite siehst du deine Termine, kannst absagen und deine Daten ändern. Gib den Link nicht weiter.
+
+{% include "email/_footer.txt" %}
+{% endautoescape %}

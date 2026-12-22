@@ -652,7 +652,7 @@ class GuestForm(forms.Form):
 
     first_name = forms.CharField(label="Vorname", max_length=100)
     last_name = forms.CharField(label="Nachname", max_length=100)
-    birth_date = forms.DateField(label="Geburtsdatum", required=False, widget=DATE_WIDGET)
+    birth_date = forms.DateField(label="Geburtsdatum", widget=DATE_WIDGET)
     gender = forms.ChoiceField(label="Geschlecht", required=False, choices=[("", "---------"), *Gender.choices])
     email = forms.EmailField(label="E-Mail", required=False, help_text="Für die Bestätigung und die Gast-Seite.")
     phone = forms.CharField(label="Telefon", max_length=50, required=False)
@@ -676,3 +676,43 @@ class GuestForm(forms.Form):
         super().__init__(*args, **kwargs)
         if not with_consent:
             del self.fields["consent"]
+
+
+class GuestSignupForm(GuestForm):
+    """Öffentliche Anmeldung als Gast: Termine, eigene Daten, Zustimmung zum Datenschutzhinweis und ein verstecktes
+    Feld ``website`` als Honeypot (Menschen sehen es nicht und lassen es leer)."""
+
+    occurrences = forms.MultipleChoiceField(
+        label="Termine",
+        widget=forms.CheckboxSelectMultiple,
+        error_messages={"required": "Bitte wähle mindestens einen Termin."},
+    )
+    website = forms.CharField(
+        label="Website (bitte leer lassen)",
+        required=False,
+        widget=forms.TextInput(attrs={"autocomplete": "off", "tabindex": "-1"}),
+    )
+
+    def __init__(self, *args: Any, occurrences: list[tuple[int, str]], **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.fields["occurrences"].choices = occurrences  # type: ignore[attr-defined]
+        email = self.fields["email"]
+        email.required = True
+        email.help_text = "Hierhin schicken wir den Link zum Bestätigen und zu deiner Gast-Seite."
+        self.fields["consent"].label = "Ich habe den Datenschutzhinweis gelesen und bin einverstanden."
+        self.fields["consent"].error_messages["required"] = "Ohne dein Einverständnis geht die Anmeldung nicht."
+
+    @property
+    def is_spam(self) -> bool:
+        return bool((self.data.get("website") or "").strip())
+
+
+class GuestSelfForm(GuestForm):
+    """„Meine Daten ändern“ auf der Gast-Seite; dazu selbst änderbare Felder der Veranstalter (``f<ID>``)."""
+
+    def __init__(self, *args: Any, extra: dict[str, forms.Field], **kwargs: Any) -> None:
+        super().__init__(*args, with_consent=False, **kwargs)
+        self.fields["email"].required = True
+        self.fields["email"].help_text = "Für Mails zu deinen Terminen."
+        self.fields.update(extra)
+        self.extra_names = list(extra)

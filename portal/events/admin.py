@@ -17,6 +17,7 @@ from .models import (
     EventQuestion,
     EventType,
     GuestProfile,
+    GuestSignupLog,
     Occurrence,
     OccurrenceTargetGroup,
     Participation,
@@ -207,6 +208,14 @@ class GuestProfileAdmin(PortalAdmin):
     raw_id_fields = ("person",)
     secret_fields = ("token",)
     allow_add = False
+
+
+@admin.register(GuestSignupLog)
+class GuestSignupLogAdmin(ReadOnlyAdmin):
+    """Anmeldungen über den Anmeldelink je IP-Adresse (nur als Hash), für die Begrenzung; nach einem Tag gelöscht."""
+
+    list_display = ("created_at", "ip_hash")
+    date_hierarchy = "created_at"
 
 
 @admin.register(Participation)

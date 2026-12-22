@@ -13,6 +13,7 @@ from django.db.models import F, Q
 from django.utils import timezone
 
 from .models import (
+    INACTIVE_STATUSES,
     ClosurePeriod,
     Occurrence,
     Participation,
@@ -200,7 +201,7 @@ def is_touched(occurrence: Occurrence) -> bool:
         Q(confirmed_at__isnull=False) | Q(status=ParticipationStatus.CANCELLED, function__isnull=False)
     ).exists():
         return True
-    active = rows.exclude(status=ParticipationStatus.CANCELLED)
+    active = rows.exclude(status__in=INACTIVE_STATUSES)
     if occurrence.schedule_id is not None:
         fixed = Q()
         pairs = ScheduleTrainer.objects.filter(schedule_id=occurrence.schedule_id).values_list(

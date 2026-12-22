@@ -1,0 +1,8 @@
+{% extends "email/base.html" %}
+{% block greeting %}{{ greeting }}{% endblock %}
+{% block content %}
+      {% for paragraph in paragraphs %}<p style="margin:0 0 16px;font-size:16px;line-height:1.5;">{{ paragraph }}</p>
+      {% endfor %}{% include "email/_button.html" with label=button %}
+      {% if has_ics %}<p style="margin:0 0 12px;font-size:14px;color:#5c5c5c;line-height:1.5;">Im Anhang findest du die Kalenderdatei. Öffnest du sie, übernimmt dein Kalender den Termin; eine spätere Datei zum selben Termin aktualisiert ihn.</p>{% endif %}
+      <p style="margin:0;font-size:14px;color:#5c5c5c;line-height:1.5;">Auf deiner Gast-Seite siehst du deine Termine, kannst absagen und deine Daten ändern. Gib den Link nicht weiter.</p>
+{% endblock %}

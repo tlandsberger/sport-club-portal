@@ -21,7 +21,7 @@ from portal.people import fields as people_fields
 from portal.people import rights
 from portal.people.models import DepartmentProfile, FieldDefinition, Person, Representation
 
-from .models import GuestProfile, Occurrence, Participation, ParticipationStatus
+from .models import INACTIVE_STATUSES, GuestProfile, Occurrence, Participation, ParticipationStatus
 from .targeting import CRITERIA_TYPES
 
 TRAINER_DAYS = 14
@@ -34,7 +34,7 @@ def _has_function(user: Any, occurrence: Occurrence) -> bool:
         return False
     return (
         Participation.objects.filter(occurrence_id=occurrence.pk, person=own, function__isnull=False)
-        .exclude(status=ParticipationStatus.CANCELLED)
+        .exclude(status__in=INACTIVE_STATUSES)
         .exists()
     )
 
@@ -117,7 +117,7 @@ def participants(occurrence: Occurrence) -> list[Participant]:
     )
     rows = sorted(
         Participation.objects.filter(occurrence_id=occurrence.pk)
-        .exclude(status=ParticipationStatus.CANCELLED)
+        .exclude(status__in=INACTIVE_STATUSES)
         .select_related("person", "function", "occurrence")
         .prefetch_related(representatives),
         key=_sort_key,

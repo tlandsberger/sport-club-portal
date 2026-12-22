@@ -1,0 +1,15 @@
+{% extends "events/guest_base.html" %}
+{% block title %}{% if state == "unavailable" %}Anmeldung derzeit nicht möglich{% elif state == "page" %}Gast-Seite{% else %}Anmeldelink{% endif %}{% endblock %}
+{% block content %}
+{% if state == "unavailable" %}
+<h1 class="text-2xl font-bold">Anmeldung derzeit nicht möglich</h1>
+<p class="text-base-content/70">Für {{ event.title }} ist eine Anmeldung als Gast gerade nicht möglich. Wende dich bitte an die Person, die dir den Link gegeben hat{% if club.contact_email %}, oder an den Verein (<a class="link" href="mailto:{{ club.contact_email }}">{{ club.contact_email }}</a>){% endif %}.</p>
+{% elif state == "page" %}
+<h1 class="text-2xl font-bold">Diese Seite gibt es nicht (mehr)</h1>
+<p class="text-base-content/70">Der Link zu deiner Gast-Seite ist nicht gültig. Unbestätigte Anmeldungen werden nach 24 Stunden gelöscht; melde dich dann einfach neu an.</p>
+{% else %}
+<h1 class="text-2xl font-bold">Dieser Anmeldelink ist nicht mehr gültig.</h1>
+<p class="text-base-content/70">Vermutlich wurde inzwischen ein neuer Link erzeugt. Bitte die Person, die dir den Link gegeben hat, um den aktuellen{% if club.contact_email %}, oder wende dich an den Verein (<a class="link" href="mailto:{{ club.contact_email }}">{{ club.contact_email }}</a>){% endif %}.</p>
+<p class="text-base-content/70">Bist du schon angemeldet, findest du deine Termine über den Link in deiner Mail.</p>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,9 @@
+{# Bestätigen der Anmeldung über den Anmeldelink: nur per POST-Knopf, damit Mail-Scanner beim Öffnen nichts bestätigen. #}
+<div role="alert" class="alert alert-soft flex flex-col items-start gap-3 sm:flex-row sm:items-center">
+  <i class="bi bi-envelope-check text-lg" aria-hidden="true"></i>
+  <div class="flex-1">
+    <p class="font-semibold">Bitte bestätige deine Anmeldung</p>
+    <p class="text-sm">Erst dann bist du angemeldet. Ohne Bestätigung wird die Anmeldung nach 24 Stunden gelöscht.</p>
+  </div>
+  <form method="post">{% csrf_token %}<input type="hidden" name="action" value="confirm"><button type="submit" class="btn btn-primary">Anmeldung bestätigen</button></form>
+</div>

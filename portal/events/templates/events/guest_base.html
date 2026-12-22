@@ -1,0 +1,24 @@
+{% extends "base_document.html" %}
+{% comment %}Öffentliche Seiten für Gäste (Anmeldelink, Gast-Seite): ohne Anmeldung, ohne Seitenleiste, im Branding des
+Veranstalters (guest_brand, branding.Brand). Wie base_entrance.html, mit breiterer Karte für Formulare.{% endcomment %}
+{% block head %}{% if guest_brand.css_class %}<link rel="stylesheet" href="{{ guest_brand.css_url }}">{% endif %}<meta name="robots" content="noindex, nofollow">{% endblock %}
+{% block body %}
+<div class="{{ guest_brand.css_class }}">
+<div class="flex min-h-screen flex-col bg-neutral text-neutral-content">
+  <div class="flex justify-end p-3">
+    {% include "partials/theme_toggle.html" with button_class="btn btn-ghost btn-circle text-neutral-content" %}
+  </div>
+  <main id="inhalt" class="flex flex-1 flex-col items-center px-4 pb-10">
+    {% include "partials/brand_logo.html" with brand=guest_brand surface="neutral" img_class="mb-4 h-20 w-auto max-w-64" %}
+    <p class="mb-6 text-center text-2xl font-bold">{{ guest_brand.name }}</p>
+    <div class="card w-full max-w-2xl bg-base-100 text-base-content shadow-xl">
+      <div class="card-body gap-4">
+        {% include "partials/messages.html" %}
+        {% block content %}{% endblock %}
+      </div>
+    </div>
+  </main>
+  {% include "partials/footer.html" with on_dark=True %}
+</div>
+</div>
+{% endblock %}
