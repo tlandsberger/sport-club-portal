@@ -15,7 +15,7 @@ export const DEMO = {
   clubHead: { name: "Vera Vogt", email: "vera.vogt@musterstadt.example" }, // Vereinsleiterin
   clubAdmin: { name: "Achim Albers", email: "achim.albers@musterstadt.example" }, // Vereinsadministrator
   athleticsHead: { name: "Lena Lorenz", email: "lena.lorenz@musterstadt.example" }, // Abteilungsleiterin Leichtathletik
-  athleticsAdmin: { name: "Anja Arndt", email: "anja.arndt@musterstadt.example" }, // Abteilungsadministratorin Leichtathletik
+  athleticsAdmin: { name: "Anja Arndt", email: "anja.arndt@musterstadt.example" }, // Abteilungsadministratorin und Übungsleiterin Leichtathletik
   athleticsTrainer: { name: "Ulf Ufer", email: "ulf.ufer@musterstadt.example" }, // Übungsleiter Leichtathletik
   athlete: { name: "Ben Becker", email: "ben.becker@musterstadt.example" }, // Abteilungsmitglied Leichtathletik
   turnenHead: { name: "Tom Tiedemann", email: "tom.tiedemann@musterstadt.example" }, // Abteilungsleiter Turnen

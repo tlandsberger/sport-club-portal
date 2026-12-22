@@ -20,6 +20,7 @@ urlpatterns = [
     path("", include("portal.club.urls")),
     path("", include("portal.events.urls")),
     path("", include("portal.billing.urls")),
+    path("", include("portal.compliance.urls")),
     path("", include("portal.notifications.urls")),
     path("", include("portal.help.urls")),
     # allauths Übersicht „Zwei-Faktor-Authentifizierung“ ersetzt die eigene Seite „Meine Anmeldung“.

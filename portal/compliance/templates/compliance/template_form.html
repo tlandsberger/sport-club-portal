@@ -1,0 +1,45 @@
+{% extends "layouts/page.html" %}
+{% load static events page %}
+{% block title %}{% if template %}Vorlage „{{ template.name }}“{% else %}Vorlage anlegen{% endif %}{% endblock %}
+{% block width %}narrow{% endblock %}
+{% block back_url %}{{ list_url }}{% endblock %}
+{% block back_label %}Vorlagen{% endblock %}
+{% block heading %}{% if template %}Vorlage „{{ template.name }}“{% else %}Vorlage anlegen{% endif %}{% endblock %}
+{% block intro %}Für {{ department|organizer_name }}{% if template %} · {{ template.get_kind_display }}{% endif %}. Gefragt werden die Übungsleiter.{% endblock %}
+{% block primary %}{% if template %}<a class="btn btn-primary" href="{% url 'compliance_version_new' template.pk %}"><i class="bi bi-plus-lg" aria-hidden="true"></i> Neue Version</a>{% endif %}{% endblock %}
+{% block page %}
+<div class="flex flex-col gap-6">
+  {% if template %}
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-versionen"><div class="card-body">
+    <h2 class="card-title" id="h-versionen">Versionen</h2>
+    {% if versions %}
+    <ul class="list">
+      {% for version, answered in versions %}
+      <li class="list-row items-center px-0">
+        <div class="list-col-grow">
+          {% if answered %}<span class="font-semibold">Version {{ version.number }}</span> <span class="badge badge-ghost badge-sm">beantwortet</span>
+          {% else %}<a class="link link-hover font-semibold" href="{% url 'compliance_version' template.pk version.number %}">Version {{ version.number }}</a>{% endif %}
+          <div class="text-sm text-base-content/70">{{ version.created_at|date:"d.m.Y" }}{% if version.content_changed %} · Inhalt geändert{% endif %}</div>
+          <p class="line-clamp-3 whitespace-pre-line text-sm">{{ version.text }}</p>
+        </div>
+        {% capture as delete_title %}Version {{ version.number }} löschen?{% endcapture %}{% capture as delete_label %}Version {{ version.number }} löschen{% endcapture %}{% url 'compliance_version_delete' template.pk version.number as delete_url %}
+        {% if answered %}{% include "partials/row_delete.html" with pk=version.pk blocked="Schon beantwortet, nicht löschbar." delete_label=delete_label %}{% else %}{% include "partials/row_delete.html" with pk=version.pk delete_title=delete_title delete_label=delete_label url=delete_url list_url=url confirm=confirm blocked="" %}{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="text-base-content/70">Noch keine Version. Lege die erste mit „Neue Version“ an.</p>
+    {% endif %}
+  </div></section>
+  {% endif %}
+  <section class="card bg-base-100 shadow-sm"{% if template %} aria-labelledby="h-einstellungen"{% endif %}><div class="card-body">
+    {% if template %}<h2 class="card-title" id="h-einstellungen">Einstellungen</h2>{% endif %}
+    <form method="post" class="flex flex-col gap-4" novalidate>{% csrf_token %}
+      {{ form }}
+      <div class="flex flex-wrap gap-2"><button type="submit" class="btn{% if not template %} btn-primary{% endif %}">{% if template %}Speichern{% else %}Anlegen{% endif %}</button>
+        <a class="btn btn-ghost" href="{{ list_url }}">Abbrechen</a></div>
+    </form>
+  </div></section>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{% static 'js/confirm-dialog.js' %}" defer></script>{% endblock %}

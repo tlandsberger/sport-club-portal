@@ -74,6 +74,16 @@ def groups(context: Any) -> list[Group]:
                 "Stunden bestätigen und abrechnen, für dich und vertretene Personen.",
             )
         )
+    if can("has_records"):
+        own.items.append(
+            Item(
+                "Meine Nachweise",
+                "bi-patch-check",
+                "compliance_my_records",
+                "Erklärungen abgeben und Nachweise einreichen, für dich und vertretene Personen.",
+                active=("compliance_declaration",),
+            )
+        )
     manage = Group("Verwaltung")
     if can("can_see_people"):
         manage.items.append(
@@ -118,6 +128,41 @@ def groups(context: Any) -> list[Group]:
                 "billing_claims_start",
                 "Abrechnungen der Übungsleiter prüfen und freigeben.",
                 active=("billing_claims", "billing_review", "billing_claim", "billing_claim_return"),
+            )
+        )
+    if can("reviews_proofs"):
+        manage.items.append(
+            Item(
+                "Nachweise prüfen",
+                "bi-clipboard2-check",
+                "compliance_review",
+                "Eingereichte Nachweise der Übungsleiter annehmen oder ablehnen.",
+                active=("compliance_proof_detail",),
+            )
+        )
+    if can("can_manage_templates"):
+        manage.items.append(
+            Item(
+                "Übersicht Nachweise",
+                "bi-list-check",
+                "compliance_overview_start",
+                "Stand der Erklärungen und Nachweise der Übungsleiter.",
+                active=("compliance_overview",),
+            )
+        )
+        manage.items.append(
+            Item(
+                "Vorlagen",
+                "bi-file-earmark-text",
+                "compliance_start",
+                "Erklärungen und Nachweise der Übungsleiter.",
+                active=(
+                    "compliance_templates",
+                    "compliance_template",
+                    "compliance_template_new",
+                    "compliance_version",
+                    "compliance_version_new",
+                ),
             )
         )
     club_pages = (

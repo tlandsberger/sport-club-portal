@@ -123,6 +123,31 @@ async function eventAdminPages(page: Page): Promise<Entry[]> {
   ];
 }
 
+/** „Meine Nachweise“ mit offenen Punkten (Übungsleiterin aus den Demo-Daten): Erklärung abgeben und Führungszeugnis
+ * melden. */
+async function openRecordPages(page: Page): Promise<Entry[]> {
+  await page.goto("/nachweise/");
+  const declaration = await hrefOf(page.getByRole("link", { name: /^Lesen und abgeben\s?: Ehrenkodex/ }));
+  const police = await hrefOf(page.getByRole("link", { name: /^Vorlage melden\s?: Erweitertes Führungszeugnis/ }));
+  return [
+    { path: "/nachweise/", heading: "Meine Nachweise" },
+    { path: declaration, heading: "Ehrenkodex" },
+    { path: police, heading: "Erweitertes Führungszeugnis" },
+  ];
+}
+
+/** „Meine Nachweise“ mit abgegebener Erklärung und eingereichtem Nachweis (Demo-Übungsleiter). */
+async function givenRecordPages(page: Page): Promise<Entry[]> {
+  await page.goto("/nachweise/");
+  const declaration = await hrefOf(page.getByRole("link", { name: /^Ansehen\s?: Ehrenkodex/ }));
+  const proof = await hrefOf(page.getByRole("link", { name: /^Ansehen\s?: Erste-Hilfe-Kurs/ }));
+  return [
+    { path: "/nachweise/", heading: "Meine Nachweise" },
+    { path: declaration, heading: "Ehrenkodex" },
+    { path: proof, heading: "Erste-Hilfe-Kurs" },
+  ];
+}
+
 /** Termine aus Sicht eines Übungsleiters: Übertragen, Austragen-Rückfrage, Meine Abrechnung, Tagesplan. */
 async function trainerPages(page: Page): Promise<Entry[]> {
   await page.goto("/termine/");
@@ -144,6 +169,7 @@ async function trainerPages(page: Page): Promise<Entry[]> {
     { path: claim, heading: /^Abrechnung / },
     { path: `/tagesplan/?tag=${day}`, heading: "Tagesplan" },
     { path: "/hilfe/uebungsleiter/", heading: "Übungsleiter" },
+    ...(await givenRecordPages(page)),
   ];
 }
 
@@ -177,8 +203,58 @@ async function ratePages(page: Page): Promise<Entry[]> {
   ];
 }
 
+/** Vorlagen der Abteilung Leichtathletik: Liste, Anlegen, Vorlage mit Versionen und Versionsformulare. */
+async function templatePages(page: Page): Promise<Entry[]> {
+  await page.goto("/vorlagen/");
+  const list = new URL(page.url()).pathname;
+  const template = await hrefOf(page.getByRole("link", { name: "Erste-Hilfe-Kurs", exact: true }));
+  // Bearbeiten lässt sich nur eine unbeantwortete Version: eine inaktive Vorlage, die von niemandem etwas verlangt
+  const link = page.getByRole("link", { name: "Hallenordnung", exact: true });
+  if ((await link.count()) === 0) {
+    await page.goto(`${list}neu/`);
+    await page.getByLabel("Name").fill("Hallenordnung");
+    await page.getByLabel("Aktiv").uncheck();
+    await page.getByRole("button", { name: "Anlegen", exact: true }).click();
+    await page.getByRole("link", { name: "Neue Version" }).click();
+    await page.getByLabel("Text").fill("Beispieltext – vom Verein zu ersetzen.");
+    await page.getByRole("button", { name: "Anlegen", exact: true }).click();
+    await page.goto(list);
+  }
+  const unanswered = await hrefOf(link);
+  return [
+    { path: list, heading: "Vorlagen – Leichtathletik" },
+    { path: `${list}neu/`, heading: "Vorlage anlegen" },
+    { path: template, heading: "Vorlage „Erste-Hilfe-Kurs“" },
+    { path: `${template}version/`, heading: "Neue Version" },
+    { path: `${unanswered}version/1/`, heading: "Version 1 bearbeiten" },
+  ];
+}
+
+/** Prüfliste mit Ulfs eingereichtem Nachweis, der Nachweis selbst, die Übersicht sowie das Erfassen auf Papier und
+ * direkt (Abteilungsleiterin Leichtathletik). */
+async function proofPages(page: Page): Promise<Entry[]> {
+  await page.goto("/nachweise/pruefen/");
+  const name = DEMO.athleticsTrainer.name;
+  const detail = await hrefOf(page.getByRole("link", { name: `${name}: Erste-Hilfe-Kurs`, exact: true }));
+  await page.goto("/nachweise/uebersicht/");
+  const overview = new URL(page.url()).pathname;
+  // Die Links stehen in zugeklappten Listen, deshalb nicht über die Rolle suchen
+  const open = DEMO.athleticsAdmin.name;
+  const paper = await hrefOf(page.locator('a[href*="/papier/"]').filter({ hasText: `Ehrenkodex (${open})` }));
+  const record = await hrefOf(page.locator("a").filter({ hasText: `Erweitertes Führungszeugnis (${open})` }));
+  return [
+    { path: "/nachweise/pruefen/", heading: "Nachweise prüfen" },
+    { path: detail, heading: "Erste-Hilfe-Kurs" },
+    { path: overview, heading: /^Übersicht Nachweise – / },
+    { path: paper, heading: "Ehrenkodex" },
+    { path: record, heading: "Erweitertes Führungszeugnis" },
+  ];
+}
+
 /** Verein als Veranstalter: eine Frage bearbeiten und die Ferien des Vereins. */
 async function clubPages(page: Page): Promise<Entry[]> {
+  await page.goto("/vorlagen/verein/");
+  const template = await hrefOf(page.getByRole("link", { name: "Erweitertes Führungszeugnis", exact: true }));
   await page.goto("/veranstaltungen/");
   const event = await hrefOf(page.getByRole("link", { name: "Vereinsfest", exact: true }));
   await page.goto(`${event}angaben/`);
@@ -188,6 +264,9 @@ async function clubPages(page: Page): Promise<Entry[]> {
     { path: "/veranstalter/verein/ferien-und-feiertage/", heading: /^Ferien und Feiertage/ },
     { path: "/stundensaetze/verein/", heading: /^Stundensätze – / },
     { path: "/abrechnungen/verein/", heading: /^Abrechnungen – / },
+    { path: "/vorlagen/verein/", heading: /^Vorlagen – / },
+    { path: template, heading: "Vorlage „Erweitertes Führungszeugnis“" },
+    { path: "/nachweise/uebersicht/verein/", heading: /^Übersicht Nachweise – / },
   ];
 }
 
@@ -280,9 +359,12 @@ for (const scheme of ["light", "dark"] as const) {
       const cases = [
         { user: DEMO.athleticsAdmin, pages: eventAdminPages },
         { user: DEMO.athleticsTrainer, pages: trainerPages },
+        { user: DEMO.athleticsAdmin, pages: openRecordPages },
         { user: DEMO.athlete, pages: memberPages },
         { user: DEMO.athleticsHead, pages: ratePages },
         { user: DEMO.clubHead, pages: clubPages },
+        { user: DEMO.athleticsHead, pages: templatePages },
+        { user: DEMO.athleticsHead, pages: proofPages },
       ];
       for (const { user, pages } of cases) {
         const { context, page } = await signedIn(browser, user, { colorScheme: scheme });

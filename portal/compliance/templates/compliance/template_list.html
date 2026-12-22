@@ -1,0 +1,36 @@
+{% extends "layouts/page.html" %}
+{% load events %}
+{% block title %}Vorlagen – {{ department|organizer_name }}{% endblock %}
+{% block heading %}Vorlagen – {{ department|organizer_name }}{% endblock %}
+{% block intro %}Erklärungen, die Übungsleiter abgeben, und Nachweise, die sie einreichen. Ohne aktive Vorlage verlangt das Portal nichts.{% endblock %}
+{% block primary %}<a class="btn btn-primary" href="{% url 'compliance_template_new' scope %}"><i class="bi bi-plus-lg" aria-hidden="true"></i> Vorlage anlegen</a>{% endblock %}
+{% block page %}
+<div class="flex flex-col gap-6">
+  {% if organizers %}
+  <nav class="flex flex-wrap gap-2" aria-label="Veranstalter wählen">
+    {% for item, item_scope in organizers %}
+    <a class="btn btn-sm{% if item_scope == scope %} btn-neutral{% endif %}" href="{% url 'compliance_templates' item_scope %}"{% if item_scope == scope %} aria-current="page"{% endif %}>{{ item|organizer_name }}</a>
+    {% endfor %}
+  </nav>
+  {% endif %}
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-liste"><div class="card-body">
+    <h2 class="card-title" id="h-liste">{{ rows|length }} {% if rows|length == 1 %}Vorlage{% else %}Vorlagen{% endif %}</h2>
+    {% if rows %}
+    <ul class="list">
+      {% for item in rows %}
+      <li class="list-row items-center px-0">
+        <div class="list-col-grow">
+          <a class="link link-hover font-semibold" href="{% url 'compliance_template' item.pk %}">{{ item.name }}</a>
+          <span class="badge badge-ghost badge-sm">{{ item.get_kind_display }}</span>
+          {% if not item.is_active %}<span class="badge badge-ghost badge-sm">inaktiv</span>{% endif %}
+          <div class="text-sm text-base-content/70">{% if item.version %}Version {{ item.version }}{% else %}Noch keine Version{% endif %}{% if item.feature %} · {{ item.get_feature_display }}{% endif %}</div>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="text-base-content/70">Noch keine Vorlagen.</p>
+    {% endif %}
+  </div></section>
+</div>
+{% endblock %}

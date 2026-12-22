@@ -19,6 +19,16 @@ from portal.billing import demo as billing_demo
 from portal.billing import rates, services
 from portal.billing.models import Claim, ClaimLine, ClaimStatus, HourlyRate
 from portal.club.models import Club, Department
+from portal.compliance.models import (
+    Cycle,
+    Declaration,
+    Feature,
+    Proof,
+    ProofReview,
+    ProofStatus,
+    Template,
+    TemplateVersion,
+)
 from portal.events import guests, participants
 from portal.events.models import (
     Closure,
@@ -181,6 +191,40 @@ def test_demo_guest_gets_a_link_to_the_guest_page(settings, mailoutbox, django_c
     assert mails and all(f"/gast/{token}/" in mail.body for mail in mails)
 
 
+def test_creates_compliance_templates_and_answers(settings, media):
+    seed(force=True)
+    templates = {
+        t.name: (t.department.name if t.department else None, t.kind, t.cycle, t.validity_months, t.four_eyes)
+        for t in Template.objects.select_related("department")
+    }
+    assert templates == {
+        "Ehrenkodex": (None, "declaration", Cycle.ONCE, None, False),
+        "Erweitertes Führungszeugnis": (None, "proof", "", 60, True),
+        "Erste-Hilfe-Kurs": ("Leichtathletik", "proof", "", 24, False),
+    }
+    assert Template.objects.get(feature=Feature.POLICE_CERTIFICATE).name == "Erweitertes Führungszeugnis"
+    assert Template.objects.get(name="Erste-Hilfe-Kurs").allows_attachment
+    assert set(TemplateVersion.objects.values_list("text", flat=True)) == {"Beispieltext – vom Verein zu ersetzen."}
+    declaration = Declaration.objects.select_related("person").get()
+    assert declaration.person.first_name == "Ulf"
+    rows = {
+        (row.person.first_name, row.version.template.name): row
+        for row in Proof.objects.select_related("person", "version__template")
+    }
+    assert {key: row.status for key, row in rows.items()} == {
+        ("Ulf", "Erweitertes Führungszeugnis"): ProofStatus.ACCEPTED,
+        ("Ulf", "Erste-Hilfe-Kurs"): ProofStatus.SUBMITTED,
+        ("Anja", "Erste-Hilfe-Kurs"): ProofStatus.ACCEPTED,
+    }
+    note = rows[("Ulf", "Erweitertes Führungszeugnis")]
+    assert note.police_seen_on and not note.attachment
+    assert sorted(review.reviewer_name for review in note.reviews.all()) == ["Lena Lorenz", "Vera Vogt"]
+    pending = rows[("Ulf", "Erste-Hilfe-Kurs")]
+    assert pending.filename == "erste-hilfe.pdf"
+    assert (media / pending.attachment.name).read_bytes().startswith(b"%PDF-")
+    assert RoleAssignment.objects.filter(person__first_name="Anja", kind=RoleKind.TRAINER).exists()
+
+
 def test_second_run_changes_nothing(settings):
     seed(force=True)
 
@@ -198,6 +242,11 @@ def test_second_run_changes_nothing(settings):
             HourlyRate,
             Claim,
             ClaimLine,
+            Template,
+            TemplateVersion,
+            Declaration,
+            Proof,
+            ProofReview,
         )
         return [model.objects.count() for model in models]
 

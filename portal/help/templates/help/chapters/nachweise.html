@@ -1,0 +1,145 @@
+{% load help %}
+<p>Übungsleiter geben <strong>Erklärungen</strong> ab, zum Beispiel einen Ehrenkodex, und reichen <strong>Nachweise</strong> ein, zum Beispiel über einen Erste-Hilfe-Kurs. Leiter prüfen die Nachweise. Was verlangt wird, legt der Verein bzw. die Abteilung als <strong>Vorlage</strong> fest. Das Portal bringt keine Vorlagen mit. Ohne aktive Vorlage mit mindestens einer Version verlangt es nichts. Veranstalter ist eine Abteilung oder der Verein.</p>
+
+<h2 id="wer">Wer gefragt wird</h2>
+<p>Gefragt werden die Übungsleiter des Veranstalters. Dazu gehört, wer mindestens eins davon erfüllt:</p>
+<ul>
+  <li>Die Person hat dort die Rolle Übungsleiter.</li>
+  <li>Sie hatte in den letzten 12 Monaten eine Funktion an einem Termin dieses Veranstalters, der nicht abgesagt ist.</li>
+  <li>Sie ist dort in einem laufenden Zeitplan fest eingeteilt.</li>
+</ul>
+<p>Bei Vorlagen des Vereins zählt jeder Veranstalter. Deaktivierte Abteilungen zählen nicht.</p>
+
+<h2 id="meine-nachweise">Meine Nachweise</h2>
+<p><strong>Meine Nachweise</strong> im Menü zeigt, was von dir und von den Personen verlangt wird, die du vertrittst. Den Menüpunkt gibt es nur, wenn etwas verlangt wird.</p>
+{% screenshot 'meine-nachweise' 'Die Seite „Meine Nachweise“ mit Erklärungen, Nachweisen und ihrem Stand.' %}
+<p>Jeder Eintrag zeigt seinen Stand:</p>
+<ul>
+  <li><strong>offen:</strong> Es fehlt etwas oder ein Nachweis ist abgelaufen.</li>
+  <li><strong>eingereicht:</strong> Der Nachweis wartet auf die Prüfung.</li>
+  <li><strong>gültig:</strong> Alles erledigt. Bei Nachweisen steht dabei <strong>gültig bis</strong> oder <strong>unbefristet</strong>.</li>
+  <li><strong>läuft ab:</strong> Der Nachweis gilt noch, aber nicht mehr lange. Reiche rechtzeitig einen neuen ein.</li>
+  <li><strong>abgelehnt:</strong> Die <strong>Begründung</strong> steht darunter. Reiche den Nachweis neu ein.</li>
+</ul>
+
+<h3 id="wer-antwortet">Wer für wen antwortet</h3>
+<p>Wer einen eigenen aktiven Zugang hat und nicht minderjährig ist, antwortet selbst. Das gilt auch, wenn kein Geburtsdatum eingetragen ist. Für Minderjährige und für Personen ohne eigenen Zugang antworten die Vertreter. An dieselben Personen gehen Erinnerungen und Bestätigungen.</p>
+
+<h3 id="erklaerung">Erklärung abgeben</h3>
+<ol>
+  <li>Tippe bei der Erklärung auf <strong>Lesen und abgeben</strong>.</li>
+  <li>Lies den Text.</li>
+  <li>Tippe auf <strong>Erklärung abgeben</strong>.</li>
+</ol>
+<p>Du bekommst eine Bestätigung per Mail. Eine Abgabe lässt sich nicht ändern und nicht zurücknehmen. Danach öffnest du sie mit <strong>Ansehen</strong>. Eine Erklärung <strong>je Kalenderjahr</strong> gibst du jedes Jahr neu ab. Hat sich der Inhalt geändert, gibst du sie ebenfalls neu ab.</p>
+<p>Bei der Übungsleiterpauschale steht auf der Seite <strong>Bisher abgerechnet … € von … €</strong>, wenn der Verein einen Freibetrag eingestellt hat.</p>
+
+<h3 id="nachweis">Nachweis einreichen</h3>
+<ol>
+  <li>Tippe beim Nachweis auf <strong>Einreichen</strong>.</li>
+  <li>Trage <strong>Ausgestellt am</strong> ein.</li>
+  <li>Gibt es das Feld <strong>Datei</strong>, kannst du ein PDF, JPG oder PNG anhängen, höchstens 10 MB.</li>
+  <li>Tippe auf <strong>Einreichen</strong>.</li>
+</ol>
+<p>Je Vorlage kann nur ein Nachweis gleichzeitig auf die Prüfung warten. Frühere stehen unter <strong>Bisherige Nachweise</strong>. Eine Datei sehen nur, wer für die Person antwortet, und die Prüfer.</p>
+
+<h3 id="fuehrungszeugnis">Führungszeugnis melden</h3>
+<p>Das Portal speichert nie eine Kopie und keinen Inhalt des Führungszeugnisses, nur den Vermerk der Leitung.</p>
+<ol>
+  <li>Lege das Führungszeugnis der Leitung zur Einsicht vor.</li>
+  <li>Tippe beim Eintrag auf <strong>Vorlage melden</strong>.</li>
+  <li>Trage <strong>Ausgestellt am</strong> ein und tippe auf <strong>Vorlage melden</strong>.</li>
+</ol>
+<p>Kann die Leitung es nicht bestätigen, wird die Meldung gelöscht. Du bekommst eine Nachricht mit der Bitte, die Leitung anzusprechen. Ein Grund wird nicht gespeichert.</p>
+
+<h2 id="vorlagen">Vorlagen</h2>
+<p><strong>Vorlagen</strong> im Menü pflegen Leiter und Administratoren des Veranstalters. Vorlagen des Vereins pflegen Vereinsleiter und Vereinsadministratoren; sie dürfen auch die der Abteilungen ändern. Pflegst du mehrere Veranstalter, wählst du oben.</p>
+{% screenshot 'vorlagen' 'Die Liste der Vorlagen eines Veranstalters.' %}
+
+<h3 id="vorlage-anlegen">Vorlage anlegen</h3>
+<p><strong>Vorlage anlegen</strong>, die Felder ausfüllen und <strong>Anlegen</strong> wählen. Danach legst du mit <strong>Neue Version</strong> den Text an.</p>
+<ul>
+  <li><strong>Art:</strong> Erklärung oder Nachweis. Sie lässt sich nicht mehr ändern.</li>
+  <li><strong>Name</strong></li>
+  <li><strong>Turnus</strong> (nur Erklärungen): einmalig oder je Kalenderjahr.</li>
+  <li><strong>Gültigkeit in Monaten</strong> (nur Nachweise): Leer heißt unbefristet. Gezählt wird ab dem Ausstellungsdatum.</li>
+  <li><strong>Anhang erlaubt</strong> (nur Nachweise)</li>
+  <li><strong>Vier-Augen-Prinzip</strong> (nur Nachweise): Zwei verschiedene Personen prüfen.</li>
+  <li><strong>Merkmal:</strong> <strong>Führungszeugnis</strong> gibt es nur als Nachweis des Vereins, ohne Anhang. <strong>Übungsleiterpauschale</strong> gibt es nur als Erklärung je Kalenderjahr. Je Veranstalter ist höchstens eine aktive Vorlage je Merkmal möglich.</li>
+  <li><strong>Erinnerungsvorlauf in Tagen:</strong> höchstens 60, voreingestellt 30. So viele Tage vor dem Ablauf steht ein Nachweis auf „läuft ab“.</li>
+  <li><strong>Aktiv:</strong> Nur aktive Vorlagen verlangen etwas. Zum Abschalten entfernst du den Haken.</li>
+</ul>
+<p>Sobald jemand geantwortet hat, stehen <strong>Merkmal</strong> und <strong>Turnus</strong> fest („Nach der ersten Antwort nicht mehr änderbar.“). Eine geänderte Gültigkeit und ein geänderter Anhang wirken nur auf neue Nachweise. Das Vier-Augen-Prinzip gilt auch für Nachweise, die noch auf die Prüfung warten.</p>
+
+<h3 id="versionen">Versionen</h3>
+<p>Jede Vorlage hat nummerierte Versionen. Eine Antwort gehört immer zu einer Version.</p>
+<ul>
+  <li><strong>Neue Version</strong> legt die nächste Nummer an. Frühere Versionen bleiben.</li>
+  <li><strong>Inhalt geändert – alle müssen neu antworten</strong> gibt es nur bei Erklärungen ab der zweiten Version. Mit Haken ist die Erklärung bei allen wieder offen. Ohne Haken gilt die bisherige Abgabe weiter. Geprüfte Nachweise bleiben immer gültig.</li>
+  <li>Eine Version ohne Antwort kannst du ändern (Tipp auf <strong>Version</strong> mit Nummer) oder löschen.</li>
+  <li>Eine Version mit <strong>beantwortet</strong> ist fest. Du änderst den Text mit einer neuen Version.</li>
+</ul>
+
+<h2 id="pruefen">Nachweise prüfen</h2>
+<p><strong>Nachweise prüfen</strong> im Menü zeigt die eingereichten Nachweise, die du prüfst. Prüfen dürfen nur Leiter, Administratoren nie:</p>
+<ul>
+  <li><strong>Vorlage des Vereins:</strong> Vereinsleiter und Abteilungsleiter einer Abteilung, in der die Person Übungsleiter ist.</li>
+  <li><strong>Vorlage einer Abteilung:</strong> der Abteilungsleiter und die Vereinsleiter.</li>
+  <li><strong>Eigene Nachweise</strong> und die vertretener Personen: nur bei Abteilungsvorlagen und nur, wenn an deiner Rolle Abteilungsleiter dieser Abteilung die Einstellung <strong>Darf eigene Abrechnungen und Nachweise freigeben</strong> an ist. Bei Vorlagen des Vereins nie.</li>
+</ul>
+{% screenshot 'nachweise-pruefen' 'Die Liste der Nachweise, die auf eine Prüfung warten.' %}
+<p>Tippe auf <strong>Prüfen</strong>. Du siehst die <strong>Angaben</strong>, die <strong>Datei</strong>, falls es eine gibt, und die bisherigen <strong>Prüfungen</strong>.</p>
+<ul>
+  <li><strong>Annehmen:</strong> Der Nachweis gilt.</li>
+  <li><strong>Ablehnen:</strong> Gib eine <strong>Begründung</strong> an. Die Person sieht sie und bekommt eine Nachricht ohne den Text der Begründung.</li>
+</ul>
+
+<h3 id="vier-augen">Vier-Augen-Prinzip</h3>
+<p>Mit Vier-Augen-Prinzip gilt ein Nachweis erst, wenn zwei verschiedene Personen ihn angenommen haben. Bis dahin steht dort <strong>1 von 2 Prüfungen</strong> und „Es braucht eine zweite Person.“. Wer schon geprüft hat, kann weder noch einmal annehmen noch ablehnen. Die eigene Prüfung zählt nie als zweite. Wird das Vier-Augen-Prinzip abgeschaltet, während ein Nachweis wartet, kann auch die erste prüfende Person ihn abschließen.</p>
+
+<h3 id="fz-pruefen">Führungszeugnis bestätigen</h3>
+<p>Sieh das Führungszeugnis ein. Trage <strong>Eingesehen am</strong> ein, setze den Haken bei <strong>Kein einschlägiger Eintrag</strong> und wähle <strong>Bestätigen</strong>. Gespeichert wird nur dieser Vermerk, nie eine Datei. Je Person gibt es höchstens einen bestätigten Vermerk; ein neuer ersetzt den alten.</p>
+<p>Kannst du es nicht bestätigen, wähle <strong>Nicht bestätigen</strong>. Du gibst keinen Grund an. Die Meldung wird gelöscht und die Person wird gebeten, die Leitung anzusprechen.</p>
+
+<h2 id="uebersicht">Übersicht</h2>
+<p><strong>Übersicht Nachweise</strong> im Menü sehen Leiter und Administratoren des Veranstalters. Je aktiver Vorlage stehen dort die Zahlen <strong>offen</strong>, <strong>eingereicht</strong>, <strong>läuft ab</strong>, <strong>gültig</strong> und <strong>abgelehnt</strong>. Unter <strong>Personen</strong> siehst du den Stand je Person. Bei einer Abteilung stehen auch die Vorlagen des Vereins für die Übungsleiter dieser Abteilung.</p>
+{% screenshot 'nachweise-uebersicht' 'Die Übersicht mit Zahlen und Personen je Vorlage.' %}
+<p>Die Knöpfe neben einer Person sehen nur Leiter, die für diese Person prüfen dürfen. Administratoren sehen nur den Stand.</p>
+
+<h3 id="papier">Erklärung auf Papier erfassen</h3>
+<ol>
+  <li>Tippe bei der Person auf <strong>Auf Papier erfassen</strong>.</li>
+  <li>Trage <strong>Unterschrieben am</strong> ein und wähle <strong>Erfassen</strong>.</li>
+</ol>
+<p>Die Erklärung zählt für die Version, die an diesem Tag galt, bei älteren Daten für die erste. Die Person bzw. ihre Vertreter bekommen eine Mail. Eine falsche Erfassung öffnest du über <strong>Einträge ansehen</strong> (ist die Erklärung noch offen: über <strong>Auf Papier erfassen</strong>) und löschst sie. Das steht im Änderungsprotokoll.</p>
+
+<h3 id="erfassen">Nachweis erfassen</h3>
+<p>Mit <strong>Nachweis erfassen</strong> trägst du einen Nachweis selbst ein und wählst <strong>Erfassen</strong>. Das zählt als deine Prüfung. Beim Vier-Augen-Prinzip muss eine zweite Person noch prüfen. Beim Führungszeugnis gibst du zusätzlich <strong>Eingesehen am</strong> und <strong>Kein einschlägiger Eintrag</strong> an.</p>
+
+<h2 id="hinweise">Hinweise beim Einteilen und Einreichen</h2>
+<p>Fehlende Erklärungen und Nachweise sperren nichts. Es erscheint nur ein Hinweis. „Fehlt“ heißt offen, abgelaufen oder abgelehnt. Geprüft werden die Vorlagen des Veranstalters und des Vereins.</p>
+<ul>
+  <li><strong>Beim Einteilen:</strong> Am Termin steht im Abschnitt <strong>Übungsleiter</strong> „Es fehlt: …“ mit dem Namen. Das sehen nur Leiter und Administratoren des Veranstalters.</li>
+  <li><strong>Beim Einreichen:</strong> Unter <strong>Meine Abrechnung</strong> steht beim offenen Monat „Hinweis: Es fehlt noch: …“. Das sehen nur die Person bzw. ihr Vertreter.</li>
+</ul>
+
+<h2 id="erinnerungen">Erinnerungen</h2>
+<p>Das Portal erinnert zwischen 9 und 20 Uhr, als Push-Benachrichtigung, sonst per Mail:</p>
+<ul>
+  <li><strong>Fehlt:</strong> je Vorlage und Person einmal im Monat.</li>
+  <li><strong>Neue Fassung:</strong> einmal, wenn du eine Erklärung wegen geändertem Inhalt neu abgeben musst.</li>
+  <li><strong>Läuft ab:</strong> einmal, sobald der Erinnerungsvorlauf erreicht ist.</li>
+  <li><strong>Leiter</strong> bekommen montags eine Zusammenfassung: wie viele Nachweise sie prüfen können und wie viele fehlen.</li>
+</ul>
+
+<h2 id="aufbewahrung">Aufbewahrung</h2>
+<p>Das Portal löscht nachts, was die Frist erreicht hat. „Ende der Tätigkeit“ ist der letzte Tag, an dem die Person bei irgendeinem Veranstalter Übungsleiter war.</p>
+<ul>
+  <li><strong>Erklärung zur Übungsleiterpauschale:</strong> 10 Jahre nach Ende des Bezugsjahres.</li>
+  <li><strong>Andere Erklärungen:</strong> 3 Jahre nach Ende der Tätigkeit oder nachdem eine neuere Abgabe sie abgelöst hat.</li>
+  <li><strong>Angenommene Nachweise mit Ablauf:</strong> 3 Jahre nach dem Ablauf.</li>
+  <li><strong>Unbefristete und nicht angenommene Nachweise:</strong> 3 Jahre nach Ende der Tätigkeit.</li>
+  <li><strong>Abgelehnte Nachweise:</strong> spätestens 3 Jahre nach der Ablehnung.</li>
+  <li><strong>Führungszeugnis:</strong> 3 Monate nach Ende der Tätigkeit. Wer vorher wieder Übungsleiter wird, behält den Vermerk.</li>
+</ul>
+<p>Dateien werden mit dem Nachweis gelöscht. Wird die Person gelöscht, gehen ihre Erklärungen und Nachweise mit.</p>

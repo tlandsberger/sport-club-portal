@@ -1,0 +1,54 @@
+{% extends "layouts/page.html" %}
+{% load events %}
+{% block title %}{{ template.name }} – {{ person.display_name }}{% endblock %}
+{% block width %}narrow{% endblock %}
+{% block back_url %}{% if reviewer %}{% url 'compliance_review' %}{% else %}{% url 'compliance_my_records' %}{% endif %}{% endblock %}
+{% block back_label %}{% if reviewer %}Nachweise prüfen{% else %}Meine Nachweise{% endif %}{% endblock %}
+{% block heading %}{{ template.name }}{% endblock %}
+{% block heading_extra %}<span class="badge {% if proof.status == 'rejected' %}badge-soft badge-error{% else %}badge-ghost{% endif %}">{{ proof.get_status_display }}</span>{% endblock %}
+{% block intro %}Nachweis von {{ person.display_name }} · {{ template.department|organizer_name }} · Version {{ proof.version.number }}{% endblock %}
+{% block primary %}{% if can_act %}<button type="submit" form="accept-form" class="btn btn-primary"><i class="bi bi-check-lg" aria-hidden="true"></i> {% if police %}Bestätigen{% else %}Annehmen{% endif %}</button>{% endif %}{% endblock %}
+{% block more_forms %}{% if can_act and not police %}<form id="accept-form" method="post" action="{% url 'compliance_proof_accept' proof.pk %}" hidden>{% csrf_token %}</form>{% endif %}{% endblock %}
+{% block page %}
+<div class="flex flex-col gap-6">
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-angaben"><div class="card-body">
+    <h2 class="card-title" id="h-angaben">Angaben</h2>
+    <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+      <dt class="text-base-content/70">Ausgestellt am</dt><dd>{{ proof.issued_on|date:"d.m.Y" }}</dd>
+      <dt class="text-base-content/70">Gültig bis</dt><dd>{% if proof.valid_until %}{{ proof.valid_until|date:"d.m.Y" }}{% else %}unbefristet{% endif %}</dd>
+      <dt class="text-base-content/70">Eingereicht</dt><dd>am {{ proof.submitted_at|date:"d.m.Y" }} von {{ proof.submitted_by_name }}</dd>
+      {% if police and proof.status == "accepted" %}<dt class="text-base-content/70">Vermerk</dt><dd>eingesehen am {{ proof.police_seen_on|date:"d.m.Y" }} · kein einschlägiger Eintrag</dd>{% endif %}
+      {% if proof.attachment %}<dt class="text-base-content/70">Datei</dt><dd><a class="link" href="{% url 'compliance_proof_file' proof.pk %}" target="_blank" rel="noopener"><i class="bi bi-file-earmark" aria-hidden="true"></i> {{ proof.filename }}</a></dd>{% endif %}
+      {% if proof.status == "rejected" %}<dt class="text-base-content/70">Begründung</dt><dd>{{ proof.reject_reason }}</dd>{% endif %}
+    </dl>
+  </div></section>
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-pruefungen"><div class="card-body">
+    <h2 class="card-title" id="h-pruefungen">Prüfungen</h2>
+    {% if needed > 1 and proof.status == "submitted" %}<p><span class="badge badge-ghost">{{ reviews }} von {{ needed }} Prüfungen</span>{% if reviews %} {{ second_person }}{% endif %}</p>{% endif %}
+    {% if proof.reviews.all %}
+    <ul class="list">
+      {% for review in proof.reviews.all %}<li class="list-row px-0">Geprüft am {{ review.reviewed_at|date:"d.m.Y" }} von {{ review.reviewer_name }}</li>{% endfor %}
+    </ul>
+    {% else %}<p class="text-base-content/70">Noch nicht geprüft.</p>{% endif %}
+    {% if mine and proof.status == "submitted" %}<p class="text-sm text-base-content/70">Du hast diesen Nachweis schon geprüft.</p>{% endif %}
+  </div></section>
+  {% if can_act and police %}
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-annehmen"><div class="card-body">
+    <h2 class="card-title" id="h-annehmen">Bestätigen</h2>
+    <p class="text-sm text-base-content/70">Gespeichert wird nur der Vermerk, nie eine Datei.</p>
+    <form id="accept-form" method="post" action="{% url 'compliance_proof_accept' proof.pk %}" class="flex flex-col gap-4" novalidate>{% csrf_token %}
+      {{ accept_form }}
+    </form>
+  </div></section>
+  {% endif %}
+  {% if can_decline %}
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-ablehnen"><div class="card-body">
+    <h2 class="card-title" id="h-ablehnen">{% if police %}Nicht bestätigen{% else %}Ablehnen{% endif %}</h2>
+    <form method="post" action="{% url 'compliance_proof_reject' proof.pk %}" class="flex flex-col gap-4" novalidate>{% csrf_token %}
+      {% if police %}<p class="text-sm text-base-content/70">Die Meldung wird gelöscht, ein Grund wird nicht gespeichert. {{ person.display_name }} wird gebeten, die Leitung anzusprechen.</p>{% else %}{{ reject_form }}{% endif %}
+      <div><button type="submit" class="btn">{% if police %}Nicht bestätigen{% else %}Ablehnen{% endif %}</button></div>
+    </form>
+  </div></section>
+  {% endif %}
+</div>
+{% endblock %}

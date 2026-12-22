@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.http import Http404
 from django.test import Client
 from django.urls import reverse
 
@@ -333,3 +334,17 @@ def test_audit_upload_delete(turnen):
     entries = AuditEntry.objects.filter(action__startswith="attachment_").order_by("pk")
     assert [entry.action for entry in entries] == ["attachment_add", "attachment_change", "attachment_delete"]
     assert all(entry.actor == user and "Plan" in entry.summary for entry in entries)
+
+
+def test_file_response_helper(turnen, media):
+    """Eine Stelle für Content-Type, Richtlinie und Header (auch für Nachweise genutzt)."""
+    attachment = add(event_of(turnen), "plan.png", content=b"\x89PNG", content_type="image/png")
+    result = attachments.file_response(attachment.file, "plan.png", extra_headers={"X-Robots-Tag": "noindex"})
+    assert result["Content-Type"] == "image/png" and "sandbox" in result["Content-Security-Policy"]
+    assert result["X-Content-Type-Options"] == "nosniff" and result["Cache-Control"] == "private, no-store"
+    assert result["X-Robots-Tag"] == "noindex"
+    word = attachments.file_response(attachment.file, "plan.docx")
+    assert word["Content-Disposition"].startswith("attachment")
+    attachment.file.delete(save=False)
+    with pytest.raises(Http404):
+        attachments.file_response(attachment.file, "plan.png")

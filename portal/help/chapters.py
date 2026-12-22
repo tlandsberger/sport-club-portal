@@ -124,6 +124,15 @@ CHAPTERS = (
         _trainer_or_leader,
     ),
     Chapter(
+        "nachweise",
+        "Erklärungen und Nachweise",
+        "bi-patch-check",
+        "Für alle",
+        "Erklärungen abgeben, Nachweise einreichen und prüfen, Vorlagen, Erinnerungen.",
+        "Übungsleiter, ihre Vertreter, Leiter und Administratoren",
+        _trainer_or_leader,
+    ),
+    Chapter(
         "personen",
         "Personen verwalten",
         "bi-people",

@@ -119,6 +119,25 @@ test("Screenshots für die Hilfe", async ({ browser }) => {
     await page.goto("/abrechnung/");
     await expect(page.getByRole("heading", { level: 1, name: "Meine Abrechnung" })).toBeVisible();
   });
+  await shoot(browser, trainer, "meine-nachweise", async (page) => {
+    await page.goto("/nachweise/");
+    await expect(page.getByRole("heading", { level: 1, name: "Meine Nachweise" })).toBeVisible();
+  });
+  await shoot(browser, ADMIN_STATE, "vorlagen", async (page) => {
+    await page.goto("/vorlagen/verein/");
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Vorlagen");
+  });
+  await shoot(browser, head, "nachweise-pruefen", async (page) => {
+    await page.goto("/nachweise/pruefen/");
+    await expect(page.getByRole("heading", { level: 1, name: "Nachweise prüfen" })).toBeVisible();
+  });
+  await shoot(browser, head, "nachweise-uebersicht", async (page) => {
+    await page.goto("/nachweise/uebersicht/");
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Übersicht Nachweise");
+    await page.getByText(/^Personen \(\d+\)/).first().click();
+    // Das Aufklappen ist animiert: erst danach steht die Liste im Bild
+    await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
+  });
   await shoot(browser, head, "stundensaetze", async (page) => {
     await page.goto("/stundensaetze/");
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Stundensätze");

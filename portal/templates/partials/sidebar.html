@@ -1,5 +1,5 @@
-{% load static navigation %}{% with url_name=request.resolver_match.view_name %}
-{# view_name enthält den Namensraum (z. B. „people:list“), wie die Menüpunkte in portal/core/navigation.py. #}
+{% load static navigation %}{% with url_name=menu_url_name|default:request.resolver_match.view_name %}
+{# view_name enthält den Namensraum (z. B. „people:list“), wie die Menüpunkte in portal/core/navigation.py; eine View kann mit „menu_url_name“ einen anderen vorgeben. #}
 {# Seitenleiste in der Neutralfarbe (neutral), aktive Seite in der Leitfarbe des Vereins (primary); base-content = helle Schrift für DaisyUIs Hover/Fokus. #}
 <aside class="flex min-h-full w-72 flex-col bg-neutral text-neutral-content [--color-base-content:var(--color-neutral-content)]">
   <a class="flex items-center gap-3 px-6 py-6 text-lg font-bold" href="{% url 'home' %}">

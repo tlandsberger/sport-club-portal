@@ -1563,7 +1563,7 @@ def day_plan(request: HttpRequest) -> HttpResponse:
             "previous": day - timedelta(days=1),
             "following": day + timedelta(days=1),
             "is_today": day == timezone.localdate(),
-            "entries": [(occurrence, trainers.section(request.user, occurrence)) for occurrence in occurrences],
+            "entries": list(zip(occurrences, trainers.sections(request.user, occurrences), strict=True)),
         },
     )
 

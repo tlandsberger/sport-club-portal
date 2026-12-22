@@ -13,6 +13,7 @@ class Area(models.TextChoices):
     CLUB = "club", "Verein und Abteilungen"
     EVENTS = "events", "Veranstaltungen"
     BILLING = "billing", "Abrechnung"
+    COMPLIANCE = "compliance", "Erklärungen und Nachweise"
     NOTIFICATIONS = "notifications", "Benachrichtigungen"
     ADMIN = "admin", "Technische Verwaltung"
 

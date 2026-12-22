@@ -1,0 +1,44 @@
+from django.apps import AppConfig
+
+
+class ComplianceConfig(AppConfig):
+    name = "portal.compliance"
+    label = "compliance"
+    verbose_name = "Erklärungen und Nachweise"
+
+    def ready(self) -> None:
+        from django.db.models.signals import post_delete
+
+        from portal.billing import services as billing
+        from portal.core import scheduler
+        from portal.events import services as event_services
+        from portal.events import trainers
+        from portal.people import demo as demo_data
+
+        from . import audience, catalog, declarations, demo, hints, notices, proofs, retention, status
+        from .models import Kind, Proof
+
+        catalog.register_usage(declarations.answered_versions)
+        catalog.register_usage(proofs.answered_versions)
+        status.register_answers(Kind.DECLARATION, declarations.answers)
+        status.register_answers(Kind.PROOF, proofs.answers)
+        post_delete.connect(proofs.remove_file, sender=Proof)
+        scheduler.register_daily(audience.record_activity)
+        # Nach ``record_activity``: der Löschjob braucht den heute festgehaltenen letzten Tag (Ruling R5).
+        scheduler.register_daily(retention.daily)
+        scheduler.register_periodic(notices.daily)
+        scheduler.register_periodic(notices.weekly)
+        trainers.register_assign_hint(hints.assign_hint, hints.assign_hints)
+        billing.register_submit_hint(hints.missing)
+        demo_data.register(demo.create, phase=demo.PHASE)
+
+        def export(person: object) -> dict[str, object]:
+            given = declarations.export_person(person)
+            submitted = proofs.export_person(person)
+            return (
+                audience.export_person(person)
+                | ({"Erklärungen": given} if given else {})
+                | ({"Nachweise": submitted} if submitted else {})
+            )
+
+        event_services.register_export("Erklärungen und Nachweise", export)

@@ -1,0 +1,39 @@
+{% extends "layouts/page.html" %}
+{% load static events page %}
+{% block title %}{{ template.name }} – {{ person.display_name }}{% endblock %}
+{% block width %}narrow{% endblock %}
+{% block back_url %}{% if overview_url %}{{ overview_url }}{% elif back_to_person %}{% url 'people:detail' person.pk %}{% else %}{% url 'home' %}{% endif %}{% endblock %}
+{% block back_label %}{% if overview_url %}Übersicht Nachweise{% elif back_to_person %}{{ person.display_name }}{% else %}Start{% endif %}{% endblock %}
+{% block heading %}{{ template.name }}{% endblock %}
+{% block intro %}Erklärung von {{ person.display_name }} · {{ template.department|organizer_name }}. Trage nach, was auf Papier abgegeben wurde.{% endblock %}
+{% block page %}
+<div class="flex flex-col gap-6">
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-abgaben"><div class="card-body">
+    <h2 class="card-title" id="h-abgaben">Abgaben</h2>
+    {% if rows %}
+    <ul class="list">
+      {% for row in rows %}
+      <li class="list-row items-center px-0">
+        <div class="list-col-grow">
+          <span class="font-semibold">Version {{ row.version.number }}{% if row.year %} · für {{ row.year }}{% endif %}</span>
+          <div class="text-sm text-base-content/70">{{ row.given_at|date:"d.m.Y" }} {% if row.channel == "paper" %}auf Papier, erfasst von {{ row.recorded_by_name }}{% else %}im Portal von {{ row.given_by_name }}{% endif %}</div>
+        </div>
+        {% capture as delete_label %}Abgabe vom {{ row.given_at|date:"d.m.Y" }} löschen{% endcapture %}{% url 'compliance_declaration_delete' row.pk as delete_path %}{% capture as delete_url %}{{ delete_path }}{{ query }}{% endcapture %}
+        {% include "partials/row_delete.html" with pk=row.pk delete_title="Abgabe löschen?" delete_label=delete_label url=delete_url list_url=list_url confirm=confirm blocked="" %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}<p class="text-base-content/70">Noch keine Abgabe.</p>{% endif %}
+  </div></section>
+  {% if form %}
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-erfassen"><div class="card-body">
+    <h2 class="card-title" id="h-erfassen">Auf Papier erfassen</h2>
+    <form method="post" class="flex flex-col gap-4" novalidate>{% csrf_token %}
+      {{ form }}
+      <div><button type="submit" class="btn btn-primary">Erfassen</button></div>
+    </form>
+  </div></section>
+  {% endif %}
+</div>
+{% endblock %}
+{% block scripts %}<script src="{% static 'js/confirm-dialog.js' %}" defer></script>{% endblock %}

@@ -57,6 +57,7 @@ __all__ = [
     "TrainerSection",
     "access_ids",
     "adjust_minutes",
+    "assign_hints",
     "can_add_occurrence",
     "can_lead",
     "can_take_function",
@@ -80,6 +81,7 @@ __all__ = [
     "occurrence_day",
     "occurrence_locked",
     "open_confirmations",
+    "register_assign_hint",
     "register_function_check",
     "register_lock",
     "remove_function",
@@ -88,6 +90,7 @@ __all__ = [
     "save_schedule_trainer",
     "schedule_trainers_by_day",
     "section",
+    "sections",
     "set_function",
     "snapshot_function_checks",
     "substitute",
@@ -169,6 +172,34 @@ def clear_function_checks() -> None:
 def restore_function_checks(saved: list[FunctionCheckRegistration]) -> None:
     _function_checks.clear()
     _function_checks.extend(saved)
+
+
+# Hinweise beim Einteilen, die andere Apps anmelden (Etappe 4a: fehlende Nachweise); ``events`` kennt sie nicht. Sie
+# sperren nichts. Optional liefert eine zweite Funktion die Hinweise für viele Paare (Person, Veranstaltung) auf einmal
+# je (Person-ID, Veranstaltungs-ID), z. B. für den ganzen Tagesplan.
+AssignHint = Callable[[Person, Event], list[str]]
+BatchAssignHint = Callable[[list[tuple[Person, Event]]], dict[tuple[int, int], list[str]]]
+_assign_hints: list[tuple[AssignHint, BatchAssignHint | None]] = []
+
+
+def register_assign_hint(func: AssignHint, batch: BatchAssignHint | None = None) -> None:
+    """Hinweis anmelden (in ``AppConfig.ready``): ``func(person, event)`` liefert, was bei der Person fehlt (Namen);
+    doppeltes Anmelden zählt einmal."""
+    if all(item != func for item, _ in _assign_hints):
+        _assign_hints.append((func, batch))
+
+
+def assign_hints(pairs: list[tuple[Person, Event]]) -> dict[tuple[int, int], list[str]]:
+    """Alle Namen je (Person-ID, Veranstaltungs-ID), nur für Paare mit Hinweisen."""
+    found: dict[tuple[int, int], list[str]] = {}
+    if not pairs:
+        return found
+    for func, batch in list(_assign_hints):
+        hints = batch(pairs) if batch else {(person.pk, event.pk): func(person, event) for person, event in pairs}
+        for key, names in hints.items():
+            if names:
+                found.setdefault(key, []).extend(names)
+    return found
 
 
 def _registered_reason(person: Person, function: EventFunction, event: Event, day: date) -> str | None:
@@ -793,7 +824,8 @@ class TrainerRow:
 class TrainerSection:
     """Abschnitt „Übungsleiter“: sichtbar für Leitung, Übungsleiter des Veranstalters und Eingeteilte.
     ``own_functions``: „Mich als … eintragen“; ``candidates``/``functions``: Einteilen für die Leitung;
-    ``no_functions``/``functions_url``: Hinweis für Leitung und Administration ohne Funktionen."""
+    ``no_functions``/``functions_url``: Hinweis für Leitung und Administration ohne Funktionen. ``hints``: was bei
+    Eingeteilten und zur Auswahl Stehenden fehlt, nur für Leiter und Administratoren des Veranstalters."""
 
     occurrence: Occurrence
     visible: bool = False
@@ -805,10 +837,39 @@ class TrainerSection:
     leads: bool = False
     no_functions: bool = False
     functions_url: str = ""
+    hints: list[tuple[Person, list[str]]] = field(default_factory=list)
+    hint_persons: list[Person] = field(default_factory=list)
 
 
 def section(user: Any, occurrence: Occurrence) -> TrainerSection:
     """Daten für ``events/_trainers.html``; ``occurrence.event`` vorab laden."""
+    result = _section(user, occurrence)
+    _add_hints([result])
+    return result
+
+
+def sections(user: Any, occurrences: list[Occurrence]) -> list[TrainerSection]:
+    """``section`` für mehrere Termine (Tagesplan); die Hinweise werden für alle zusammen geholt."""
+    result = [_section(user, occurrence) for occurrence in occurrences]
+    _add_hints(result)
+    return result
+
+
+def _add_hints(found: list[TrainerSection]) -> None:
+    pairs = {
+        (person.pk, item.occurrence.event.pk): (person, item.occurrence.event)
+        for item in found
+        for person in item.hint_persons
+    }
+    hints = assign_hints(list(pairs.values()))
+    for item in found:
+        event_pk = item.occurrence.event.pk
+        item.hints = [
+            (person, hints[(person.pk, event_pk)]) for person in item.hint_persons if (person.pk, event_pk) in hints
+        ]
+
+
+def _section(user: Any, occurrence: Occurrence) -> TrainerSection:
     event = occurrence.event
     department = event.department
     own = rights.person_of(user)
@@ -870,7 +931,13 @@ def section(user: Any, occurrence: Occurrence) -> TrainerSection:
         assigned = {row.person_id for row in rows}
         result.candidates = [person for person in eligible_trainers(event) if person.pk not in assigned]
         result.functions = functions
-    if not functions and rights.can_manage_events(user, department):
+    manages = rights.can_manage_events(user, department)
+    if manages and open_:
+        persons = {row.person.pk: row.person for row in result.rows}
+        if result.functions:
+            persons |= {person.pk: person for person in result.candidates}
+        result.hint_persons = list(persons.values())
+    if not functions and manages:
         result.no_functions = True
         if rights.can_configure_events(user, department):
             result.functions_url = reverse("event_functions", args=[organizers.scope_of(department)])

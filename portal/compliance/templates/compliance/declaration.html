@@ -1,0 +1,26 @@
+{% extends "layouts/page.html" %}
+{% load events billing %}
+{% block title %}{{ template.name }}{% endblock %}
+{% block width %}narrow{% endblock %}
+{% block back_url %}{% url 'compliance_my_records' %}{% endblock %}
+{% block back_label %}Meine Nachweise{% endblock %}
+{% block heading %}{{ template.name }}{% endblock %}
+{% block intro %}Erklärung für {{ person.display_name }} · {{ template.department|organizer_name }} · Version {{ version.number }}{% if template.cycle == "yearly" %} · für das Jahr {{ year }}{% endif %}{% endblock %}
+{% block primary %}{% if not given %}<button type="submit" form="declaration-form" class="btn btn-primary"><i class="bi bi-check-lg" aria-hidden="true"></i> Erklärung abgeben</button>{% endif %}{% endblock %}
+{% block more_forms %}{% if not given %}<form id="declaration-form" method="post" hidden>{% csrf_token %}<input type="hidden" name="version" value="{{ version.number }}"></form>{% endif %}{% endblock %}
+{% block page %}
+<div class="flex flex-col gap-4">
+  {% if given %}
+  <div class="flex flex-wrap items-center gap-2">
+    {% if demanded %}<span class="badge badge-ghost">gültig</span>{% endif %}
+    <span>{% if given.channel == "paper" %}Auf Papier abgegeben am {{ given.given_at|date:"d.m.Y" }}, erfasst von {{ given.recorded_by_name }}.{% else %}Abgegeben am {{ given.given_at|date:"d.m.Y" }} von {{ given.given_by_name }}.{% endif %}</span>
+  </div>
+  {% endif %}
+  {% if allowance is not None %}
+  <p>Bisher abgerechnet {{ year_total|euro }} von {{ allowance|euro }} <span class="text-sm text-base-content/70">(Freibetrag im Kalenderjahr, eingereichte und freigegebene Abrechnungen)</span></p>
+  {% endif %}
+  <div class="card bg-base-100 shadow-sm"><div class="card-body">
+    <p class="whitespace-pre-line">{{ version.text }}</p>
+  </div></div>
+</div>
+{% endblock %}

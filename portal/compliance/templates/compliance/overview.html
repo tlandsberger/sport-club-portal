@@ -1,0 +1,65 @@
+{% extends "layouts/page.html" %}
+{% load events %}
+{% block title %}Übersicht Nachweise – {{ department|organizer_name }}{% endblock %}
+{% block heading %}Übersicht Nachweise – {{ department|organizer_name }}{% endblock %}
+{% block intro %}Stand der Erklärungen und Nachweise, die von den Übungsleitern verlangt werden.{% endblock %}
+{% block page %}
+<div class="flex flex-col gap-6">
+  {% if organizers %}
+  <nav class="flex flex-wrap gap-2" aria-label="Veranstalter wählen">
+    {% for item, item_scope in organizers %}
+    <a class="btn btn-sm{% if item_scope == scope %} btn-neutral{% endif %}" href="{% url 'compliance_overview' item_scope %}"{% if item_scope == scope %} aria-current="page"{% endif %}>{{ item|organizer_name }}</a>
+    {% endfor %}
+  </nav>
+  {% endif %}
+  {% for row in rows %}
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-vorlage-{{ row.template.pk }}"><div class="card-body">
+    <div class="flex flex-wrap items-center gap-2">
+      <h2 class="card-title" id="h-vorlage-{{ row.template.pk }}">{{ row.template.name }}</h2>
+      <span class="badge badge-ghost badge-sm">{{ row.template.get_kind_display }}</span>
+      {% if department and not row.template.department_id %}<span class="badge badge-ghost badge-sm">{{ None|organizer_name }}</span>{% endif %}
+    </div>
+    <dl class="grid grid-cols-3 gap-2 text-sm sm:grid-cols-5">
+      <div><dt class="text-base-content/70">offen</dt><dd class="font-semibold">{{ row.counts.open }}</dd></div>
+      <div><dt class="text-base-content/70">eingereicht</dt><dd class="font-semibold">{{ row.counts.pending }}</dd></div>
+      <div><dt class="text-base-content/70">läuft ab</dt><dd class="font-semibold">{{ row.counts.expiring }}</dd></div>
+      <div><dt class="text-base-content/70">gültig</dt><dd class="font-semibold">{{ row.counts.valid }}</dd></div>
+      <div><dt class="text-base-content/70">abgelehnt</dt><dd class="font-semibold">{{ row.counts.rejected }}</dd></div>
+    </dl>
+    {% if row.persons %}
+    <details class="collapse collapse-arrow bg-base-200">
+      <summary class="collapse-title font-semibold">Personen ({{ row.persons|length }})<span class="sr-only">: {{ row.template.name }}</span></summary>
+      <div class="collapse-content">
+        <ul class="list">
+          {% for line in row.persons %}
+          {% with entry=line.entry %}
+          <li class="list-row items-center px-0 max-sm:flex max-sm:flex-wrap">
+            <div class="list-col-grow">
+              <span class="font-semibold">{{ entry.person.display_name }}</span>
+              {% include "compliance/_proof_state.html" with state=entry.state %}
+              {% if entry.valid_until %}<div class="text-sm text-base-content/70">gültig bis {{ entry.valid_until|date:"d.m.Y" }}</div>{% endif %}
+            </div>
+            {% if line.may_record %}
+            {% if row.template.kind == "declaration" %}
+            <a class="btn btn-sm" href="{% url 'compliance_declaration_paper' row.template.pk entry.person.pk %}?next={{ request.path|urlencode }}">{% if entry.state == "valid" %}Einträge ansehen{% else %}Auf Papier erfassen{% endif %}<span class="sr-only">: {{ row.template.name }} ({{ entry.person.display_name }})</span></a>
+            {% elif entry.state == "pending" %}
+            <a class="btn btn-sm" href="{% url 'compliance_proof_detail' entry.answer.pk %}">Prüfen<span class="sr-only">: {{ row.template.name }} ({{ entry.person.display_name }})</span></a>
+            {% else %}
+            <a class="btn btn-sm" href="{% url 'compliance_proof' row.template.pk entry.person.pk %}">Nachweis erfassen<span class="sr-only">: {{ row.template.name }} ({{ entry.person.display_name }})</span></a>
+            {% endif %}
+            {% endif %}
+          </li>
+          {% endwith %}
+          {% endfor %}
+        </ul>
+      </div>
+    </details>
+    {% else %}
+    <p class="text-sm text-base-content/70">Zurzeit verlangt diese Vorlage von niemandem etwas.</p>
+    {% endif %}
+  </div></section>
+  {% empty %}
+  <p class="text-base-content/70">Keine aktiven Vorlagen.</p>
+  {% endfor %}
+</div>
+{% endblock %}

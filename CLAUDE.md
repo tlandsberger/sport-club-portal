@@ -104,8 +104,8 @@ eine Einrichtung voraus (ein Vereinsadministrator darf existieren).
 Abteilungen, Branding), `portal.people` (Personen, Rollen, Felder, Rechte, CSV-Import, „Meine Daten“, Demodaten),
 `portal.accounts` (Benutzer 1:1 zur Person, Einladungen, allauth), `portal.events` (Veranstaltungen, Termine,
 Zielgruppen, Teilnahme, Übungsleiter und Stunden, Ferien und Feiertage), `portal.notifications` (Push-Benachrichtigungen,
-Mail als Ersatz), `portal.billing` (Stundensätze, Abrechnungen, Freigabe, PDF/CSV), `portal.help` (Hilfe). Mehr in
-`docs/ARCHITECTURE.md`.
+Mail als Ersatz), `portal.billing` (Stundensätze, Abrechnungen, Freigabe, PDF/CSV), `portal.compliance` (Vorlagen,
+Erklärungen, Nachweise), `portal.help` (Hilfe). Mehr in `docs/ARCHITECTURE.md`.
 
 ## Vereinsneutralität
 
@@ -149,6 +149,14 @@ Logo, Farben, Kontakt) stehen im Portal (Modell `Club`), nie im Code. `scripts/c
   `events` nur über Registrierungen; `events` importiert `billing` nie. Zeilen sind Schnappschüsse. Begriffe:
   „Abrechnung“, „Stundensatz“, „Einreichen“, „Freigeben“, „Zurückgeben“, „Zurückziehen“, „Korrigierte Abrechnung“,
   „Frist“, „Freibetrag“, „Meine Abrechnung“ (ADR 0015).
+- **Erklärungen und Nachweise:** Vorlagen und Versionen nur über `portal/compliance/catalog.py`, Antworten nur über die
+  Services in `portal/compliance/` (`declarations.py`, `proofs.py`), Rechte über `rights.py`. Beantwortete Versionen
+  bleiben unverändert, kein Text wird kopiert. Prüfen nur Leiter, nie Administratoren (wie
+  `people.rights.can_approve`). Das Führungszeugnis ist nie eine Datei, nur ein Vermerk. Hinweise statt Sperren.
+  Anbindung an `events`, `billing` und `people` nur über Registrierungen; keine bestehende App importiert `compliance`.
+  Begriffe: „Vorlage“, „Version“, „Erklärung“ (abgeben), „Nachweis“ (einreichen, prüfen, annehmen, ablehnen, gültig
+  bis), „Führungszeugnis“ (Vermerk, eingesehen), „Übungsleiterpauschale“, „Meine Nachweise“, „Vier-Augen-Prinzip“,
+  „Hinweise“, „Erinnerungen“ (ADR 0016).
 - **Datenschutz:** Wer personenbezogene Daten ändert, protokolliert das mit `portal.core.audit.log` (bei Feldern mit
   `snapshot`/`diff`). `AuditEntry` bezieht sich über `person_id`/`user_id` (Integer, kein Fremdschlüssel).
 - **Technische Verwaltung:** jedes neue Modell in der `admin.py` seiner App registrieren, abgeleitet von

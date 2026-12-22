@@ -260,7 +260,7 @@ def _guest_event(
     trainers.set_function(occurrence, persons["Paula"], function, head)
     guests.signup_link(event)
     lines = [GUEST_ATTACHMENT, "Bitte bring Sportkleidung und etwas zu trinken mit."]
-    upload = ContentFile(_pdf(lines), name="infos-schnupperturnen.pdf")
+    upload = ContentFile(pdf(lines), name="infos-schnupperturnen.pdf")
     attachments.add(event, upload, GUEST_ATTACHMENT, True, head)
     person = guests.signup(
         event,
@@ -281,7 +281,7 @@ def _guest_event(
     guests.confirm(person.guest_profile)
 
 
-def _pdf(lines: list[str]) -> bytes:
+def pdf(lines: list[str]) -> bytes:
     """Kleine, gültige PDF-Datei (eine Seite, Helvetica) – so liegt keine Binärdatei im Repository."""
     text = " ".join(f"({line}) Tj 0 -24 Td" for line in lines)
     stream = f"BT /F1 14 Tf 56 780 Td {text} ET".encode("cp1252")
