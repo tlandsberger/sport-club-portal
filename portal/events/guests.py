@@ -31,13 +31,13 @@ from __future__ import annotations
 
 import hashlib
 from collections.abc import Iterable
-from datetime import timedelta
+from datetime import date, timedelta
 from typing import Any
 
 from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
-from django.db.models import Exists, F, OuterRef, QuerySet
+from django.db.models import Exists, F, OuterRef, Q, QuerySet, Subquery
 from django.http import Http404
 from django.urls import reverse
 from django.utils import timezone
@@ -87,7 +87,8 @@ def is_guest(person: Person) -> bool:
 def editable_ids(person_ids: Iterable[int]) -> set[int]:
     """IDs der Personen, deren Daten als Gastdaten gepflegt werden: mit Gastdaten und ohne jeden anderen Bezug – keine
     Vereins- oder Abteilungsmitgliedschaft, kein Benutzer, keine offene Einladung, keine andere Rolle als Gast und
-    niemand, den die Person vertritt. Sonst pflegen Verein bzw. Person die Daten. Eine Abfrage."""
+    niemand, den die Person vertritt. Sonst pflegen Verein bzw. Person die Daten. Eine Abfrage. Für das automatische
+    Löschen gilt die strengere Prüfung ``_bound_ids``."""
     return set(
         Person.objects.filter(pk__in=list(person_ids), guest_profile__isnull=False, user__isnull=True)
         .exclude(pk__in=ClubMembership.objects.values("person_id"))
@@ -604,7 +605,8 @@ def cleanup_unconfirmed(now: Any = None) -> int:
     (``via_link``), ohne Bestätigung, älter als 24 Stunden und ohne anderen Bezug (``editable_ids``) – unabhängig
     davon, ob die Teilnahmen inzwischen abgesagt oder weggefallen sind. Von Übungsleitern oder der Leitung
     eingetragene Gäste nie. Person, Gastdaten, Teilnahmen und Rolle gehen mit, das Änderungsprotokoll über die Person
-    auch. Dazu das Protokoll der Anmeldungen je IP-Adresse nach einem Tag. Liefert die Zahl der gelöschten Personen."""
+    auch; übrig bleibt nur ein Eintrag ohne Namen über das Löschen (Ruling R11, wie bei ``cleanup``). Dazu das
+    Protokoll der Anmeldungen je IP-Adresse nach einem Tag. Liefert die Zahl der gelöschten Personen."""
     now = now or timezone.now()
     GuestSignupLog.objects.filter(created_at__lt=now - SIGNUP_LOG_KEEP).delete()
     candidates = GuestProfile.objects.filter(
@@ -616,6 +618,13 @@ def cleanup_unconfirmed(now: Any = None) -> int:
         with transaction.atomic():
             Person.objects.filter(pk=person_id).delete()
             audit.forget_person(person_id)
+            audit.log(
+                Area.EVENTS,
+                "guest_unconfirmed_delete",
+                "Unbestätigter Gast gelöscht (automatisch nach 24 Stunden)",
+                actor=None,
+                person_id=person_id,
+            )
         count += 1
     return count
 
@@ -623,3 +632,129 @@ def cleanup_unconfirmed(now: Any = None) -> int:
 def cleanup_unconfirmed_job() -> None:
     """Job für den Zeitplaner (alle 5 Minuten)."""
     cleanup_unconfirmed()
+
+
+# Löschen nach 90 Tagen (nächtlich)
+
+GUEST_KEEP_DAYS = 90
+CLEANUP_HOW = "automatisch 90 Tage nach dem letzten Termin"
+
+
+def _bound_ids(person_ids: Iterable[int]) -> set[int]:
+    """IDs der Personen mit einem Bezug außer der Rolle Gast: Benutzer, Vereins- oder Abteilungsmitgliedschaft (auch
+    beendete), andere Rolle, Vertretung (in beide Richtungen), offene Einladung oder fest eingeteilt in einem
+    Zeitplan. Sie werden nie automatisch gelöscht. Eine Abfrage.
+
+    Weiter gefasst als ``editable_ids``: Dort geht es darum, wer Gastdaten pflegt (vertretene Personen und feste
+    Übungsleiter dürfen weiter als Gast gepflegt werden), hier darum, dass das Löschen keine Verknüpfungen anderer
+    (Vertretung, Zeitplan) mitreißt."""
+    from .models import ScheduleTrainer
+
+    ids = list(person_ids)
+    return set(
+        Person.objects.filter(pk__in=ids)
+        .filter(
+            Q(user__isnull=False)
+            | Q(pk__in=ClubMembership.objects.values("person_id"))
+            | Q(pk__in=DepartmentMembership.objects.values("person_id"))
+            | Q(pk__in=RoleAssignment.objects.exclude(kind=RoleKind.GUEST).values("person_id"))
+            | Q(pk__in=Representation.objects.values("representative_id"))
+            | Q(pk__in=Representation.objects.values("represented_id"))
+            | Q(pk__in=Invitation.objects.filter(accepted_at__isnull=True).values("person_id"))
+            | Q(pk__in=ScheduleTrainer.objects.values("person_id"))
+        )
+        .values_list("pk", flat=True)
+    )
+
+
+def _expired_roles(day: date, person_ids: Iterable[int] | None = None) -> dict[int, list[RoleAssignment]]:
+    """Abgelaufene Rollen Gast je Person: Der letzte Termin der Person (Teilnahme mit jedem Status außer unbestätigt,
+    bei jedem Veranstalter) bzw. das Anlegen der Rolle, je nachdem, was später liegt, ist mehr als
+    ``GUEST_KEEP_DAYS`` Tage vor ``day`` (Ortszeit). Mit ``person_ids`` nur für diese Personen."""
+    last_start = (
+        Participation.objects.filter(person_id=OuterRef("person_id"))
+        .exclude(status=ParticipationStatus.PENDING)
+        .order_by("-occurrence__starts_at")
+        .values("occurrence__starts_at")[:1]
+    )
+    limit = day - timedelta(days=GUEST_KEEP_DAYS)
+    expired: dict[int, list[RoleAssignment]] = {}
+    roles = RoleAssignment.objects.filter(kind=RoleKind.GUEST).annotate(last_start=Subquery(last_start))
+    if person_ids is not None:
+        roles = roles.filter(person_id__in=list(person_ids))
+    for role in roles.select_related("person", "department").order_by("person_id", "pk"):
+        reference = timezone.localdate(role.created_at)
+        if role.last_start is not None:
+            reference = max(reference, timezone.localdate(role.last_start))
+        if reference < limit:
+            expired.setdefault(role.person_id, []).append(role)
+    return expired
+
+
+def cleanup(today: date | None = None) -> int:
+    """Täglicher Job (Spec 6.11): Die Rolle Gast endet 90 Tage nach dem letzten Termin der Person (``_expired_roles``).
+    Hat die Person danach keine Rolle Gast mehr und keinen anderen Bezug (``_bound_ids``), wird sie gelöscht – mit
+    Teilnahmen, Gastdaten, Favoriten, Abteilungsprofilen und den Einträgen im Änderungsprotokoll; übrig bleibt nur ein
+    Eintrag ohne Namen über das Löschen. Sonst wird nur die Rolle entzogen und, ohne weitere Rolle Gast, die Gastdaten
+    gelöscht, ebenso das Abteilungsprofil beim Veranstalter, wenn die Person dort sonst keinen Bezug hat (alles
+    protokolliert). Eine Transaktion je Person, in der die abgelaufenen Rollen neu bestimmt werden (eine inzwischen
+    eingetragene Teilnahme verhindert das Löschen); idempotent. Liefert die Zahl der gelöschten Personen."""
+    day = today or timezone.localdate()
+    count = 0
+    for person_id in list(_expired_roles(day)):
+        with transaction.atomic():
+            roles = _expired_roles(day, [person_id]).get(person_id)
+            if not roles:
+                continue
+            remaining = RoleAssignment.objects.filter(person_id=person_id, kind=RoleKind.GUEST).exclude(
+                pk__in=[role.pk for role in roles]
+            )
+            if not remaining.exists() and person_id not in _bound_ids([person_id]):
+                audit.forget_person(person_id)
+                Person.objects.filter(pk=person_id).delete()
+                audit.log(
+                    Area.EVENTS,
+                    "guest_delete",
+                    f"Gast gelöscht ({CLEANUP_HOW})",
+                    actor=None,
+                    person_id=person_id,
+                )
+                count += 1
+                continue
+            person = roles[0].person
+            for role in roles:
+                people_services.remove_role(role, None, how=CLEANUP_HOW)
+                if role.department is not None:
+                    _drop_department_profile(person, role.department)
+            if not remaining.exists() and GuestProfile.objects.filter(person_id=person_id).delete()[0]:
+                audit.log(
+                    Area.EVENTS,
+                    "guest_data_delete",
+                    f"Gastdaten von {person} gelöscht ({CLEANUP_HOW})",
+                    actor=None,
+                    person_id=person_id,
+                )
+    return count
+
+
+def _drop_department_profile(person: Person, department: Department) -> None:
+    """Abteilungsprofil beim Veranstalter einer abgelaufenen Rolle Gast löschen, wenn die Person zu der Abteilung
+    sonst keinen Bezug hat (keine Mitgliedschaft dort, auch keine beendete, keine Rolle dort); protokolliert."""
+    if (
+        DepartmentMembership.objects.filter(person=person, department=department).exists()
+        or RoleAssignment.objects.filter(person=person, department=department).exists()
+    ):
+        return
+    if DepartmentProfile.objects.filter(person=person, department=department).delete()[0]:
+        audit.log(
+            Area.EVENTS,
+            "guest_fields_delete",
+            f"Angaben von {person} für {department} gelöscht ({CLEANUP_HOW})",
+            actor=None,
+            person_id=person.pk,
+        )
+
+
+def cleanup_job() -> None:
+    """Job für den Zeitplaner (nachts)."""
+    cleanup()

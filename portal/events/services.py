@@ -33,6 +33,7 @@ from .models import (
     EventFunction,
     EventQuestion,
     EventType,
+    GuestProfile,
     Occurrence,
     OccurrenceTargetGroup,
     Participation,
@@ -752,7 +753,8 @@ def _moment(value: datetime | None) -> str | None:
 
 def export_person(person: Any) -> dict[str, Any]:
     """Daten der Person aus den Veranstaltungen für die Auskunft: Teilnahmen (Termin, Veranstaltung, Status, Funktion,
-    Angaben, Hinweis, bestätigte Stunden) und Favoriten; feste Zahl Abfragen."""
+    Angaben, Hinweis, bestätigte Stunden), Favoriten und Gastdaten (ohne den Schlüssel der Gast-Seite, ``None`` ohne
+    Gastdaten); feste Zahl Abfragen."""
     rows = list(
         Participation.objects.filter(person=person)
         .select_related("occurrence__event__department", "function")
@@ -760,6 +762,7 @@ def export_person(person: Any) -> dict[str, Any]:
     )
     sources = registration.answer_sources(rows)
     favorites = EventFavorite.objects.filter(person=person).select_related("event__department").order_by("pk")
+    profile = GuestProfile.objects.filter(person=person).first()
     return {
         "Teilnahmen": [
             {
@@ -786,4 +789,17 @@ def export_person(person: Any) -> dict[str, Any]:
             }
             for favorite in favorites
         ],
+        "Gastdaten": _guest_export(profile) if profile else None,
+    }
+
+
+def _guest_export(profile: GuestProfile) -> dict[str, Any]:
+    return {
+        "Heimatverein": profile.home_club,
+        "Notfallkontakt": profile.emergency_contact,
+        "Erziehungsberechtigte": profile.guardians,
+        "Datenschutzhinweis zugestimmt am": _moment(profile.consent_at),
+        "Bestätigt am": _moment(profile.confirmed_at),
+        "Über den Anmeldelink": profile.via_link,
+        "Angelegt": _moment(profile.created_at),
     }

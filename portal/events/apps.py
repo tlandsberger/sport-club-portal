@@ -21,3 +21,4 @@ class EventsConfig(AppConfig):
         demo_data.register(demo.create)
         rights.register_department_persons(guests.department_guests)
         scheduler.register_periodic(guests.cleanup_unconfirmed_job)
+        scheduler.register_daily(guests.cleanup_job)

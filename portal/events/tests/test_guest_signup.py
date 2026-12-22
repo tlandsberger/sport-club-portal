@@ -308,7 +308,10 @@ def test_unconfirmed_deleted_after_24h(turnen, users):
     assert not Person.objects.filter(pk=old_pk).exists()
     assert not Participation.objects.filter(person_id=old_pk).exists()
     assert not RoleAssignment.objects.filter(person_id=old_pk).exists()
-    assert not AuditEntry.objects.filter(person_id=old_pk).exists()
+    # Nur der neutrale Eintrag über das Löschen bleibt (Ruling R11).
+    assert list(AuditEntry.objects.filter(person_id=old_pk).values_list("action", flat=True)) == [
+        "guest_unconfirmed_delete"
+    ]
     assert Person.objects.filter(pk__in=[fresh.pk, confirmed.pk, added.person.pk]).count() == 3
     assert GuestSignupLog.objects.filter(ip_hash="x").count() == 0
     assert GuestSignupLog.objects.count() == 3
