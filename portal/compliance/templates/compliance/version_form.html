@@ -1,0 +1,16 @@
+{% extends "layouts/page.html" %}
+{% block title %}{% if version %}Version {{ version.number }}{% else %}Neue Version{% endif %} – {{ template.name }}{% endblock %}
+{% block width %}narrow{% endblock %}
+{% block back_url %}{{ back }}{% endblock %}
+{% block back_label %}{{ template.name }}{% endblock %}
+{% block heading %}{% if version %}Version {{ version.number }} bearbeiten{% else %}Neue Version{% endif %}{% endblock %}
+{% block intro %}Vorlage „{{ template.name }}“. {% if version %}Ändern geht nur, solange niemand geantwortet hat.{% else %}Frühere Versionen bleiben erhalten.{% endif %}{% endblock %}
+{% block page %}
+<div class="card bg-base-100 shadow-sm"><div class="card-body">
+  <form method="post" class="flex flex-col gap-4" novalidate>{% csrf_token %}
+    {{ form }}
+    <div class="flex flex-wrap gap-2"><button type="submit" class="btn btn-primary">{% if version %}Speichern{% else %}Anlegen{% endif %}</button>
+      <a class="btn" href="{{ back }}">Abbrechen</a></div>
+  </form>
+</div></div>
+{% endblock %}

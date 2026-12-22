@@ -120,6 +120,22 @@ def groups(context: Any) -> list[Group]:
                 active=("billing_claims", "billing_review", "billing_claim", "billing_claim_return"),
             )
         )
+    if can("can_manage_templates"):
+        manage.items.append(
+            Item(
+                "Vorlagen",
+                "bi-file-earmark-text",
+                "compliance_start",
+                "Erklärungen und Nachweise der Übungsleiter.",
+                active=(
+                    "compliance_templates",
+                    "compliance_template",
+                    "compliance_template_new",
+                    "compliance_version",
+                    "compliance_version_new",
+                ),
+            )
+        )
     club_pages = (
         "club_appearance",
         "club_departments",

@@ -177,6 +177,31 @@ async function ratePages(page: Page): Promise<Entry[]> {
   ];
 }
 
+/** Vorlagen der Abteilung Leichtathletik: Liste, Anlegen, Vorlage mit Versionen und Versionsformulare. Die Demodaten
+ * enthalten keine Vorlagen, deshalb legt der erste Lauf eine an. */
+async function templatePages(page: Page): Promise<Entry[]> {
+  await page.goto("/vorlagen/");
+  const list = new URL(page.url()).pathname;
+  const link = page.getByRole("link", { name: "Ehrenkodex", exact: true });
+  if ((await link.count()) === 0) {
+    await page.goto(`${list}neu/`);
+    await page.getByLabel("Name").fill("Ehrenkodex");
+    await page.getByRole("button", { name: "Anlegen", exact: true }).click();
+    await page.getByRole("link", { name: "Neue Version" }).click();
+    await page.getByLabel("Text").fill("Ich achte alle, mit denen ich trainiere.");
+    await page.getByRole("button", { name: "Anlegen", exact: true }).click();
+    await page.goto(list);
+  }
+  const template = await hrefOf(link.first());
+  return [
+    { path: list, heading: "Vorlagen – Leichtathletik" },
+    { path: `${list}neu/`, heading: "Vorlage anlegen" },
+    { path: template, heading: "Vorlage „Ehrenkodex“" },
+    { path: `${template}version/`, heading: "Neue Version" },
+    { path: `${template}version/1/`, heading: "Version 1 bearbeiten" },
+  ];
+}
+
 /** Verein als Veranstalter: eine Frage bearbeiten und die Ferien des Vereins. */
 async function clubPages(page: Page): Promise<Entry[]> {
   await page.goto("/veranstaltungen/");
@@ -188,6 +213,7 @@ async function clubPages(page: Page): Promise<Entry[]> {
     { path: "/veranstalter/verein/ferien-und-feiertage/", heading: /^Ferien und Feiertage/ },
     { path: "/stundensaetze/verein/", heading: /^Stundensätze – / },
     { path: "/abrechnungen/verein/", heading: /^Abrechnungen – / },
+    { path: "/vorlagen/verein/", heading: /^Vorlagen – / },
   ];
 }
 
@@ -283,6 +309,7 @@ for (const scheme of ["light", "dark"] as const) {
         { user: DEMO.athlete, pages: memberPages },
         { user: DEMO.athleticsHead, pages: ratePages },
         { user: DEMO.clubHead, pages: clubPages },
+        { user: DEMO.athleticsHead, pages: templatePages },
       ];
       for (const { user, pages } of cases) {
         const { context, page } = await signedIn(browser, user, { colorScheme: scheme });

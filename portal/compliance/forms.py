@@ -1,0 +1,75 @@
+from __future__ import annotations
+
+from typing import Any
+
+from django import forms
+
+from portal.club.models import Department
+
+from .models import Cycle, Feature, Kind, Template
+
+# Einwilligungen folgen in 4b.
+KINDS = [(Kind.DECLARATION.value, Kind.DECLARATION.label), (Kind.PROOF.value, Kind.PROOF.label)]
+
+
+class TemplateForm(forms.Form):
+    """Vorlage anlegen und bearbeiten. Beim Bearbeiten steht die Art fest und es erscheinen nur ihre Felder; die
+    Regeln prüft ``catalog``."""
+
+    kind = forms.ChoiceField(label="Art", choices=KINDS)
+    name = forms.CharField(label="Name", max_length=120)
+    cycle = forms.ChoiceField(label="Turnus", choices=Cycle.choices, help_text="Nur für Erklärungen.", required=False)
+    validity_months = forms.IntegerField(
+        label="Gültigkeit in Monaten",
+        min_value=1,
+        max_value=600,
+        required=False,
+        help_text="Nur für Nachweise. Leer: unbefristet.",
+    )
+    allows_attachment = forms.BooleanField(label="Anhang erlaubt", required=False, help_text="Nur für Nachweise.")
+    four_eyes = forms.BooleanField(
+        label="Vier-Augen-Prinzip",
+        required=False,
+        help_text="Nur für Nachweise: Zwei verschiedene Personen prüfen.",
+    )
+    feature = forms.ChoiceField(
+        label="Merkmal",
+        required=False,
+        help_text="Höchstens eine aktive Vorlage je Merkmal. Ein Führungszeugnis hat nie einen Anhang.",
+    )
+    reminder_days = forms.IntegerField(label="Erinnerungsvorlauf in Tagen", min_value=0, max_value=365, initial=30)
+    is_active = forms.BooleanField(label="Aktiv", required=False, initial=True)
+
+    ONLY = {
+        "cycle": Kind.DECLARATION,
+        "validity_months": Kind.PROOF,
+        "allows_attachment": Kind.PROOF,
+        "four_eyes": Kind.PROOF,
+    }
+
+    def __init__(
+        self, *args: Any, department: Department | None, template: Template | None = None, **kwargs: Any
+    ) -> None:
+        if template is not None:
+            initial = {name: getattr(template, name) for name in self.base_fields if name != "kind"}
+            kwargs["initial"] = initial
+        super().__init__(*args, **kwargs)
+        features = [Feature.NONE, Feature.TRAINER_ALLOWANCE]
+        if department is None:
+            features.insert(1, Feature.POLICE_CERTIFICATE)
+        self.fields["feature"].choices = [(item.value, item.label) for item in features]  # type: ignore[attr-defined]
+        if template is not None:
+            del self.fields["kind"]
+            for name, kind in self.ONLY.items():
+                if template.kind != kind:
+                    del self.fields[name]
+
+
+class VersionForm(forms.Form):
+    text = forms.CharField(label="Text", widget=forms.Textarea(attrs={"rows": 12}))
+    content_changed = forms.BooleanField(label="Inhalt geändert – alle müssen neu antworten", required=False)
+
+    def __init__(self, *args: Any, ask_change: bool, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        if not ask_change:
+            del self.fields["content_changed"]
