@@ -24,6 +24,7 @@ from . import closures as closure_service
 from . import hooks, registration, schedules, targeting, trainers
 from .models import (
     INACTIVE_STATUSES,
+    CalendarFeed,
     CatalogEntry,
     Closure,
     ClosurePeriod,
@@ -753,8 +754,8 @@ def _moment(value: datetime | None) -> str | None:
 
 def export_person(person: Any) -> dict[str, Any]:
     """Daten der Person aus den Veranstaltungen für die Auskunft: Teilnahmen (Termin, Veranstaltung, Status, Funktion,
-    Angaben, Hinweis, bestätigte Stunden), Favoriten und Gastdaten (ohne den Schlüssel der Gast-Seite, ``None`` ohne
-    Gastdaten); feste Zahl Abfragen."""
+    Angaben, Hinweis, bestätigte Stunden), Favoriten, Kalender-Abos (ohne Schlüssel; eigene und die für diese Person)
+    und Gastdaten (ohne den Schlüssel der Gast-Seite, ``None`` ohne Gastdaten); feste Zahl Abfragen."""
     rows = list(
         Participation.objects.filter(person=person)
         .select_related("occurrence__event__department", "function")
@@ -763,6 +764,9 @@ def export_person(person: Any) -> dict[str, Any]:
     sources = registration.answer_sources(rows)
     favorites = EventFavorite.objects.filter(person=person).select_related("event__department").order_by("pk")
     profile = GuestProfile.objects.filter(person=person).first()
+    feeds = (
+        CalendarFeed.objects.filter(Q(person=person) | Q(user__person=person)).select_related("person").order_by("pk")
+    )
     return {
         "Teilnahmen": [
             {
@@ -788,6 +792,14 @@ def export_person(person: Any) -> dict[str, Any]:
                 "Angelegt": _moment(favorite.created_at),
             }
             for favorite in favorites
+        ],
+        "Kalender-Abos": [
+            {
+                "Für": str(feed.person),
+                "Erzeugt am": _moment(feed.created_at),
+                "Zuletzt abgerufen": _moment(feed.last_fetched_at),
+            }
+            for feed in feeds
         ],
         "Gastdaten": _guest_export(profile) if profile else None,
     }

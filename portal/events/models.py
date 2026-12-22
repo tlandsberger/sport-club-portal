@@ -580,6 +580,51 @@ class QuickLink(models.Model):
         return self.code
 
 
+def new_feed_token() -> str:
+    return secrets.token_urlsafe(32)
+
+
+class CalendarFeed(models.Model):
+    """Kalender-Abo eines Benutzers für eine eigene oder vertretene Person. Der Schlüssel öffnet den Feed ohne
+    Anmeldung; ob der Benutzer die Person noch vertritt, prüft ``calendar`` bei jedem Abruf."""
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="calendar_feeds", verbose_name="Benutzer"
+    )
+    person = models.ForeignKey(
+        "people.Person", on_delete=models.CASCADE, related_name="calendar_feeds", verbose_name="Person"
+    )
+    token = models.CharField("Schlüssel", max_length=64, unique=True, default=new_feed_token, editable=False)
+    created_at = models.DateTimeField("Erzeugt am", default=timezone.now, editable=False)
+    last_fetched_at = models.DateTimeField("Zuletzt abgerufen", null=True, blank=True, editable=False)
+
+    class Meta:
+        ordering = ["pk"]
+        verbose_name = "Kalender-Abo"
+        verbose_name_plural = "Kalender-Abos"
+        constraints = [models.UniqueConstraint(fields=["user", "person"], name="events_one_calendar_feed")]
+
+    def __str__(self) -> str:
+        return f"{self.person} für {self.user}"
+
+
+class CalendarHint(models.Model):
+    """Der Hinweis aufs Kalender-Abo unter „Termine“ ist erledigt: ausgeblendet oder ein Abo wurde abgerufen."""
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="calendar_hint", verbose_name="Benutzer"
+    )
+    dismissed_at = models.DateTimeField("Erledigt am", default=timezone.now)
+
+    class Meta:
+        ordering = ["pk"]
+        verbose_name = "Kalender-Hinweis"
+        verbose_name_plural = "Kalender-Hinweise"
+
+    def __str__(self) -> str:
+        return str(self.user)
+
+
 class ParticipationStatus(models.TextChoices):
     REGISTERED = "registered", "angemeldet"
     WAITLIST = "waitlist", "Warteliste"

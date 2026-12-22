@@ -9,6 +9,8 @@ from portal.core.admin import PortalAdmin, ReadOnlyAdmin
 
 from . import closures, registration, services, trainers
 from .models import (
+    CalendarFeed,
+    CalendarHint,
     Closure,
     ClosurePeriod,
     Event,
@@ -196,6 +198,27 @@ class QuickLinkAdmin(PortalAdmin):
     search_fields = ("code", "event__title", "occurrence__event__title")
     list_select_related = ("event", "occurrence__event")
     raw_id_fields = ("event", "occurrence")
+
+
+@admin.register(CalendarFeed)
+class CalendarFeedAdmin(ReadOnlyAdmin):
+    """Abos entstehen auf der Seite „Kalender abonnieren“; hier nur ansehen und löschen (der Link gilt dann nicht
+    mehr)."""
+
+    list_display = ("person", "user", "created_at", "last_fetched_at")
+    search_fields = ("person__first_name", "person__last_name", "user__email")
+    list_select_related = ("person", "user")
+    secret_fields = ("token",)
+
+
+@admin.register(CalendarHint)
+class CalendarHintAdmin(PortalAdmin):
+    """Erledigter Hinweis aufs Kalender-Abo; Löschen zeigt ihn wieder."""
+
+    list_display = ("user", "dismissed_at")
+    search_fields = ("user__email",)
+    list_select_related = ("user",)
+    raw_id_fields = ("user",)
 
 
 @admin.register(EventQuestion)

@@ -146,6 +146,7 @@ async function memberPages(page: Page): Promise<Entry[]> {
   return [
     { path: "/", heading: "Hallo Ben" },
     { path: "/termine/?ansicht=alle", heading: "Termine" },
+    { path: "/termine/kalender/", heading: "Kalender abonnieren" },
     { path: register, heading: "Anmelden" },
     { path: "/hilfe/termine/", heading: "Termine" },
   ];

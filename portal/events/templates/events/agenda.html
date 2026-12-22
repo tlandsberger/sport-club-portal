@@ -4,9 +4,21 @@
 {% block heading %}Termine{% endblock %}
 {% block heading_extra %}{% help_link "termine" %}{% endblock %}
 {% block intro %}Kommende Termine für dich{% if agenda.persons|length > 1 %} und die Personen, die du vertrittst{% endif %}.{% endblock %}
+{% block more %}{% if agenda.persons %}
+<li><a href="{% url 'calendar_subscribe' %}"><i class="bi bi-calendar-plus" aria-hidden="true"></i> Kalender abonnieren</a></li>
+{% endif %}{% endblock %}
 {% block page %}
 {% with next=request.get_full_path %}
 <div class="flex flex-col gap-6">
+  {% if calendar_hint %}
+  <div class="alert alert-soft alert-vertical sm:alert-horizontal" role="status">
+    <i class="bi bi-calendar-plus" aria-hidden="true"></i>
+    <span>Deine Termine kannst du auch im Kalender auf deinem Handy oder Computer sehen. <a class="link" href="{% url 'calendar_subscribe' %}">Kalender abonnieren</a></span>
+    <form method="post" action="{% url 'calendar_hint_dismiss' %}">{% csrf_token %}
+      <button type="submit" class="btn btn-ghost btn-sm">Nicht mehr anzeigen</button>
+    </form>
+  </div>
+  {% endif %}
   <nav class="flex flex-wrap gap-2" aria-label="Ansicht">
     <a class="btn btn-sm{% if not view %} btn-neutral{% endif %}" href="{% url 'agenda' %}"{% if not view %} aria-current="page"{% endif %}>Meine Termine</a>
     <a class="btn btn-sm{% if view == 'favoriten' %} btn-neutral{% endif %}" href="?ansicht=favoriten"{% if view == 'favoriten' %} aria-current="page"{% endif %}>Favoriten</a>

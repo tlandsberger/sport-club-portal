@@ -1,0 +1,46 @@
+{% extends "layouts/page.html" %}
+{% load help static %}
+{% block title %}Kalender abonnieren{% endblock %}
+{% block width %}narrow{% endblock %}
+{% block back_url %}{% url 'agenda' %}{% endblock %}
+{% block back_label %}Termine{% endblock %}
+{% block heading %}Kalender abonnieren{% endblock %}
+{% block heading_extra %}{% help_link "termine" %}{% endblock %}
+{% block intro %}Abonniere die Termine im Kalender auf deinem Handy oder Computer. Er holt Änderungen selbst ab, je nach Kalender mit etwas Verzögerung.{% endblock %}
+{% block page %}
+<div class="flex flex-col gap-6">
+  <p class="text-sm text-base-content/70">Im Kalender stehen die Anmeldungen der letzten 180 Tage und alle kommenden. Kommende Termine deiner Favoriten ohne Anmeldung stehen „unter Vorbehalt“. Wer den Link kennt, kann diese Termine sehen: Gib ihn nicht weiter.</p>
+  {% for item in feeds %}
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-abo-{{ item.feed.pk }}"><div class="card-body">
+    <h2 class="card-title" id="h-abo-{{ item.feed.pk }}">{% if item.feed.person == own %}Deine Termine{% else %}Termine von {{ item.feed.person }}{% endif %}</h2>
+    <div>
+      <a class="btn btn-primary" href="{{ item.webcal }}"><i class="bi bi-calendar-plus" aria-hidden="true"></i> Im Kalender abonnieren<span class="sr-only"> ({{ item.feed.person }})</span></a>
+    </div>
+    <div class="fieldset">
+      <label class="fieldset-legend text-sm" for="kalender-link-{{ item.feed.pk }}">Link für {{ item.feed.person }}</label>
+      <div class="join w-full">
+        <input class="input join-item w-full" id="kalender-link-{{ item.feed.pk }}" type="text" value="{{ item.url }}" readonly>
+        <button class="btn btn-outline join-item" type="button" data-copy-target="#kalender-link-{{ item.feed.pk }}"><i class="bi bi-clipboard" aria-hidden="true"></i> Kopieren</button>
+      </div>
+      <p class="label text-base-content/70" role="status" data-copy-status></p>
+    </div>
+    <form method="post" action="{% url 'calendar_renew' item.feed.pk %}" data-confirm-dialog="neu-{{ item.feed.pk }}">{% csrf_token %}
+      <button type="submit" class="btn btn-outline btn-sm"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i> Neuen Link erzeugen<span class="sr-only"> ({{ item.feed.person }})</span></button>
+      <dialog id="neu-{{ item.feed.pk }}" class="modal" aria-labelledby="neu-{{ item.feed.pk }}-titel"{% if confirm == item.feed.pk %} open{% endif %}>
+        <div class="modal-box">
+          <h3 id="neu-{{ item.feed.pk }}-titel" class="text-lg font-bold">Neuen Link für {{ item.feed.person }} erzeugen?</h3>
+          <p class="py-4">Der bisherige Link gilt dann nicht mehr. Kalender, die ihn abonniert haben, bekommen keine Termine mehr, bis du sie neu abonnierst.</p>
+          <div class="modal-action">
+            <a class="btn" href="{% url 'calendar_subscribe' %}" data-dialog-cancel>Abbrechen</a>
+            <button class="btn btn-error" type="submit" name="confirmed" value="1">Neuen Link erzeugen</button>
+          </div>
+        </div>
+      </dialog>
+    </form>
+  </div></section>
+  {% empty %}
+  <p class="text-base-content/70">Zu deinem Zugang gehört keine Person, deshalb gibt es keinen Kalender.</p>
+  {% endfor %}
+</div>
+{% endblock %}
+{% block scripts %}<script src="{% static 'js/confirm-dialog.js' %}" defer></script>{% endblock %}

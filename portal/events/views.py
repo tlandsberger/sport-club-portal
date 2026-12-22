@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Any
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -22,7 +23,7 @@ from django.urls import reverse
 from django.utils import formats, timezone
 from django.utils.cache import add_never_cache_headers
 from django.utils.http import url_has_allowed_host_and_scheme
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_POST, require_safe
 
 from portal.accounts.permissions import rights_required
 from portal.club import branding as club_branding
@@ -34,6 +35,7 @@ from portal.people import rights
 from portal.people.models import DepartmentProfile, Person
 
 from . import agenda as agenda_service
+from . import calendar as calendar_service
 from . import (
     closures,
     guests,
@@ -68,6 +70,7 @@ from .forms import (
 )
 from .models import (
     INACTIVE_STATUSES,
+    CalendarFeed,
     CatalogEntry,
     Closure,
     ClosurePeriod,
@@ -983,8 +986,62 @@ def agenda(request: HttpRequest) -> HttpResponse:
             if len(result.organizers) > 1
             else [],
             "event_pk": flt.event,
+            "calendar_hint": bool(result.persons) and calendar_service.show_hint(request.user),
         },
     )
+
+
+# Kalender-Abo
+
+
+def _calendar_page(request: HttpRequest, confirm: int | None = None) -> HttpResponse:
+    feeds = []
+    for feed in calendar_service.feeds_for(request.user):
+        url = settings.BASE_URL + reverse("calendar_feed", args=[feed.token])
+        feeds.append({"feed": feed, "url": url, "webcal": f"webcal://{url.split('://', 1)[-1]}"})
+    own = rights.person_of(request.user)
+    response = render(request, "events/calendar_subscribe.html", {"feeds": feeds, "own": own, "confirm": confirm})
+    add_never_cache_headers(response)  # die Seite enthält die Schlüssel
+    return response
+
+
+@login_required
+def calendar_subscribe(request: HttpRequest) -> HttpResponse:
+    return _calendar_page(request)
+
+
+@require_POST
+@login_required
+def calendar_hint_dismiss(request: HttpRequest) -> HttpResponse:
+    calendar_service.dismiss_hint(request.user)
+    return redirect("agenda")
+
+
+@require_POST
+@login_required
+def calendar_renew(request: HttpRequest, pk: int) -> HttpResponse:
+    feed = get_object_or_404(CalendarFeed.objects.select_related("person"), pk=pk, user=request.user)
+    if not calendar_service.may_use(feed):
+        raise Http404
+    if "confirmed" not in request.POST:  # ohne JavaScript: erst die Rückfrage zeigen
+        return _calendar_page(request, confirm=feed.pk)
+    calendar_service.renew(feed, request.user)
+    messages.success(request, "Neuer Link erzeugt. Abonniere den Kalender damit neu.")
+    return redirect("calendar_subscribe")
+
+
+@require_safe
+def calendar_feed(request: HttpRequest, token: str) -> HttpResponse:
+    """Der Feed ohne Anmeldung: Der Schlüssel ist der Zugang, die Berechtigung wird bei jedem Abruf geprüft."""
+    feed = get_object_or_404(CalendarFeed.objects.select_related("user__person", "person"), token=token)
+    if not calendar_service.may_use(feed):
+        raise Http404
+    response = HttpResponse(calendar_service.feed_ics(feed), content_type="text/calendar; charset=utf-8")
+    calendar_service.record_fetch(feed)
+    response["Content-Disposition"] = 'inline; filename="termine.ics"'
+    response["Cache-Control"] = "private"
+    response["X-Robots-Tag"] = NOINDEX
+    return response
 
 
 @login_required
