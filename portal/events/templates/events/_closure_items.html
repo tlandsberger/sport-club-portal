@@ -1,0 +1,11 @@
+<ul class="list">
+  {% for item in items %}
+  <li class="list-row items-center px-0">
+    <div class="list-col-grow">
+      <div class="font-semibold">{{ item.row.name }}</div>
+      <div class="text-sm text-base-content/70">{{ item.row.first|date:"d.m.Y" }}{% if item.row.last != item.row.first %}–{{ item.row.last|date:"d.m.Y" }}{% endif %}{% if item.period %} · bisher {{ item.period.name }}, {{ item.period.first|date:"d.m.Y" }}{% if item.period.last != item.period.first %}–{{ item.period.last|date:"d.m.Y" }}{% endif %}{% endif %}</div>
+    </div>
+    <span class="badge badge-ghost badge-sm">{{ item.closure_name }}</span>
+  </li>
+  {% endfor %}
+</ul>

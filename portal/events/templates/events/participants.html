@@ -1,0 +1,17 @@
+{% extends "layouts/page.html" %}
+{% load events help %}
+{% block title %}Teilnehmer – {{ event.title }} am {{ occurrence.starts_at|date:"d.m.Y" }}{% endblock %}
+{% block width %}wide{% endblock %}
+{% block back_url %}{% url 'occurrence_detail' occurrence.pk %}{% endblock %}
+{% block back_label %}{{ event.title }}{% endblock %}
+{% block heading %}Teilnehmer{% endblock %}
+{% block heading_extra %}{% help_link "uebungsleiter" %}{% endblock %}
+{% block intro %}{{ event.title }}, {{ occurrence.starts_at|date:"l, d.m.Y, H:i" }}–{{ occurrence.ends_at|date:"H:i" }} · {{ registered }} angemeldet{% if event.capacity %} von {{ event.capacity }}{% endif %}{% if waiting %} · {{ waiting }} auf der Warteliste{% endif %}{% endblock %}
+{% block primary %}{% if can_lead and not occurrence.is_cancelled %}<a class="btn btn-primary" href="{% url 'occurrence_participant_add' occurrence.pk %}"><i class="bi bi-person-plus" aria-hidden="true"></i> Ausnahme eintragen</a>{% endif %}{% endblock %}
+{% block page %}
+<section class="card bg-base-100 shadow-sm" aria-labelledby="h-teilnehmer"><div class="card-body">
+  <h2 class="card-title" id="h-teilnehmer">{{ participants|length }} {% if participants|length == 1 %}Eintrag{% else %}Einträge{% endif %}</h2>
+  <p class="text-sm text-base-content/70">Notfallkontakte nur für diesen Termin verwenden.</p>
+  {% include "events/_participants.html" %}
+</div></section>
+{% endblock %}

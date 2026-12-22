@@ -1,0 +1,17 @@
+{# Liste von Zielgruppen mit ihren Kriterien. Erwartet target_groups (Paare aus Zielgruppe und Beschreibung), edit (URL-Name zum Bearbeiten oder leer), delete (URL-Name zum Löschen oder leer), owner (Primärschlüssel für die URLs), back_url, confirm_group (Dialog, der ohne JavaScript offen steht: „zielgruppe-<pk>“); optional save_template (URL-Name „Als Vorlage speichern“). #}
+{% if target_groups %}
+<ul class="list">
+  {% for group, parts in target_groups %}
+  <li class="list-row items-center px-0">
+    <div class="list-col-grow">
+      {% if edit %}<a class="link link-hover font-semibold" href="{% url edit owner group.pk %}">{{ group.name|default:"Zielgruppe ohne Bezeichnung" }}</a>{% else %}<span class="font-semibold">{{ group.name|default:"Zielgruppe ohne Bezeichnung" }}</span>{% endif %}
+      <div class="text-sm text-base-content/70">{% if parts %}{{ parts|join:" · " }}{% else %}alle aus dem Grundkreis{% endif %}</div>
+    </div>
+    {% if save_template %}<a class="btn btn-ghost btn-sm btn-square" href="{% url save_template owner group.pk %}" aria-label="„{{ group.name|default:'Zielgruppe' }}“ als Vorlage speichern" title="Als Vorlage speichern"><i class="bi bi-bookmark-plus" aria-hidden="true"></i></a>{% endif %}
+    {% if delete %}{% url delete owner group.pk as delete_url %}{% with gid=group.pk|stringformat:"s" %}{% with dialog="zielgruppe-"|add:gid %}{% include "partials/row_delete.html" with pk=dialog name=group.name|default:"ohne Bezeichnung" kind="Zielgruppe" url=delete_url list_url=back_url confirm=confirm_group blocked="" %}{% endwith %}{% endwith %}{% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="text-base-content/70">Keine Zielgruppen: Es passen alle, die am Tag des Termins aktive {% if event.department %}Mitglieder der Abteilung{% else %}Vereinsmitglieder{% endif %} sind.</p>
+{% endif %}

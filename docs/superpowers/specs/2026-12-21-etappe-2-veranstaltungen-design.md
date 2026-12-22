@@ -11,8 +11,8 @@ ihre Termine besetzen, vertreten und ihre Stunden bestätigen, Leitung und Admin
 pflegen. Das ist der Kern, für den Vereinsmitglieder das Portal täglich öffnen, und die Grundlage der
 Übungsleiterabrechnung (Etappe 3).
 
-Fachlich bleibt alles so, wie es sich bewährt hat (Zeitpläne, Rhythmus, Zielgruppen, Teilnahme mit Funktionen,
-Warteliste, Vertretungen, Ferien, Gäste, Schnellzugang, Kalender-Abo, Anhänge, Export). Neu ist der Bezug auf das
+Dazu gehören Zeitpläne, Rhythmus, Zielgruppen, Teilnahme mit Funktionen,
+Warteliste, Vertretungen, Ferien, Gäste, Schnellzugang, Kalender-Abo, Anhänge und Export. Grundlage ist das
 Fundament: Teilnehmer sind **Personen**, jede Veranstaltung hat einen **Veranstalter** (Abteilung oder Verein), und
 Rechte und Sichtbarkeit laufen über `portal/people/rights.py`.
 
@@ -97,7 +97,8 @@ Person gilt:
 
 1. Die Person ist am Tag des Termins **aktives Mitglied der veranstaltenden Abteilung**.
 2. Bei einer **Vereinsveranstaltung**: Die Person ist am Tag des Termins aktives Vereinsmitglied.
-3. Die Person hat eine Teilnahme am Termin (jeder Status, auch Warteliste und Übungsleiter-Funktion).
+3. Die Person hat eine Teilnahme am Termin (angemeldet oder Warteliste, auch mit Übungsleiter-Funktion; abgemeldete
+   Teilnahmen zählen nicht, ADR 0008).
 4. Die Person ist **Übungsleiter des Veranstalters** (Abschnitt 6.3): Sie sieht alle Termine des Veranstalters, um
    Funktionen zu übernehmen und zu vertreten.
 
@@ -156,7 +157,7 @@ Vereinsadministratoren** alle.
 
 ### 6.4 Veranstaltung, Zeitplan, Termin
 
-Übernommen wie bisher, angepasst an Personen:
+Bezogen auf Personen:
 
 - `Event`: Veranstalter, Art (optional), Name, Ort, Beschreibung, Zielgruppenmodus (Vorgabe/Empfehlung), Höchstzahl,
   „Übungsleiter zählen zur Höchstzahl“, „Gäste willkommen“ (Wirkung erst in 2b), abgefragte Abteilungsfelder (6.5).
@@ -192,14 +193,14 @@ Vereinsadministratoren** alle.
     Geschlecht und Abteilung.
 - **Fehlender Wert** bei einem Feldkriterium: „vielleicht passend“. Die Person darf sich anmelden, die Oberfläche bittet
   um den Wert (wo sie ihn selbst pflegen darf). Fehlendes Geburtsdatum bei Alterskriterium: ebenso.
-- **Vorgabe/Empfehlung** je Veranstaltung wie bisher (bei Empfehlung `off_target` an der Teilnahme, Hinweis an die
+- **Vorgabe/Empfehlung** je Veranstaltung (bei Empfehlung `off_target` an der Teilnahme, Hinweis an die
   Übungsleiter des Termins, ohne Übungsleiter an die Leitung).
 - **Zielgruppen je Termin:** Kopie der Zielgruppen der Veranstaltung, die nur Leitung und Administration anpassen;
   „Wieder wie die Veranstaltung“ löscht die Kopie.
 - **Vorlagen** je Veranstalter: „Als Vorlage speichern“ und „Aus Vorlage übernehmen“ **kopieren** die Kriterien.
 - **Angaben bei der Anmeldung** (vom Maintainer entschieden): Jede Veranstaltung legt selbst fest, was sie bei der
   Anmeldung erhebt; voreingestellt ist nichts. Zwei Arten, beliebig kombinierbar:
-  - **Abteilungsfelder** der veranstaltenden Abteilung (ersetzt die bisherige Gewichtsabfrage): vorbelegt aus dem
+  - **Abteilungsfelder** der veranstaltenden Abteilung: vorbelegt aus dem
     Abteilungsprofil, gespeichert an der Teilnahme und ins Profil übernommen, wenn das Feld selbst änderbar ist.
   - **Eigene Fragen** der Veranstaltung (`EventQuestion`: Text, Art wie bei Abteilungsfeldern – Text, Zahl, Auswahl,
     Mehrfachauswahl, Ja/Nein –, Pflicht, Reihenfolge), z. B. T-Shirt-Größe oder Übernachtung. Die Antwort steht nur an
@@ -212,11 +213,11 @@ Vereinsadministratoren** alle.
 
 ### 6.6 Teilnahme mit Funktionen
 
-- **Begriff „Funktion“** (vom Maintainer gewünscht): Was bisher „Rolle am Termin“ hieß (Trainer, Co-Trainer,
-  Betreuer …), heißt **Funktion**. Funktionen gehören zu den Übungsleitern und bestimmen in Etappe 3 die
+- **Begriff „Funktion“** (vom Maintainer gewünscht): Was ein Übungsleiter an einem Termin übernimmt (Trainer,
+  Co-Trainer, Betreuer …), heißt **Funktion**. Funktionen gehören zu den Übungsleitern und bestimmen in Etappe 3 die
   Abrechnungssätze; „Rolle“ bleibt den Rollen einer Person vorbehalten (Mitglied, Übungsleiter, Leiter …).
-  Teilnehmer haben **keine** Funktion. *(Festlegung des Builders: Damit entfallen die Schalter „Team“, „nur
-  Übungsleiter“ und „Rolle bei Anmeldung“ des bisherigen Modells – jede Funktion ist eine Übungsleiter-Funktion.)*
+  Teilnehmer haben **keine** Funktion. *(Festlegung des Builders: Jede Funktion ist eine Übungsleiter-Funktion;
+  Schalter dafür braucht es nicht.)*
 - `Participation`: Termin, **Person**, Funktion (leer = Teilnehmer), Status (angemeldet, Warteliste, abgemeldet),
   `off_target`, abgefragte Werte, Hinweis, bestätigte Minuten, bestätigt am/von. Eindeutig je Person und Termin.
 - `EventFunction` je Veranstalter: Name, Reihenfolge, aktiv, Veranstaltungsarten (leer = alle), abrechnungsrelevant.
@@ -242,7 +243,7 @@ Vereinsadministratoren** alle.
 
 ### 6.7 Vertretungen
 
-Wie bisher: am Termin je Zeile „Übertragen“ (eigene Zeile oder Leitung), „Vertreten“ (fremde Zeile, wenn man die
+Am Termin je Zeile „Übertragen“ (eigene Zeile oder Leitung), „Vertreten“ (fremde Zeile, wenn man die
 Funktion übernehmen darf), „Austragen“ (eigene Zeile oder Leitung), „Mich als … eintragen“. Sofort gültig, protokolliert,
 Benachrichtigung an Betroffene. Wird vor dem Termin der letzte abrechnungsrelevante Übungsleiter ausgetragen:
 Rückfrage, sofortige Nachricht an die Leitung des Veranstalters, `trainer_missing_since`, Erinnerung zwei Tage vorher.
@@ -253,7 +254,7 @@ Rückfrage, sofortige Nachricht an die Leitung des Veranstalters, `trainer_missi
   Abteilung. Ein Zeitplan wählt beliebig aus den Einträgen des Vereins und seiner Abteilung.
 - Pflege und iCal-Import (Vorschau: neu, geändert, vorhanden; Doppeltes an UID, sonst am Zeitraum) durch
   Leitung und Administration des Veranstalters, für den Verein durch Vereinsleiter und -administratoren.
-- Abgleich wie bisher: kommende Termine in einem Zeitraum werden abgesagt und merken sich den Zeitraum; fällt der
+- Abgleich: kommende Termine in einem Zeitraum werden abgesagt und merken sich den Zeitraum; fällt der
   Zeitraum weg, finden sie wieder statt; „Findet doch statt“ nimmt einen Termin aus. Nachrichten gebündelt je
   Empfänger und Eintrag.
 - Der Import erkennt Ferien am Wort „ferien“ im Namen; alles andere landet in „Feiertage“. Das ist an deutsche
@@ -267,7 +268,7 @@ Rückfrage, sofortige Nachricht an die Leitung des Veranstalters, `trainer_missi
 - Filter: „Meine Termine“ (passend, eingetragen, mit Funktion, Favoriten; Standard), „Favoriten“, Abteilung (ab zwei
   sichtbaren Veranstaltern), Veranstaltung. Sichtbare, aber nicht passende Termine stehen zugeklappt unter „Weitere
   Termine“.
-- **Favoriten** (statt „Folgen“, Code `EventFavorite`, eindeutig je Person und Veranstaltung): Stern je eigener
+- **Favoriten** (Code `EventFavorite`, eindeutig je Person und Veranstaltung): Stern je eigener
   Person auf Termin-Zeile und Termin-Seite. Wirkung: Termine erscheinen unter „Meine Termine“ auch ohne passende
   Zielgruppe; „Anmeldung offen“ und die Erinnerung vor dem Anmeldeschluss kommen, wenn die Person sich selbst anmelden
   darf; im Kalender-Abo (2b) als „unter Vorbehalt“. Nur sichtbare Veranstaltungen lassen sich favorisieren; wird eine

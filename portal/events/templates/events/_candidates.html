@@ -1,0 +1,18 @@
+{# Treffer der Suche „Ausnahme eintragen“: nur Name und Jahrgang. Erwartet occurrence, candidates, query. #}
+<div id="kandidaten" aria-live="polite">
+{% if query|length < 3 %}
+<p class="text-sm text-base-content/70">Gib mindestens 3 Zeichen des Namens ein.</p>
+{% elif candidates %}
+<ul class="list">
+  {% for person in candidates %}
+  <li class="list-row items-center px-0">
+    <div class="list-col-grow">{{ person.display_name }}{% if person.birth_date %} <span class="text-sm text-base-content/70">Jahrgang {{ person.birth_date.year }}</span>{% endif %}</div>
+    <a class="btn btn-outline btn-sm" href="{% url 'occurrence_participant_add' occurrence.pk %}?person={{ person.pk }}" aria-label="{{ person.display_name }} eintragen">Eintragen</a>
+  </li>
+  {% endfor %}
+</ul>
+{% if candidates|length >= 10 %}<p class="text-sm text-base-content/70">Es werden höchstens 10 Treffer gezeigt. Gib mehr vom Namen ein.</p>{% endif %}
+{% else %}
+<p class="text-sm text-base-content/70">Keine aktiven Mitglieder gefunden, die noch nicht eingetragen sind.</p>
+{% endif %}
+</div>

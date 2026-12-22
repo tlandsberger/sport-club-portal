@@ -1,0 +1,69 @@
+{% load help %}
+<p>Unter <strong>Veranstaltungen</strong> pflegst du die Veranstaltungen deiner Abteilung. Vereinsleiter und Vereinsadministratoren verwalten alle Abteilungen und den Verein. Der <strong>Veranstalter</strong> einer Veranstaltung ist eine Abteilung oder der Verein und lässt sich später nicht ändern.</p>
+
+<h2 id="vorbereiten">Arten und Funktionen</h2>
+<p>Das Portal gibt keine Arten und keine Funktionen vor. Abteilungs- und Vereinsadministratoren legen sie unter „Weitere Aktionen“ an: <strong>Arten</strong> und <strong>Funktionen</strong>, je Veranstalter.</p>
+<ul>
+  <li><strong>Arten</strong> sind optional. Ohne Arten gibt es das Feld <strong>Art</strong> nicht.</li>
+  <li><strong>Funktionen</strong> sind die Aufgaben der Übungsleiter. Ohne Funktion lässt sich niemand einteilen. Je Funktion legst du fest, für welche Arten sie gilt (<strong>Veranstaltungsarten</strong>) und ob sie <strong>Abrechnungsrelevant</strong> ist.</li>
+  <li>Unter den Funktionen steht <strong>Übungsleiter ohne Zugang</strong>: Sie lassen sich erst einteilen, wenn sie einen eingerichteten Zugang haben.</li>
+  <li>Was verwendet wird, lässt sich nur deaktivieren, nicht löschen.</li>
+</ul>
+
+<h2 id="anlegen">Veranstaltung anlegen</h2>
+<p><strong>Veranstaltung anlegen</strong> fragt den Veranstalter (wenn du mehrere verwaltest), <strong>Name</strong>, <strong>Art</strong>, <strong>Ort</strong>, <strong>Link zum Ort</strong>, <strong>Beschreibung</strong>, <strong>Höchstzahl</strong>, <strong>Übungsleiter zählen zur Höchstzahl</strong> und <strong>Zielgruppen gelten als</strong>. Bei <strong>Termine</strong> wählst du:</p>
+<ul>
+  <li><strong>Einmalig:</strong> ein <strong>Datum</strong> mit <strong>Von</strong> und <strong>Bis</strong>.</li>
+  <li><strong>Wiederkehrend:</strong> <strong>Wochentage</strong>, Uhrzeit, <strong>Rhythmus</strong> und <strong>Gültig ab</strong>. Je Wochentag entsteht ein Zeitplan.</li>
+  <li><strong>Später anlegen:</strong> Die Termine kommen danach.</li>
+</ul>
+<p>Mit <strong>Anmeldung öffnet (Stunden vorher)</strong> und <strong>Anmeldung schließt (Stunden vorher)</strong> legst du den Anmeldezeitraum fest. Verwaltest du nur einen Veranstalter, kannst du gleich bis zu drei <strong>Fest eingeteilte Übungsleiter</strong> wählen. Sonst trägst du sie danach am Zeitplan oder am Termin ein.</p>
+<p>Termine entstehen höchstens 12 Monate im Voraus.</p>
+{% screenshot 'veranstaltung' 'Die Seite einer Veranstaltung mit Daten, Zielgruppen, Zeitplänen und Terminen.' %}
+
+<h2 id="zeitplaene">Zeitpläne</h2>
+<p>Auf der Seite der Veranstaltung legst du unter „Weitere Aktionen“ einen weiteren Zeitplan an (<strong>Zeitplan anlegen</strong>). Der <strong>Rhythmus</strong> ist <strong>Alle x Wochen</strong> oder <strong>Einmal im Monat</strong> (zum Beispiel am letzten Wochentag). Unter <strong>Fällt aus in</strong> wählst du Ferien und Feiertage.</p>
+<p>Änderst du einen Zeitplan, entstehen zukünftige Termine neu. Abgesagte und geänderte Termine und Termine mit Anmeldungen bleiben, wie sie sind; das Portal nennt sie. Beim Löschen eines Zeitplans bleiben vergangene und solche Termine stehen.</p>
+<h3 id="fest">Fest eingeteilte Übungsleiter</h3>
+<p><strong>Übungsleiter</strong> am Zeitplan öffnet die Seite <strong>Fest eingeteilte Übungsleiter</strong>. Die Person steht mit ihrer Funktion an allen neuen und künftigen Terminen des Zeitplans. <strong>Entfernen</strong> hebt das auf: Sie wird aus den künftigen Terminen ausgetragen, ohne Nachricht an sie. War sie dort die einzige abrechnungsrelevante Person, sind diese Termine als „Übungsleiter fehlt“ markiert.</p>
+
+<h2 id="termine">Termine ändern und absagen</h2>
+<ul>
+  <li><strong>Termin anlegen</strong> unter „Weitere Aktionen“ ergänzt einen einzelnen Termin.</li>
+  <li>Auf der Seite eines Termins änderst du mit <strong>Bearbeiten</strong> Datum, Zeit, Ort, <strong>Hinweis</strong> und Anmeldezeitraum. Der Termin heißt dann <strong>geändert</strong>.</li>
+  <li><strong>Absagen</strong> fragt nach einem <strong>Grund</strong>. <strong>Findet statt</strong> nimmt die Absage zurück.</li>
+  <li><strong>Zeitraum absagen</strong> sagt alle Termine in einem Zeitraum ab.</li>
+  <li><strong>Löschen</strong> entfernt die ganze Veranstaltung. Gibt es Anmeldungen oder bestätigte Stunden, geht das nicht. Sage dann die Termine ab.</li>
+</ul>
+<p>Angemeldete, Warteliste und eingeteilte Übungsleiter erfahren von Absagen und von Änderungen an Zeit und Ort.</p>
+
+<h2 id="zielgruppen">Zielgruppen</h2>
+<p>Zum Grundkreis gehören bei Abteilungen die aktiven Mitglieder der Abteilung am Tag des Termins, beim Verein alle aktiven Vereinsmitglieder. Ohne Zielgruppe passen alle davon.</p>
+<p>Mit <strong>Zielgruppe anlegen</strong> schränkst du ein: <strong>Alter von</strong> und <strong>Alter bis</strong> (nach Jahrgang), <strong>Geschlecht</strong>, bei Abteilungen die Felder der Abteilung (Zahl, Auswahl, Mehrfachauswahl, Ja/Nein), beim Verein Abteilungen. Innerhalb einer Zielgruppe gelten alle Kriterien zusammen, zwischen Zielgruppen genügt eine.</p>
+<ul>
+  <li><strong>Vorgabe:</strong> Wer nicht passt, kann sich nicht selbst anmelden.</li>
+  <li><strong>Empfehlung:</strong> Jeder, der den Termin sieht, darf sich anmelden. Wer nicht passt, steht in der Teilnehmerliste als <strong>außerhalb der Zielgruppe</strong>; die Übungsleiter des Termins, sonst die Leitung, werden informiert.</li>
+  <li><strong>vielleicht:</strong> Fehlt ein Wert, darf die Person sich anmelden.</li>
+  <li>Ein deaktiviertes Feld und gelöschte Auswahlwerte zählen nicht.</li>
+</ul>
+<p><strong>Wer passt?</strong> zeigt die passenden Personen beim nächsten Termin. Dort kannst du mit <strong>Für diesen Termin anpassen</strong> eigene Zielgruppen für einen Termin anlegen. <strong>Wieder wie die Veranstaltung</strong> verwirft sie.</p>
+<p>Administratoren sichern eine Zielgruppe mit <strong>Als Vorlage speichern</strong> und pflegen <strong>Zielgruppen-Vorlagen</strong>. <strong>Aus Vorlage übernehmen</strong> kopiert die Kriterien.</p>
+
+<h2 id="angaben">Angaben bei der Anmeldung</h2>
+<p><strong>Angaben bei der Anmeldung</strong> unter „Weitere Aktionen“ legt fest, was die Veranstaltung abfragt. Ohne Auswahl wird nichts abgefragt.</p>
+<ul>
+  <li><strong>Abteilungsfelder:</strong> Wähle Felder deiner Abteilung und tippe auf <strong>Felder speichern</strong>. Selbst änderbare Felder übernimmt das Portal ins Profil.</li>
+  <li><strong>Eigene Fragen:</strong> mit <strong>Frage anlegen</strong>, als Text, Zahl, Auswahl, Mehrfachauswahl oder Ja/Nein, auf Wunsch als <strong>Pflichtangabe</strong>. Änderungen gelten nur für neue Antworten.</li>
+</ul>
+
+<h2 id="ferien">Ferien und Feiertage</h2>
+<p><strong>Ferien und Feiertage</strong> unter „Weitere Aktionen“ führt je Veranstalter Zeiträume. Ein Zeitplan wählt unter <strong>Fällt aus in</strong> Einträge des Vereins und seiner Abteilung.</p>
+{% screenshot 'ferien' 'Die Seite „Ferien und Feiertage“ mit Einträgen und ihren Zeiträumen.' %}
+<ul>
+  <li><strong>Zeitraum anlegen:</strong> <strong>Eintrag</strong>, <strong>Bezeichnung</strong>, <strong>Von</strong> und <strong>Bis</strong>.</li>
+  <li><strong>Kalender importieren:</strong> Lade eine .ics-Datei hoch und prüfe die Vorschau mit <strong>Neu</strong>, <strong>Geändert</strong> und <strong>Vorhanden</strong>. Erst <strong>Importieren</strong> speichert. Einträge mit „ferien“ im Namen werden nach Ferienart zusammengefasst, alle anderen stehen unter „Feiertage“.</li>
+  <li>Kommende Termine der Zeitpläne, die diesen Eintrag unter „Fällt aus in“ gewählt haben, werden in seinen Zeiträumen abgesagt. Fällt der Zeitraum weg, finden sie wieder statt. <strong>Findet statt</strong> nimmt einen Termin von den Ferien aus.</li>
+</ul>
+
+<h2 id="abteilung">Abteilung deaktivieren</h2>
+<p>Eine Abteilung lässt sich erst deaktivieren, wenn sie keine kommenden Termine mehr hat, die nicht abgesagt sind. Vergangene Termine sehen danach nur noch Vereinsleiter und Vereinsadministratoren.</p>

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import smtplib
+from collections.abc import Callable
 from email.utils import formataddr, parseaddr
 from typing import Any
 
@@ -43,6 +44,21 @@ def single_department() -> Department | None:
 
 def is_multi_department() -> bool:
     return active_departments().count() > 1
+
+
+_deactivation_checks: list[Callable[[Department], list[str]]] = []
+
+
+def register_deactivation_check(check: Callable[[Department], list[str]]) -> None:
+    """Fach-Apps melden (in ``AppConfig.ready``), was gegen das Deaktivieren einer Abteilung spricht."""
+    if check not in _deactivation_checks:
+        _deactivation_checks.append(check)
+
+
+def deactivation_error(department: Department) -> str:
+    """Warum sich die Abteilung nicht deaktivieren lässt, leer = nichts spricht dagegen."""
+    reasons = [reason for check in _deactivation_checks for reason in check(department)]
+    return f"Die Abteilung lässt sich noch nicht deaktivieren. {' '.join(reasons)}" if reasons else ""
 
 
 def mail_sender() -> str:

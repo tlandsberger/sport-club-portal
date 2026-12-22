@@ -6,9 +6,12 @@ import {
   departmentId,
   expectNoA11yViolations,
   freshNotificationPermission,
+  hrefOf,
+  isoDate,
   loginWithPassword,
   openMoreActions,
   personPath,
+  signedIn,
   uploadPersonsCsv,
 } from "./helpers";
 
@@ -58,6 +61,118 @@ async function adminPages(page: Page): Promise<Entry[]> {
   ];
 }
 
+/** Verwaltung der Veranstaltungen aus Sicht der Abteilungsadministratorin Leichtathletik. */
+async function eventAdminPages(page: Page): Promise<Entry[]> {
+  await page.goto("/veranstaltungen/");
+  const types = await hrefOf(page.locator('a[href$="/arten/"]'));
+  const organizer = types.replace(/arten\/$/, "");
+  const functions = `${organizer}funktionen/`;
+  const templates = `${organizer}zielgruppen/`;
+  const closures = `${organizer}ferien-und-feiertage/`;
+  await page.goto(types);
+  const type = await hrefOf(page.getByRole("link", { name: "Training", exact: true }));
+  await page.goto(functions);
+  const func = await hrefOf(page.getByRole("link", { name: "Trainer", exact: true }));
+  await page.goto("/veranstaltungen/");
+  const event = await hrefOf(page.getByRole("link", { name: "Lauftraining", exact: true }));
+  await page.goto(event);
+  const upcoming = page.getByRole("region", { name: "Kommende Termine" });
+  const occurrence = await hrefOf(upcoming.locator('a[href^="/termine/"]'));
+  const scheduleTrainers = await hrefOf(page.locator('a[href*="/zeitplaene/"][href$="/uebungsleiter/"]'));
+  const group = await hrefOf(page.getByRole("link", { name: "Sprint und Mittelstrecke", exact: true }));
+  await page.goto(`${occurrence}teilnehmer/eintragen/?suche=Ben`);
+  const exception = await hrefOf(page.getByRole("link", { name: `${DEMO.athlete.name} eintragen` }));
+  return [
+    { path: "/veranstaltungen/", heading: "Veranstaltungen" },
+    { path: types, heading: /– Leichtathletik$/ },
+    { path: `${types}neu/`, heading: /anlegen$/ },
+    { path: type, heading: /„Training“$/ },
+    { path: functions, heading: /– Leichtathletik$/ },
+    { path: `${functions}neu/`, heading: /anlegen$/ },
+    { path: func, heading: /„Trainer“$/ },
+    { path: "/veranstaltungen/neu/", heading: "Veranstaltung anlegen" },
+    { path: event, heading: "Lauftraining" },
+    { path: `${event}bearbeiten/`, heading: "Veranstaltung „Lauftraining“" },
+    { path: `${event}absagen/`, heading: /absagen/i },
+    { path: `${event}zeitplaene/neu/`, heading: "Zeitplan anlegen" },
+    { path: scheduleTrainers.replace(/uebungsleiter\/$/, ""), heading: "Zeitplan bearbeiten" },
+    { path: scheduleTrainers, heading: "Fest eingeteilte Übungsleiter" },
+    { path: `${event}termine/neu/`, heading: "Termin anlegen" },
+    { path: occurrence, heading: "Lauftraining" },
+    { path: `${occurrence}bearbeiten/`, heading: "Termin bearbeiten" },
+    { path: `${occurrence}absagen/`, heading: "Termin absagen" },
+    { path: templates, heading: /^Zielgruppen-Vorlagen/ },
+    { path: `${templates}neu/`, heading: /Vorlage/ },
+    { path: `${event}zielgruppen/neu/`, heading: /Zielgruppe/ },
+    { path: group, heading: /Zielgruppe/ },
+    { path: `${group}als-vorlage/`, heading: "Als Vorlage speichern" },
+    { path: `${occurrence}zielgruppen/`, heading: /^Zielgruppen am/ },
+    { path: `${event}angaben/`, heading: "Angaben bei der Anmeldung" },
+    { path: `${event}angaben/neu/`, heading: "Frage anlegen" },
+    { path: `${occurrence}teilnehmer/`, heading: "Teilnehmer" },
+    { path: `${occurrence}teilnehmer/eintragen/`, heading: "Ausnahme eintragen" },
+    { path: exception, heading: "Ausnahme eintragen" },
+    { path: closures, heading: "Ferien und Feiertage – Leichtathletik" },
+    { path: `${closures}import/`, heading: "Kalender importieren – Leichtathletik" },
+    { path: "/hilfe/veranstaltungen/", heading: "Veranstaltungen verwalten" },
+  ];
+}
+
+/** Termine aus Sicht eines Übungsleiters: Übertragen, Austragen-Rückfrage, Meine Stunden, Tagesplan. */
+async function trainerPages(page: Page): Promise<Entry[]> {
+  await page.goto("/termine/");
+  const occurrence = await hrefOf(page.getByRole("link", { name: "Lauftraining", exact: true }));
+  await page.goto(occurrence);
+  const day = await isoDate(page.getByRole("region", { name: "Termin", exact: true }));
+  const name = DEMO.athleticsTrainer.name;
+  const handOver = await hrefOf(page.getByRole("link", { name: `Funktion von ${name} übertragen` }));
+  const withdraw = await hrefOf(page.getByRole("link", { name: `${name} austragen` }));
+  return [
+    { path: "/termine/", heading: "Termine" },
+    { path: "/termine/?ansicht=favoriten", heading: "Termine" },
+    { path: occurrence, heading: "Lauftraining" },
+    { path: handOver, heading: "Funktion übertragen" },
+    { path: withdraw, heading: "Mich austragen" },
+    { path: "/stunden/", heading: "Meine Stunden" },
+    { path: `/tagesplan/?tag=${day}`, heading: "Tagesplan" },
+    { path: "/hilfe/uebungsleiter/", heading: "Übungsleiter" },
+  ];
+}
+
+/** Anmelden mit eigener Frage (Mitglied). */
+async function memberPages(page: Page): Promise<Entry[]> {
+  await page.goto("/termine/");
+  const register = await hrefOf(page.getByRole("link", { name: `${DEMO.athlete.name} anmelden: Vereinsfest` }));
+  return [
+    { path: "/", heading: "Hallo Ben" },
+    { path: "/termine/?ansicht=alle", heading: "Termine" },
+    { path: register, heading: "Anmelden" },
+    { path: "/hilfe/termine/", heading: "Termine" },
+  ];
+}
+
+/** Verein als Veranstalter: eine Frage bearbeiten und die Ferien des Vereins. */
+async function clubPages(page: Page): Promise<Entry[]> {
+  await page.goto("/veranstaltungen/");
+  const event = await hrefOf(page.getByRole("link", { name: "Vereinsfest", exact: true }));
+  await page.goto(`${event}angaben/`);
+  const question = await hrefOf(page.getByRole("link", { name: "Was bringst du mit?", exact: true }));
+  return [
+    { path: question, heading: "Frage „Was bringst du mit?“" },
+    { path: "/veranstalter/verein/ferien-und-feiertage/", heading: /^Ferien und Feiertage/ },
+  ];
+}
+
+async function checkPages(page: Page, pages: Entry[]) {
+  for (const { path, heading } of pages) {
+    await test.step(path, async () => {
+      await page.goto(path);
+      await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible();
+      await expectNoA11yViolations(page);
+    });
+  }
+}
+
 for (const scheme of ["light", "dark"] as const) {
   test.describe(`Barrierefreiheit (${scheme === "light" ? "hell" : "dunkel"})`, () => {
     test.use({ colorScheme: scheme });
@@ -104,6 +219,57 @@ for (const scheme of ["light", "dark"] as const) {
       // Nichts übernehmen: die Personen legt erst personen.spec.ts an
       await page.getByRole("button", { name: "Abbrechen" }).click();
       await expect(page.getByText("Schritt 1 von 3")).toBeVisible();
+      await context.close();
+    });
+
+    test("Veranstaltungen und Termine", async ({ browser }) => {
+      test.setTimeout(180_000);
+      const cases = [
+        { user: DEMO.athleticsAdmin, pages: eventAdminPages },
+        { user: DEMO.athleticsTrainer, pages: trainerPages },
+        { user: DEMO.athlete, pages: memberPages },
+        { user: DEMO.clubHead, pages: clubPages },
+      ];
+      for (const { user, pages } of cases) {
+        const { context, page } = await signedIn(browser, user, { colorScheme: scheme });
+        await checkPages(page, await pages(page));
+        await context.close();
+      }
+    });
+
+    test("Eigene Zielgruppen eines Termins", async ({ browser }) => {
+      // Letzter kommender Termin von „Lauftraining“, damit andere Seiten und Bilder unberührt bleiben; am Ende zurück
+      const { context, page } = await signedIn(browser, DEMO.athleticsAdmin, { colorScheme: scheme });
+      await page.goto("/veranstaltungen/");
+      await page.goto(await hrefOf(page.getByRole("link", { name: "Lauftraining", exact: true })));
+      const links = page.getByRole("region", { name: "Kommende Termine" }).locator('a[href$="/zielgruppen/"]');
+      const groups = await hrefOf(links.last());
+      await page.goto(groups);
+      await page.getByRole("button", { name: "Für diesen Termin anpassen" }).click();
+      await expect(page.getByRole("link", { name: "Zielgruppe anlegen" })).toBeVisible();
+      const own = await hrefOf(page.getByRole("link", { name: "Sprint und Mittelstrecke", exact: true }));
+      await checkPages(page, [
+        { path: groups, heading: /^Zielgruppen am/ },
+        { path: `${groups}neu/`, heading: /Zielgruppe/ },
+        { path: own, heading: /Zielgruppe/ },
+      ]);
+      await page.goto(groups);
+      await openMoreActions(page);
+      await page.getByRole("button", { name: "Wieder wie die Veranstaltung" }).click();
+      await expect(page.getByRole("button", { name: "Für diesen Termin anpassen" })).toBeVisible();
+      await context.close();
+    });
+
+    test("Kalender-Import: Vorschau", async ({ browser }) => {
+      const { context, page } = await signedIn(browser, DEMO.clubHead, { colorScheme: scheme });
+      await page.goto("/veranstalter/verein/ferien-und-feiertage/import/");
+      await page.getByLabel("Kalenderdatei (.ics, höchstens 1 MB)").setInputFiles("e2e/fixtures/ferien.ics");
+      await page.getByRole("button", { name: "Hochladen" }).click();
+      await expect(page.getByRole("heading", { name: "Neu (2)" })).toBeVisible();
+      await expectNoA11yViolations(page);
+      // Nichts übernehmen
+      await page.getByRole("button", { name: "Abbrechen" }).click();
+      await expect(page.getByRole("button", { name: "Hochladen" })).toBeVisible();
       await context.close();
     });
 

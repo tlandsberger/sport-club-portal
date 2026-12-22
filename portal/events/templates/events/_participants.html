@@ -1,0 +1,50 @@
+{# Teilnehmerliste eines Termins. Erwartet occurrence, participants (participants.Participant) und can_lead (Abmelden je Zeile). #}
+{% if participants %}
+<div class="overflow-x-auto">
+<table class="table">
+  <thead class="text-base-content/70"><tr><th scope="col">Name</th><th scope="col">Status</th><th scope="col">Angaben</th><th scope="col">Notfallkontakt</th>{% if can_lead %}<th scope="col"><span class="sr-only">Aktionen</span></th>{% endif %}</tr></thead>
+  <tbody>
+    {% for entry in participants %}
+    <tr>
+      <td>
+        <div class="font-semibold">{{ entry.name }}</div>
+        {% if entry.birth_year %}<div class="text-sm text-base-content/70">Jahrgang {{ entry.birth_year }}</div>{% endif %}
+      </td>
+      <td>
+        <div class="flex flex-wrap gap-1">
+          {% if entry.function %}<span class="badge badge-ghost badge-sm">{{ entry.function }}</span>{% endif %}
+          <span class="badge badge-ghost badge-sm">{{ entry.status }}</span>
+          {% if entry.exception %}<span class="badge badge-ghost badge-sm">Ausnahme</span>{% endif %}
+          {% if entry.off_target %}<span class="badge badge-soft badge-error badge-sm">außerhalb der Zielgruppe</span>{% endif %}
+        </div>
+      </td>
+      <td>
+        {% if entry.answers or entry.fields or entry.note %}
+        <dl class="grid grid-cols-[auto_1fr] gap-x-3 text-sm">
+          {% for label, text in entry.answers %}<dt class="text-base-content/70">{{ label }}</dt><dd>{{ text }}</dd>{% endfor %}
+          {% for label, text in entry.fields %}<dt class="text-base-content/70">{{ label }}</dt><dd>{{ text }}</dd>{% endfor %}
+          {% if entry.note %}<dt class="text-base-content/70">Hinweis</dt><dd class="whitespace-pre-line">{{ entry.note }}</dd>{% endif %}
+        </dl>
+        {% else %}<span class="text-base-content/70">–</span>{% endif %}
+      </td>
+      <td class="text-sm">
+        {% if entry.phone %}<div><a class="link" href="tel:{{ entry.phone }}">{{ entry.phone }}</a></div>{% endif %}
+        {% for name, contact in entry.contacts %}<div>{{ name }}{% if contact %}: {% if "@" in contact %}<a class="link" href="mailto:{{ contact }}">{{ contact }}</a>{% else %}<a class="link" href="tel:{{ contact }}">{{ contact }}</a>{% endif %}{% endif %}</div>{% endfor %}
+        {% if not entry.phone and not entry.contacts %}<span class="text-base-content/70">–</span>{% endif %}
+      </td>
+      {% if can_lead %}<td class="text-right">
+        {% if not entry.function %}
+        <form method="post" action="{% url 'occurrence_unregister' occurrence.pk entry.person.pk %}">{% csrf_token %}
+          <input type="hidden" name="next" value="{% url 'occurrence_participants' occurrence.pk %}">
+          <button type="submit" class="btn btn-ghost btn-sm" aria-label="{{ entry.name }} abmelden">Abmelden</button>
+        </form>
+        {% endif %}
+      </td>{% endif %}
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+{% else %}
+<p class="text-base-content/70">Noch niemand angemeldet.</p>
+{% endif %}

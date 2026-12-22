@@ -1,0 +1,30 @@
+{% extends "layouts/page.html" %}
+{% load help %}
+{% block title %}Austragen – {{ event.title }}{% endblock %}
+{% block width %}narrow{% endblock %}
+{% block back_url %}{{ next }}{% endblock %}
+{% block back_label %}Zurück{% endblock %}
+{% block heading %}{% if own %}Mich austragen{% else %}{{ participation.person.display_name }} austragen{% endif %}{% endblock %}
+{% block heading_extra %}{% help_link "uebungsleiter" %}{% endblock %}
+{% block intro %}{{ event.title }}, {{ occurrence.starts_at|date:"l, d.m.Y, H:i" }} · {{ participation.function.name }}{% endblock %}
+{% block page %}
+<div class="card bg-base-100 shadow-sm"><div class="card-body">
+  {% if blocked %}
+  <div role="alert" class="alert alert-soft alert-error"><i class="bi bi-lock" aria-hidden="true"></i><span>Austragen geht nicht: {{ blocked }}</span></div>
+  <div><a class="btn" href="{{ next }}">Zurück</a></div>
+  {% else %}
+  {% if last %}
+  <div role="alert" class="alert alert-soft alert-error"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+    <span>Das ist der letzte abrechnungsrelevante Übungsleiter dieses Termins. Die Leitung des Veranstalters wird sofort benachrichtigt, dass ein Übungsleiter fehlt. Übertrage die Funktion besser an jemand anderen.</span>
+  </div>
+  {% endif %}
+  <p>{% if own %}Willst du dich als {{ participation.function.name }} austragen?{% else %}Soll {{ participation.person.display_name }} als {{ participation.function.name }} ausgetragen werden?{% endif %}</p>
+  <form method="post" class="flex flex-wrap gap-2">{% csrf_token %}
+    <input type="hidden" name="next" value="{{ next }}">
+    <button type="submit" class="btn btn-error">Austragen</button>
+    {% if not occurrence.is_cancelled %}<a class="btn" href="{% url 'trainer_hand_over' occurrence.pk participation.pk %}?next={{ next|urlencode }}">Stattdessen übertragen</a>{% endif %}
+    <a class="btn btn-ghost" href="{{ next }}">Abbrechen</a>
+  </form>
+  {% endif %}
+</div></div>
+{% endblock %}

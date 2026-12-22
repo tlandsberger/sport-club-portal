@@ -1,0 +1,2 @@
+{# Hinweis bei „vielleicht passend“ (Spec 6.5). Erwartet missing („self“, „other“ oder leer) und person. #}
+{% if missing %}<p class="basis-full text-sm text-base-content/70">{% if missing == "self" %}Ein Wert fehlt – trag ihn unter <a class="link" href="{% url 'people:my_data' %}?person={{ person.pk }}">„Meine Daten“</a> nach.{% else %}Ein Wert fehlt, den der Verein oder die Abteilung pflegt.{% endif %}</p>{% endif %}

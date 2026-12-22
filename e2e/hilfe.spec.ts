@@ -6,6 +6,8 @@ import {
   DEMO_PASSWORD,
   departmentId,
   freshNotificationPermission,
+  hrefOf,
+  isoDate,
   loginWithPassword,
   personPath,
   uploadPersonsCsv,
@@ -67,8 +69,11 @@ async function shoot(
 }
 
 test("Screenshots für die Hilfe", async ({ browser }) => {
-  test.setTimeout(360_000);
+  test.setTimeout(600_000);
   const parent = await stateFor(browser, DEMO.parent.email, DEMO_PASSWORD);
+
+  const athlete = await stateFor(browser, DEMO.athlete.email, DEMO_PASSWORD);
+  const trainer = await stateFor(browser, DEMO.athleticsTrainer.email, DEMO_PASSWORD);
 
   const setup = await browser.newContext({ storageState: ADMIN_STATE });
   const setupPage = await setup.newPage();
@@ -83,6 +88,38 @@ test("Screenshots für die Hilfe", async ({ browser }) => {
   await shoot(browser, parent, "zugang", async (page) => {
     await page.goto("/zugang/anmeldung/");
     await expect(page.getByRole("heading", { level: 1, name: "Meine Anmeldung" })).toBeVisible();
+  });
+
+  const nextTraining = async (page: Page) => {
+    await page.goto("/termine/");
+    await page.goto(await hrefOf(page.getByRole("link", { name: "Lauftraining", exact: true })));
+  };
+  await shoot(browser, parent, "termine", async (page) => {
+    await page.goto("/termine/");
+    await expect(page.getByRole("heading", { level: 1, name: "Termine" })).toBeVisible();
+  });
+  await shoot(browser, athlete, "termin", async (page) => {
+    await nextTraining(page);
+    await expect(page.getByRole("heading", { level: 1, name: "Lauftraining" })).toBeVisible();
+  });
+  await shoot(browser, trainer, "tagesplan", async (page) => {
+    await nextTraining(page);
+    const day = await isoDate(page.getByRole("region", { name: "Termin", exact: true }));
+    await page.goto(`/tagesplan/?tag=${day}`);
+    await expect(page.getByRole("heading", { level: 1, name: "Tagesplan" })).toBeVisible();
+  });
+  await shoot(browser, trainer, "meine-stunden", async (page) => {
+    await page.goto("/stunden/");
+    await expect(page.getByRole("heading", { level: 1, name: "Meine Stunden" })).toBeVisible();
+  });
+  await shoot(browser, ADMIN_STATE, "veranstaltung", async (page) => {
+    await page.goto("/veranstaltungen/");
+    await page.getByRole("link", { name: "Lauftraining", exact: true }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Lauftraining" })).toBeVisible();
+  });
+  await shoot(browser, ADMIN_STATE, "ferien", async (page) => {
+    await page.goto("/veranstalter/verein/ferien-und-feiertage/");
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Ferien und Feiertage");
   });
 
   await shoot(browser, ADMIN_STATE, "personen-liste", async (page) => {

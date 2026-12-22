@@ -1,0 +1,13 @@
+{% load events %}{# Startseite: die nächsten Termine aus „Meine Termine“. #}
+{% next_entries user as entries %}
+{% if entries %}
+<section class="card mb-6 bg-base-100 shadow-sm" aria-labelledby="h-naechste-termine"><div class="card-body">
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <h2 class="card-title" id="h-naechste-termine">Nächste Termine</h2>
+    <a class="link link-hover text-sm" href="{% url 'agenda' %}">Alle Termine</a>
+  </div>
+  <ul class="list">
+    {% for entry in entries %}{% include "events/_entry.html" with next=request.get_full_path %}{% endfor %}
+  </ul>
+</div></section>
+{% endif %}

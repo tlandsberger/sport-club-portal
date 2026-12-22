@@ -1,0 +1,36 @@
+{% extends "layouts/page.html" %}
+{% load events help %}
+{% block title %}Ausnahme eintragen – {{ event.title }}{% endblock %}
+{% block width %}narrow{% endblock %}
+{% block back_url %}{% url 'occurrence_participants' occurrence.pk %}{% endblock %}
+{% block back_label %}Teilnehmer{% endblock %}
+{% block heading %}Ausnahme eintragen{% endblock %}
+{% block heading_extra %}{% help_link "uebungsleiter" %}{% endblock %}
+{% block intro %}{{ event.title }}, {{ occurrence.starts_at|date:"l, d.m.Y, H:i" }} · Auch außerhalb der Zielgruppe, nach dem Anmeldeschluss und über die Höchstzahl. Nur aktive {% if event.department %}Mitglieder der Abteilung {{ event.department }}{% else %}Vereinsmitglieder{% endif %}.{% endblock %}
+{% block page %}
+<div class="flex flex-col gap-6">
+{% if person %}
+<section class="card bg-base-100 shadow-sm" aria-labelledby="h-person"><div class="card-body">
+  <h2 class="card-title" id="h-person">{{ person.display_name }}{% if person.birth_date %} <span class="text-base font-normal text-base-content/70">Jahrgang {{ person.birth_date.year }}</span>{% endif %}</h2>
+  <form method="post" class="flex flex-col gap-4" novalidate>{% csrf_token %}
+    {% if form.has_questions %}<p class="text-sm text-base-content/70">Angaben sind hier optional.</p>{% endif %}
+    {{ form }}
+    <div class="flex flex-wrap gap-2"><button type="submit" class="btn btn-primary">Eintragen</button>
+      <a class="btn" href="{% url 'occurrence_participant_add' occurrence.pk %}">Andere Person</a></div>
+  </form>
+</div></section>
+{% else %}
+<section class="card bg-base-100 shadow-sm" aria-labelledby="h-suche"><div class="card-body">
+  <h2 class="card-title" id="h-suche">Person suchen</h2>
+  <form method="get" class="flex flex-wrap items-end gap-2" role="search">
+    <label class="flex flex-1 flex-col gap-1" for="suche"><span class="text-sm">Name</span>
+      <input class="input w-full" type="search" id="suche" name="suche" value="{{ query }}" minlength="{{ min_chars }}" autocomplete="off"
+        hx-get="{% url 'occurrence_participant_add' occurrence.pk %}" hx-trigger="input changed delay:300ms, search" hx-target="#kandidaten" hx-swap="outerHTML">
+    </label>
+    <button type="submit" class="btn btn-outline">Suchen</button>
+  </form>
+  {% include "events/_candidates.html" %}
+</div></section>
+{% endif %}
+</div>
+{% endblock %}

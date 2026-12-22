@@ -7,8 +7,9 @@ Ort. Läuft im Browser und lässt sich auf dem Handy als App installieren.
 
 Etappe 1 (Fundament) ist fertig: Anmeldung mit Einladung, Personen mit Rollen, Abteilungen mit Zeiträumen und eigenen
 Feldern, Vertreter, Rechte, Branding für Verein und Abteilungen, Personenverwaltung mit CSV-Import, „Meine Daten“,
-Push-Benachrichtigungen und Hilfe. Veranstaltungen, Abrechnung, Nachweise und der vollständige Datenschutz folgen in den
-Etappen 2 bis 5. Bis dahin ist das Portal noch nicht bereit für den Einsatz in einem Verein. Den Fahrplan beschreibt
+Push-Benachrichtigungen und Hilfe. Dazu aus Etappe 2 Veranstaltungen und Termine mit Zielgruppen, An- und Abmeldung,
+Übungsleitern, Stunden, Ferien und Feiertagen. Gäste, Kalender-Abo, Anhänge und Export sowie Abrechnung, Nachweise und
+der vollständige Datenschutz folgen. Bis dahin ist das Portal noch nicht bereit für den Einsatz in einem Verein. Den Fahrplan beschreibt
 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), den fachlichen Entwurf [`docs/superpowers/specs/`](docs/superpowers/specs/),
 die Entscheidungen [`docs/adr/`](docs/adr/).
 

@@ -1,0 +1,195 @@
+"""Demo-Daten der Veranstaltungen (``manage.py seed_demo``, TSV Musterstadt), angemeldet in ``apps.py``.
+
+Alle Tage liegen relativ zu heute, die Uhrzeiten sind fest: E2E-Tests und Screenshots finden immer kommende und
+vergangene Termine.
+"""
+
+from __future__ import annotations
+
+from datetime import date, time, timedelta
+from typing import Any
+
+from django.utils import timezone
+
+from portal.club.models import Department
+from portal.people.models import FieldDefinition, FieldType, Person
+
+from . import closures, registration, schedules, services, trainers
+from .forms import EventFunctionForm, EventTypeForm
+from .models import (
+    Event,
+    EventFunction,
+    EventQuestion,
+    EventType,
+    Occurrence,
+    Schedule,
+    TargetGroup,
+    TargetMode,
+)
+
+# Name, abrechnungsrelevant
+FUNCTIONS = (("Trainer", True), ("Co-Trainer", True), ("Betreuer", False))
+TYPES = ("Training", "Kurs")
+CLUB_TYPES = ("Fest",)
+CLOSURE = "Trainingspause"
+
+
+def create(departments: dict[str, Department], persons: dict[str, Person]) -> None:
+    athletics, turnen = departments["Leichtathletik"], departments["Turnen"]
+    types: dict[Department | None, dict[str, EventType]] = {}
+    functions: dict[Department | None, dict[str, EventFunction]] = {}
+    for department, names in ((athletics, TYPES), (turnen, TYPES), (None, CLUB_TYPES)):
+        types[department] = {name: _type(department, name) for name in names}
+        functions[department] = {name: _function(department, name, billable) for name, billable in FUNCTIONS}
+
+    today = timezone.localdate()
+    pause = today + timedelta(days=56)
+    closures.add_period(None, CLOSURE, "Pause zur Hallenreinigung", pause, pause + timedelta(days=13), None)
+    closure = closures.Closure.objects.get(department=None, name=CLOSURE)
+
+    head = persons["Lena"].user
+    training = _weekly(
+        athletics,
+        "Lauftraining",
+        types[athletics]["Training"],
+        "Stadion Musterstadt",
+        TargetMode.RECOMMENDED,
+        weekday=(today + timedelta(days=2)).weekday(),
+        start=time(18, 0),
+        end=time(19, 30),
+        trainer=(persons["Ulf"], functions[athletics]["Trainer"]),
+        by=head,
+        closure=closure,
+    )
+    _discipline_group(training, athletics, by=head)
+
+    gymnastics = _weekly(
+        turnen,
+        "Kinderturnen",
+        types[turnen]["Training"],
+        "Turnhalle Musterstadt",
+        TargetMode.REQUIRED,
+        weekday=(today + timedelta(days=3)).weekday(),
+        start=time(16, 0),
+        end=time(17, 0),
+        trainer=(persons["Paula"], functions[turnen]["Trainer"]),
+        by=persons["Tom"].user,
+        closure=None,
+    )
+    services.save_target_group(
+        TargetGroup(event=gymnastics, name="Kinder und Jugendliche", max_age=17), by=persons["Tom"].user
+    )
+
+    _past_hours(training, persons, functions[athletics]["Trainer"], today)
+    _register(_next(training), persons["Lena"])
+    _club_event(types[None]["Fest"], persons, today)
+
+
+def _type(department: Department | None, name: str) -> EventType:
+    form = EventTypeForm({"name": name, "is_active": True}, instance=EventType(department=department))
+    form.is_valid()  # feste Demo-Werte; ungültige lehnt ``form.save`` ab
+    return services.save_entry(form, {}, actor=None)  # type: ignore[return-value]
+
+
+def _function(department: Department | None, name: str, billable: bool) -> EventFunction:
+    data = {"name": name, "is_billable": billable, "is_active": True}
+    form = EventFunctionForm(data, instance=EventFunction(department=department))
+    form.is_valid()  # feste Demo-Werte; ungültige lehnt ``form.save`` ab
+    return services.save_entry(form, {}, actor=None)  # type: ignore[return-value]
+
+
+def _weekly(
+    department: Department,
+    title: str,
+    event_type: EventType,
+    location: str,
+    target_mode: str,
+    *,
+    weekday: int,
+    start: time,
+    end: time,
+    trainer: tuple[Person, EventFunction],
+    by: Any,
+    closure: closures.Closure | None,
+) -> Event:
+    """Wöchentliche Veranstaltung mit fest eingeteiltem Übungsleiter."""
+    data = {
+        "department": department,
+        "title": title,
+        "event_type": event_type,
+        "location": location,
+        "target_mode": target_mode,
+    }
+    event = services.create_event(data, dates_mode="later", once=None, weekly=None, by=by)
+    schedule = Schedule(event=event, weekday=weekday, start_time=start, end_time=end, valid_from=timezone.localdate())
+    services.save_schedule(schedule, {}, by=by, closures=[closure] if closure else None)
+    trainers.save_schedule_trainer(schedule, *trainer, by=by)
+    return event
+
+
+def _discipline_group(event: Event, department: Department, *, by: Any) -> None:
+    """Zielgruppe mit Abteilungsfeld: die Disziplinen Sprint und Mittelstrecke."""
+    definition = FieldDefinition.objects.get(department=department, key="disziplin", type=FieldType.CHOICE)
+    options = [option.pk for option in definition.options.all() if option.label in ("Sprint", "Mittelstrecke")]
+    group = TargetGroup(
+        event=event, name="Sprint und Mittelstrecke", field_criteria={str(definition.pk): {"options": options}}
+    )
+    services.save_target_group(group, by=by)
+
+
+def _past_hours(event: Event, persons: dict[str, Person], function: EventFunction, today: date) -> None:
+    """Zwei vergangene Termine mit Übungsleiter: einer mit bestätigten Stunden, einer noch offen."""
+    ulf, head = persons["Ulf"], persons["Lena"].user
+    for days, confirm in ((10, True), (3, False)):
+        day = today - timedelta(days=days)
+        occurrence = services.add_occurrence(
+            event,
+            {
+                "starts_at": schedules.local_datetime(day, time(18, 0)),
+                "ends_at": schedules.local_datetime(day, time(19, 30)),
+            },
+            head,
+        )
+        participation = trainers.set_function(occurrence, ulf, function, head)
+        if confirm:
+            trainers.confirm(participation, trainers.default_minutes(occurrence), ulf.user)
+
+
+def _next(event: Event) -> Occurrence:
+    upcoming = event.occurrences.filter(cancelled_at__isnull=True, starts_at__gt=timezone.now())
+    return upcoming.order_by("starts_at").select_related("event__department")[0]
+
+
+def _register(occurrence: Occurrence, person: Person, **answers: Any) -> None:
+    registration.register(occurrence, person, person.user, answers=answers)
+
+
+def _club_event(event_type: EventType, persons: dict[str, Person], today: date) -> None:
+    """Einmalige Vereinsveranstaltung mit Höchstzahl, eigener Frage, Anmeldungen und Warteliste."""
+    head = persons["Vera"].user
+    event = services.create_event(
+        {
+            "department": None,
+            "title": "Vereinsfest",
+            "event_type": event_type,
+            "location": "Vereinsheim",
+            "description": "Alle Abteilungen feiern zusammen.",
+            "capacity": 2,
+        },
+        dates_mode="once",
+        once={"date": today + timedelta(days=14), "start_time": time(15, 0), "end_time": time(18, 0)},
+        weekly=None,
+        by=head,
+    )
+    question = EventQuestion(
+        event=event,
+        label="Was bringst du mit?",
+        type=FieldType.CHOICE,
+        options=["Kuchen", "Salat", "Nichts"],
+        required=True,
+    )
+    services.save_question(question, {}, by=head)
+    occurrence = _next(event)
+    # Zwei Plätze: die dritte Anmeldung steht auf der Warteliste.
+    for name in ("Vera", "Tom", "Lena"):
+        _register(occurrence, persons[name], **{f"q{question.pk}": "Kuchen"})

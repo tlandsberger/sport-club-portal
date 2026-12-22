@@ -47,6 +47,33 @@ def groups(context: Any) -> list[Group]:
         own.items.append(
             Item("Meine Daten", "bi-person-vcard", "people:my_data", "Deine Daten und die deiner vertretenen Personen.")
         )
+        own.items.append(
+            Item(
+                "Termine",
+                "bi-calendar-week",
+                "agenda",
+                "Deine Termine und die deiner vertretenen Personen.",
+                active=("occurrence_detail",),
+            )
+        )
+    if can("is_trainer"):
+        own.items.append(
+            Item(
+                "Tagesplan",
+                "bi-calendar-day",
+                "day_plan",
+                "Termine des Tages, bei denen du Übungsleiter bist.",
+            )
+        )
+    if can("has_trainer_persons"):
+        own.items.append(
+            Item(
+                "Meine Stunden",
+                "bi-clock-history",
+                "my_hours",
+                "Stunden bestätigen, für dich und vertretene Personen.",
+            )
+        )
     manage = Group("Verwaltung")
     if can("can_see_people"):
         manage.items.append(
@@ -56,6 +83,21 @@ def groups(context: Any) -> list[Group]:
                 "people:list",
                 "Personen, Mitgliedschaften, Rollen und Einladungen.",
                 active=("people:create", "people:detail", "people:edit", "people:department_fields"),
+            )
+        )
+    if can("can_manage_club") or can("can_manage_any_events"):  # der Verein verwaltet immer
+        manage.items.append(
+            Item(
+                "Veranstaltungen",
+                "bi-calendar-event",
+                "event_list",
+                "Veranstaltungen und Termine, Arten und Funktionen.",
+                active=(
+                    *(f"event_{kind}{suffix}" for kind in ("type", "function") for suffix in ("s", "_create", "_edit")),
+                    *("event_create", "event_detail", "event_edit", "event_cancel_range"),
+                    *("schedule_create", "schedule_edit", "schedule_trainers"),
+                    *("occurrence_create", "occurrence_edit", "occurrence_cancel"),
+                ),
             )
         )
     club_pages = (

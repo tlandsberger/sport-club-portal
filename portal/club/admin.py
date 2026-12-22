@@ -1,10 +1,12 @@
 from typing import Any
 
+from django import forms
 from django.contrib import admin
 from django.http import HttpRequest
 
 from portal.core.admin import PortalAdmin
 
+from .forms import DepartmentForm
 from .models import Club, Department, MailSettings, Pictogram
 
 
@@ -19,8 +21,15 @@ class ClubAdmin(PortalAdmin):
         return False
 
 
+class DepartmentAdminForm(forms.ModelForm):
+    """Deaktivieren nur, wenn auch die Seite „Abteilungen“ es erlaubt."""
+
+    clean_is_active = DepartmentForm.clean_is_active
+
+
 @admin.register(Department)
 class DepartmentAdmin(PortalAdmin):
+    form = DepartmentAdminForm
     list_display = ("name", "short_name", "position", "is_active")
     list_filter = ("is_active",)
 

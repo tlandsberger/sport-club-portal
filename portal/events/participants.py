@@ -1,0 +1,159 @@
+"""Termin leiten und Teilnehmerliste (Spec 6.2, 6.6).
+
+- **Termin leiten** (Ausnahmen eintragen, andere abmelden): Leitung und Administration des Veranstalters sowie
+  Übungsleiter mit Funktion am Termin.
+- **Teilnehmerliste** mit Notfallkontakt: Leitung und Administration des Veranstalters (Vereinsleitung auch bei
+  deaktivierten Abteilungen), Übungsleiter mit Funktion am Termin ab der Einteilung bis 14 Tage nach dem Termin.
+  Niemand bekommt über eine Funktion Rechte an Personen außerhalb dieser Liste.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import timedelta
+from typing import Any
+
+from django.db.models import Prefetch
+from django.utils import timezone
+
+from portal.people import fields as people_fields
+from portal.people import rights
+from portal.people.models import DepartmentProfile, FieldDefinition, Person, Representation
+
+from .models import Occurrence, Participation, ParticipationStatus
+from .targeting import CRITERIA_TYPES
+
+TRAINER_DAYS = 14
+
+
+def _has_function(user: Any, occurrence: Occurrence) -> bool:
+    """Hat die eigene Person des Benutzers eine Funktion am Termin (nicht abgemeldet)?"""
+    own = rights.person_of(user)
+    if own is None:
+        return False
+    return (
+        Participation.objects.filter(occurrence_id=occurrence.pk, person=own, function__isnull=False)
+        .exclude(status=ParticipationStatus.CANCELLED)
+        .exists()
+    )
+
+
+def _in_trainer_window(occurrence: Occurrence, now: Any = None) -> bool:
+    """Übungsleiter dürfen bis 14 Tage nach dem Tag des Termin-Endes (Ortszeit)."""
+    last_day = timezone.localtime(occurrence.ends_at).date() + timedelta(days=TRAINER_DAYS)
+    return timezone.localtime(now or timezone.now()).date() <= last_day
+
+
+def can_lead(user: Any, occurrence: Occurrence, now: Any = None) -> bool:
+    """Den Termin leiten (Ausnahmen eintragen, andere abmelden): Leitung/Administration des Veranstalters immer,
+    Übungsleiter mit Funktion am Termin ab der Einteilung bis 14 Tage nach dem Termin. Bei einer deaktivierten
+    Abteilung leitet niemand mehr (die Vereinsleitung sieht nur noch, Spec 6.1)."""
+    department = occurrence.event.department
+    if department is not None and not department.is_active:
+        return False
+    if rights.can_manage_events(user, department):
+        return True
+    return _has_function(user, occurrence) and _in_trainer_window(occurrence, now)
+
+
+def can_see_participants(user: Any, occurrence: Occurrence, now: Any = None) -> bool:
+    """Teilnehmerliste sehen: wie ``can_lead``, dazu die Vereinsleitung bei deaktivierten Abteilungen."""
+    department = occurrence.event.department
+    if department is not None and not department.is_active and rights.is_club_manager(user):
+        return True
+    return can_lead(user, occurrence, now)
+
+
+@dataclass
+class Participant:
+    """Eine Zeile der Teilnehmerliste; ``contacts`` sind Name und Telefon (sonst E-Mail) der Vertreter."""
+
+    participation: Participation
+    name: str
+    birth_year: int | None
+    status: str
+    function: str
+    note: str
+    off_target: bool
+    exception: bool
+    phone: str
+    answers: list[tuple[str, str]] = field(default_factory=list)
+    fields: list[tuple[str, str]] = field(default_factory=list)
+    contacts: list[tuple[str, str]] = field(default_factory=list)
+
+    @property
+    def person(self) -> Person:
+        return self.participation.person
+
+
+def _sort_key(participation: Participation) -> tuple[Any, ...]:
+    """Übungsleiter zuerst, dann Angemeldete nach Namen, dann die Warteliste in ihrer Reihenfolge."""
+    person = participation.person
+    if participation.function is not None:
+        return (0, participation.function.position, person.last_name, person.first_name, person.pk)
+    if participation.status == ParticipationStatus.REGISTERED:
+        return (1, 0, person.last_name, person.first_name, person.pk)
+    return (2, 0, participation.registered_at, participation.pk, 0)
+
+
+def participants(occurrence: Occurrence) -> list[Participant]:
+    """Angemeldete und Warteliste mit Angaben, Kriterien-Feldern des Veranstalters und Notfallkontakt; feste Zahl
+    Abfragen."""
+    from . import registration
+
+    representatives = Prefetch(
+        "person__representatives",
+        queryset=Representation.objects.select_related("representative").order_by(
+            "representative__last_name", "representative__first_name", "pk"
+        ),
+    )
+    rows = sorted(
+        Participation.objects.filter(occurrence_id=occurrence.pk)
+        .exclude(status=ParticipationStatus.CANCELLED)
+        .select_related("person", "function", "occurrence")
+        .prefetch_related(representatives),
+        key=_sort_key,
+    )
+    department_id = occurrence.event.department_id
+    criteria: list[FieldDefinition] = []
+    profiles: dict[int, dict[str, Any]] = {}
+    if department_id is not None and rows:
+        criteria = list(
+            FieldDefinition.objects.filter(
+                department_id=department_id, is_active=True, type__in=CRITERIA_TYPES
+            ).prefetch_related("options")
+        )
+        if criteria:
+            for person_id, values in DepartmentProfile.objects.filter(
+                department_id=department_id, person_id__in=[row.person_id for row in rows]
+            ).values_list("person_id", "values"):
+                profiles[person_id] = values if isinstance(values, dict) else {}
+    sources = registration.answer_sources(rows)
+    result = []
+    for row in rows:
+        person = row.person
+        values = profiles.get(person.pk, {})
+        result.append(
+            Participant(
+                participation=row,
+                name=person.display_name,
+                birth_year=person.birth_date.year if person.birth_date else None,
+                status=row.get_status_display(),
+                function=row.function.name if row.function else "",
+                note=row.note,
+                off_target=row.off_target,
+                exception=row.exception_by_id is not None,
+                phone=person.phone,
+                answers=registration.answer_texts(row, sources),
+                fields=[
+                    (definition.label, people_fields.display_value(definition, values[definition.key]))
+                    for definition in criteria
+                    if values.get(definition.key) is not None
+                ],
+                contacts=[
+                    (link.representative.display_name, link.representative.phone or link.representative.email)
+                    for link in person.representatives.all()
+                ],
+            )
+        )
+    return result

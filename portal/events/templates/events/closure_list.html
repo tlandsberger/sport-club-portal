@@ -1,0 +1,54 @@
+{% extends "layouts/page.html" %}
+{% load events help static %}
+{% block title %}Ferien und Feiertage – {{ department|organizer_name }}{% endblock %}
+{% block back_url %}{% url 'event_list' %}{% endblock %}
+{% block back_label %}Veranstaltungen{% endblock %}
+{% block heading %}Ferien und Feiertage – {{ department|organizer_name }}{% endblock %}
+{% block heading_extra %}{% help_link "veranstaltungen" %}{% endblock %}
+{% block intro %}Zeiträume, in denen Termine ausfallen. Welche Einträge gelten, wählst du je Zeitplan unter „Fällt aus in“.{% endblock %}
+{% block primary %}<a class="btn btn-primary" href="{% url 'closure_import' scope %}"><i class="bi bi-upload" aria-hidden="true"></i> Kalender importieren</a>{% endblock %}
+{% block page %}
+<div class="flex flex-col gap-6">
+  {% for entry in entries %}
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-eintrag-{{ entry.pk }}"><div class="card-body">
+    <div class="flex items-center justify-between gap-2">
+      <h2 class="card-title" id="h-eintrag-{{ entry.pk }}">{{ entry.name }}</h2>
+      {% url 'closure_delete' scope entry.pk as delete_url %}{% with number=entry.pk|stringformat:"d" %}{% with key="e"|add:number %}
+      {% include "partials/row_delete.html" with pk=key name=entry.name kind="Eintrag" url=delete_url list_url=list_url confirm=confirm blocked="" warning="Alle Zeiträume werden mit gelöscht. Zeitpläne verlieren den Eintrag, ausgefallene Termine finden wieder statt." %}
+      {% endwith %}{% endwith %}
+    </div>
+    <ul class="list">
+      {% for period in entry.periods.all %}
+      <li class="list-row items-center px-0">
+        <div class="list-col-grow">
+          <div class="font-semibold">{{ period.name }}</div>
+          <div class="text-sm text-base-content/70">{{ period.first|date:"d.m.Y" }}{% if period.last != period.first %}–{{ period.last|date:"d.m.Y" }}{% endif %}</div>
+        </div>
+        {% url 'closure_period_delete' scope period.pk as delete_url %}{% with number=period.pk|stringformat:"d" %}{% with key="z"|add:number %}
+        {% include "partials/row_delete.html" with pk=key name=period.name kind="Zeitraum" url=delete_url list_url=list_url confirm=confirm blocked="" warning="Deswegen ausgefallene Termine finden wieder statt." %}
+        {% endwith %}{% endwith %}
+      </li>
+      {% empty %}
+      <li class="text-base-content/70">Keine Zeiträume.</li>
+      {% endfor %}
+    </ul>
+  </div></section>
+  {% empty %}
+  <p class="text-base-content/70">Noch keine Ferien und Feiertage.</p>
+  {% endfor %}
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-neu"><div class="card-body">
+    <h2 class="card-title" id="h-neu">Zeitraum anlegen</h2>
+    <form method="post" class="flex flex-col gap-4" novalidate>{% csrf_token %}
+      {{ form.non_field_errors }}
+      <div class="flex flex-col gap-2">
+        {{ form.closure_name.as_field_group }}
+        <datalist id="eintraege">{% for entry in entries %}<option value="{{ entry.name }}"></option>{% endfor %}</datalist>
+        {{ form.name.as_field_group }}
+        <div class="grid gap-x-4 sm:grid-cols-2">{{ form.first.as_field_group }}{{ form.last.as_field_group }}</div>
+      </div>
+      <div><button type="submit" class="btn btn-outline">Zeitraum anlegen</button></div>
+    </form>
+  </div></section>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{% static 'js/confirm-dialog.js' %}" defer></script>{% endblock %}

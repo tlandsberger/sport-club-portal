@@ -34,6 +34,7 @@ Reverse-Proxy (TLS) ─▶ sport-club-portal (Docker)
 | `portal.people` | Personen, Vereins- und Abteilungsmitgliedschaft, Rollen, Vertreter, eigene Felder je Abteilung, Rechte (`rights.py`), Services, CSV-Import, Personenverwaltung, „Meine Daten“, Demodaten (`seed_demo`) | vorhanden |
 | `portal.accounts` | Benutzer (1:1 zur Person), Einladungen, Anmeldung mit allauth (Passkey, Passwort, Mail-Code), „Meine Anmeldung“, E-Mail-Adresse ändern, Einrichtung des Portals beim ersten Start (`setup.py`, `SetupCode`, Befehl `setup_code`, [ADR 0007](adr/0007-einrichtung-und-mail-versand-im-portal.md)) | vorhanden |
 | `portal.notifications` | Push-Benachrichtigungen mit Mail als Ersatz, Empfänger über `people.services.recipients` | vorhanden |
+| `portal.events` | Veranstaltungen, Zeitpläne und Termine, Zielgruppen, Teilnahme mit Warteliste und Angaben, Funktionen der Übungsleiter mit Vertretungen und Stunden, Ferien und Feiertage, „Termine“ mit Favoriten, Benachrichtigungen ([ADR 0008](adr/0008-veranstalter-und-sichtbarkeit.md)–[0012](adr/0012-favoriten.md)) | vorhanden |
 | `portal.help` | Hilfe im Portal: Kapitel je Rolle, Kontext-Links | vorhanden |
 
 Die Modelle von `club` kennen keine Personen; `people` baut auf ihnen auf, `accounts` hängt an `people`, `notifications` nutzt
@@ -49,6 +50,49 @@ Die Modelle und der Zeitplaner von `core` kennen die Fachbereiche nicht; Fach-Ap
 (`notifications.services.register_action`). Die Seiten von `core` nutzen aber `club` (Name, App-Icon
 und Branding für Startseite, Manifest, Service Worker) und `people.rights` (Menü „Technik“ und Bausteine nur für
 Vereinsadministratoren). Künftige Fachbereiche hängen nur über Services und Modelle von `people` und `club` ab.
+
+`events` baut auf `people`, `club`, `accounts`, `notifications` und `core` auf. `people`, `club` und `accounts` kennen
+`events` nicht; `events` meldet sich in `EventsConfig.ready` an (Registrierungen statt Importe):
+`club.services.register_deactivation_check` (Abteilung mit kommenden Terminen), `people.demo.register` (Demodaten),
+`core.scheduler.register_periodic` (Jobs) und `notifications.services.register_action` (Knöpfe an
+Push-Benachrichtigungen). Rechte mit Veranstalterbezug stehen in `people.rights`. Die Hilfe fragt `events` nur, wer
+Übungsleiter ist.
+
+## Veranstaltungen
+
+Fachlogik liegt in Modulen der App, Views sind schlank:
+
+| Modul | Aufgabe |
+|---|---|
+| `services.py` | Kataloge, Veranstaltungen, Zeitpläne, Termine, Zielgruppen |
+| `schedules.py` | Termine aus Zeitplänen (Rhythmus, höchstens 12 Monate, Ortszeit über die Zeitumstellung) |
+| `visibility.py` | Sichtbarkeit (einziger Weg zu Terminlisten, Favoriten, Terminseiten) |
+| `targeting.py` | Zielgruppen, gebündelt über `MatchContext` |
+| `registration.py`, `participants.py` | An- und Abmelden, Warteliste, Angaben, Ausnahmen, Termin leiten, Teilnehmerliste |
+| `trainers.py` | Funktionen, Vertretungen, Stunden, Tagesplan |
+| `closures.py` | Ferien und Feiertage, iCal-Import (`icalendar`), Abgleich mit den Terminen |
+| `agenda.py` | Seite „Termine“ und Startseite; je Aufruf höchstens 300 eigene Termine berechnet, 100 gezeigt, 50 „Weitere Termine“, mit Hinweis beim Kürzen |
+| `notices.py` | Benachrichtigungen |
+| `hooks.py`, `locks.py` | Haken und Sperren |
+
+**Haken** (`hooks.connect`/`emit`): `cancelled`, `uncancelled`, `changed`, `location_changed`, `promoted`, `off_target`,
+`function_changed`, `handed_over`, `trainer_missing`, `closures_changed`. Sie feuern erst nach dem Commit
+(`transaction.on_commit`): Zu zurückgerollten Änderungen geht keine Nachricht raus.
+
+**Sperre:** `locks.register_lock(check)` – die Prüfung bekommt eine Teilnahme und liefert den Grund oder `None`.
+Gesperrte Teilnahmen lassen keine Änderung an Funktion, Zeit und Stunden zu. Vorgesehen für die Abrechnung.
+
+**Benachrichtigungen** gehen über `notify_person` bzw. `notify` mit dem Branding des Veranstalters:
+
+- Sofort über die Haken. Wer selbst handelt, bekommt keine Nachricht.
+- Alle 5 Minuten: „Anmeldung offen“ (nur Einzeltermine, auch von Hand ergänzte; frühestens 89 Tage vorher, ohne
+  Öffnungszeit frühestens 60 Minuten nach dem Anlegen), Erinnerung etwa 24 Stunden vor dem Anmeldeschluss (ohne Schluss
+  vor dem Beginn), Stunden bestätigen nach dem Ende, „Übungsleiter fehlt“ zwei Tage vorher. Abgemeldete bekommen keine
+  Ankündigungen.
+- „Leitung“ sind die Abteilungsleiter; hat eine Abteilung keinen, die Vereinsleiter. Administratoren bekommen diese
+  Hinweise nicht.
+- Schlüssel je Anlass und Termin (bei Nachrichten über eine Person auch je Person), damit nichts doppelt rausgeht, z. B.
+  `registration_open:<termin>:<person>`, `deadline:…`, `confirm:…`, `trainer_missing:<termin>:<seit>`.
 
 ## Personen und Rollen
 
@@ -134,7 +178,8 @@ für den produktiven Einsatz.
 | Etappe | Inhalt | Stand |
 |---|---|---|
 | 1 | **Fundament:** Projektgerüst, CI/CD, Anmeldung und Einladungen, Personen und Rollen, Abteilungen mit Zeiträumen und Feldern, Vertreter, Rechte-Modul, Branding und Texte, Personenverwaltung mit CSV-Import, „Meine Daten“, Änderungsprotokoll, Push-Mechanik, Hilfe-Gerüst | ✅ |
-| 2 | Veranstaltungen und Termine, Gäste, Schnellzugang, Kalender, Folgen, Anhänge, Export, Ferien und Feiertage | offen |
+| 2a | Veranstaltungen und Termine, Zielgruppen, Teilnahme, Übungsleiter und Stunden, Favoriten, Ferien und Feiertage, Benachrichtigungen | ✅ |
+| 2b | Gäste, Schnellzugang, Kalender-Abo, Anhänge, Export | offen |
 | 3 | Übungsleiterabrechnung mit neuem PDF | offen |
 | 4 | Erklärungen und Nachweise | offen |
 | 5 | Datenschutz vollständig (Auskunft, Löschjobs, Volljährigkeit, Gäste nach 90 Tagen), Abschluss von Hilfe und Betriebsdoku | offen |

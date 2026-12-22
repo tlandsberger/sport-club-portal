@@ -32,7 +32,10 @@ $PLAYWRIGHT $IMAGE npx playwright test
   Passwort an), `chromium` (alle übrigen Specs, hängt von `anmeldung` ab), `hilfe` (zuletzt).
 - **Demo-Daten:** `manage.py seed_demo --force` legt den fiktiven Verein „TSV Musterstadt“ mit den Abteilungen
   Leichtathletik und Turnen, je zwei eigenen Feldern und zwölf Personen mit allen Rollen an (eine Vertretung:
-  Elternteil Petra Meyer vertritt Mia Meyer). Die Benutzer und ihr Passwort stehen in `e2e/helpers.ts` (`DEMO`,
+  Elternteil Petra Meyer vertritt Mia Meyer). Dazu kommen Arten, Funktionen und Ferien, die wöchentlichen
+  Veranstaltungen „Lauftraining“ (Leichtathletik, mit fest eingeteiltem Übungsleiter, Zielgruppe und zwei vergangenen
+  Terminen mit Stunden) und „Kinderturnen“ (Turnen) sowie das „Vereinsfest“ des Vereins mit Höchstzahl, eigener Frage
+  und Warteliste (Tage relativ zu heute). Die Benutzer und ihr Passwort stehen in `e2e/helpers.ts` (`DEMO`,
   `DEMO_PASSWORD`). Ohne Demo-Daten bricht `auth.setup.ts` mit einem Hinweis ab. Läuft Playwright auf einem Rechner
   mit Docker (nicht im Playwright-Container), legt `PORTAL_CONTAINER=portal-e2e` die Demo-Daten im Setup selbst an.
   Ohne `--force` läuft `seed_demo` nur mit `PORTAL_DEBUG=true` und nie in ein Portal mit Daten.

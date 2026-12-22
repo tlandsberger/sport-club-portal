@@ -1,0 +1,56 @@
+{% extends "layouts/page.html" %}
+{% load help static %}
+{% block title %}{% if is_new %}Veranstaltung anlegen{% else %}Veranstaltung „{{ title_before }}“{% endif %}{% endblock %}
+{% block width %}narrow{% endblock %}
+{% block back_url %}{% if is_new %}{% url 'event_list' %}{% else %}{% url 'event_detail' event.pk %}{% endif %}{% endblock %}
+{% block back_label %}{% if is_new %}Veranstaltungen{% else %}{{ title_before }}{% endif %}{% endblock %}
+{% block heading %}{% if is_new %}Veranstaltung anlegen{% else %}Veranstaltung „{{ title_before }}“{% endif %}{% endblock %}
+{% block heading_extra %}{% help_link "veranstaltungen" %}{% endblock %}
+{% block page %}
+<div class="card bg-base-100 shadow-sm"><div class="card-body">
+  <form method="post" class="flex flex-col gap-4" data-event-form novalidate>{% csrf_token %}
+    {% if not is_new %}
+    {{ form }}
+    {% else %}
+    {{ form.non_field_errors }}
+    <div class="flex flex-col gap-2">
+      {% if form.organizer %}{{ form.organizer.as_field_group }}{% endif %}
+      {{ form.title.as_field_group }}
+      {% if form.event_type %}<div data-type-field>{{ form.event_type.as_field_group }}</div>{% endif %}
+      <div class="grid gap-x-4 sm:grid-cols-2">{{ form.location.as_field_group }}{{ form.location_url.as_field_group }}</div>
+      {{ form.description.as_field_group }}
+      {{ form.capacity.as_field_group }}
+      {{ form.trainers_count.as_field_group }}
+      {{ form.target_mode.as_field_group }}
+    </div>
+    <div class="flex flex-col gap-2">
+      {{ form.dates_mode.as_field_group }}
+      <div data-dates-mode="once">{{ form.date.as_field_group }}</div>
+      <div data-dates-mode="weekly">{{ form.weekdays.as_field_group }}</div>
+      <div class="grid gap-x-4 sm:grid-cols-2" data-dates-mode="once weekly">{{ form.start_time.as_field_group }}{{ form.end_time.as_field_group }}</div>
+      <div data-dates-mode="weekly">
+        {{ form.repeat.as_field_group }}
+        <div data-repeat="weeks">{{ form.interval.as_field_group }}</div>
+        <div data-repeat="month">{{ form.week_of_month.as_field_group }}</div>
+        <div class="grid gap-x-4 sm:grid-cols-2">{{ form.valid_from.as_field_group }}{{ form.valid_until.as_field_group }}</div>
+      </div>
+      <div class="grid gap-x-4 sm:grid-cols-2" data-dates-mode="once weekly">{{ form.opens_hours_before.as_field_group }}{{ form.closes_hours_before.as_field_group }}</div>
+    </div>
+    {% if form.trainers_later %}
+    <p class="text-sm text-base-content/70" data-dates-mode="once weekly">Fest eingeteilte Übungsleiter trägst du nach dem Anlegen am Zeitplan bzw. Termin ein.</p>
+    {% elif form.trainer_fields %}
+    <fieldset class="flex flex-col gap-2" data-dates-mode="once weekly">
+      <legend class="font-semibold">Fest eingeteilte Übungsleiter (optional)</legend>
+      <p class="text-sm text-base-content/70">Bei wiederkehrenden Terminen stehen sie an allen Terminen der Zeitpläne, bei einem einmaligen Termin an diesem Termin. Zur Auswahl stehen Übungsleiter des Veranstalters mit eingerichtetem Zugang.</p>
+      {% for person, function in form.trainer_fields %}
+      <div class="grid gap-x-4 sm:grid-cols-2">{{ person.as_field_group }}{{ function.as_field_group }}</div>
+      {% endfor %}
+    </fieldset>
+    {% endif %}
+    {% endif %}
+    <div class="flex flex-wrap gap-2"><button type="submit" class="btn btn-primary">{% if is_new %}Anlegen{% else %}Speichern{% endif %}</button>
+      <a class="btn" href="{% if is_new %}{% url 'event_list' %}{% else %}{% url 'event_detail' event.pk %}{% endif %}">Abbrechen</a></div>
+  </form>
+</div></div>
+{% endblock %}
+{% block scripts %}<script src="{% static 'js/event-form.js' %}" defer></script>{% endblock %}

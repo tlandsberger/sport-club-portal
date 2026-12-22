@@ -1,0 +1,17 @@
+{% extends "layouts/page.html" %}
+{% load help %}
+{% block title %}{% if occurrence %}Termin bearbeiten{% else %}Termin anlegen{% endif %}{% endblock %}
+{% block width %}narrow{% endblock %}
+{% block back_url %}{{ back_url }}{% endblock %}
+{% block back_label %}{{ back_label|default:event.title }}{% endblock %}
+{% block heading %}{% if occurrence %}Termin bearbeiten{% else %}Termin anlegen{% endif %}{% endblock %}
+{% block heading_extra %}{% help_link "veranstaltungen" %}{% endblock %}
+{% block page %}
+<div class="card bg-base-100 shadow-sm"><div class="card-body">
+  <form method="post" class="flex flex-col gap-4" novalidate>{% csrf_token %}
+    {{ form }}
+    <div class="flex flex-wrap gap-2"><button type="submit" class="btn btn-primary">{% if occurrence %}Speichern{% else %}Anlegen{% endif %}</button>
+      <a class="btn" href="{{ back_url }}">Abbrechen</a></div>
+  </form>
+</div></div>
+{% endblock %}

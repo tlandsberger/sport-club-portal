@@ -7,11 +7,25 @@ from io import StringIO
 import pytest
 from django.core.management import call_command
 from django.core.management.base import CommandError
+from django.utils import timezone
 
 from portal.accounts import setup
 from portal.accounts.models import User
 from portal.accounts.services import is_set_up
 from portal.club.models import Club, Department
+from portal.events.models import (
+    Closure,
+    Event,
+    EventFavorite,
+    EventFunction,
+    EventQuestion,
+    EventType,
+    Occurrence,
+    Participation,
+    ParticipationStatus,
+    ScheduleTrainer,
+    TargetGroup,
+)
 from portal.people import rights
 from portal.people.management.commands.seed_demo import DEMO_PASSWORD, PERSONS
 from portal.people.models import (
@@ -84,11 +98,47 @@ def test_rights_of_the_demo_persons(settings):
     assert profile.values["riege"]
 
 
+def test_creates_events_with_trainers_and_target_groups(settings):
+    seed(force=True)
+    assert EventType.objects.count() == 5  # je Abteilung Training und Kurs, beim Verein Fest
+    assert EventFunction.objects.count() == 9
+    assert EventFunction.objects.filter(is_billable=True).count() == 6
+    assert list(Event.objects.values_list("title", flat=True)) == ["Kinderturnen", "Lauftraining", "Vereinsfest"]
+    assert ScheduleTrainer.objects.count() == 2
+    for entry in ScheduleTrainer.objects.select_related("person__user"):
+        assert is_set_up(entry.person.user)
+    assert TargetGroup.objects.filter(max_age__isnull=False).count() == 1
+    assert TargetGroup.objects.exclude(field_criteria={}).count() == 1
+    assert Closure.objects.get().periods.count() == 1
+    assert Occurrence.objects.filter(closure_period__isnull=False).exists()
+
+
+def test_creates_upcoming_and_past_occurrences_with_registrations(settings):
+    seed(force=True)
+    now = timezone.now()
+    for title in ("Kinderturnen", "Lauftraining", "Vereinsfest"):
+        assert Occurrence.objects.filter(event__title=title, starts_at__gt=now, cancelled_at__isnull=True).exists()
+    past = Occurrence.objects.filter(starts_at__lt=now)
+    assert past.count() == 2
+    assert Participation.objects.filter(occurrence__in=past, confirmed_at__isnull=False).count() == 1
+    assert Participation.objects.filter(occurrence__in=past, confirmed_at__isnull=True).count() == 1
+    assert EventQuestion.objects.count() == 1
+    club = Participation.objects.filter(occurrence__event__title="Vereinsfest")
+    assert club.filter(status=ParticipationStatus.REGISTERED).count() == 2
+    assert club.get(status=ParticipationStatus.WAITLIST).person.first_name == "Lena"
+    assert not EventFavorite.objects.exists()
+
+
 def test_second_run_changes_nothing(settings):
     seed(force=True)
-    counts = (Person.objects.count(), RoleAssignment.objects.count(), FieldDefinition.objects.count())
+
+    def counts() -> list[int]:
+        models = (Person, RoleAssignment, FieldDefinition, Event, Occurrence, Participation, Closure, TargetGroup)
+        return [model.objects.count() for model in models]
+
+    before = counts()
     assert "schon angelegt" in seed(force=True)
-    assert (Person.objects.count(), RoleAssignment.objects.count(), FieldDefinition.objects.count()) == counts
+    assert counts() == before
 
 
 def test_keeps_the_set_up_admin(settings, rf):

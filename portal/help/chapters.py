@@ -6,6 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+from portal.events.visibility import trainer_person_ids
 from portal.people import rights
 
 
@@ -31,6 +32,14 @@ def _configures_departments(user: Any) -> bool:
 
 def _manages_club(user: Any) -> bool:
     return rights.is_club_manager(user)
+
+
+def _manages_events(user: Any) -> bool:
+    return bool(rights.event_organizers(user))
+
+
+def _trainer_or_leader(user: Any) -> bool:
+    return bool(trainer_person_ids(user)) or _manages_events(user)
 
 
 @dataclass(frozen=True)
@@ -88,6 +97,24 @@ CHAPTERS = (
         _signed_in,
     ),
     Chapter(
+        "termine",
+        "Termine",
+        "bi-calendar-week",
+        "Für alle",
+        "Termine sehen, an- und abmelden, Warteliste und Favoriten.",
+        "Alle Benutzer; Vertreter auch für die Personen, die sie vertreten",
+        _with_person,
+    ),
+    Chapter(
+        "uebungsleiter",
+        "Übungsleiter",
+        "bi-person-badge",
+        "Für alle",
+        "Funktionen übernehmen, vertreten, Teilnehmerliste und Stunden bestätigen.",
+        "Übungsleiter, ihre Vertreter und die Leitung",
+        _trainer_or_leader,
+    ),
+    Chapter(
         "personen",
         "Personen verwalten",
         "bi-people",
@@ -95,6 +122,15 @@ CHAPTERS = (
         "Anlegen, CSV-Import, Mitgliedschaften, Rollen, Vertreter und Einladungen.",
         "Abteilungsleiter, Abteilungsadministratoren, Vereinsleiter und Vereinsadministratoren",
         _manages_people,
+    ),
+    Chapter(
+        "veranstaltungen",
+        "Veranstaltungen verwalten",
+        "bi-calendar-event",
+        "Verwaltung",
+        "Veranstaltungen, Termine, Zielgruppen, Ferien und Feiertage.",
+        "Abteilungsleiter, Abteilungsadministratoren, Vereinsleiter und Vereinsadministratoren",
+        _manages_events,
     ),
     Chapter(
         "abteilungen",

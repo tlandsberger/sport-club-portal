@@ -1,0 +1,45 @@
+{% extends "layouts/page.html" %}
+{% load events help static %}
+{% block title %}Zielgruppen am {{ occurrence.starts_at|date:"d.m.Y" }} – {{ event.title }}{% endblock %}
+{% block back_url %}{% url 'event_detail' event.pk %}{% endblock %}
+{% block back_label %}{{ event.title }}{% endblock %}
+{% block heading %}Zielgruppen am {{ occurrence.starts_at|date:"D, d.m.Y, H:i" }}{% endblock %}
+{% block heading_extra %}{% help_link "veranstaltungen" %}{% endblock %}
+{% block primary %}{% if occurrence.custom_target_groups %}<a class="btn btn-primary" href="{% url 'occurrence_target_group_create' occurrence.pk %}"><i class="bi bi-plus-lg" aria-hidden="true"></i> Zielgruppe anlegen</a>{% else %}<button type="submit" form="zielgruppen-anpassen" class="btn btn-primary"><i class="bi bi-pencil" aria-hidden="true"></i> Für diesen Termin anpassen</button>{% endif %}{% endblock %}
+{% block more %}{% if occurrence.custom_target_groups %}<li><button type="submit" form="zielgruppen-zuruecksetzen"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> Wieder wie die Veranstaltung</button></li>{% endif %}{% endblock %}
+{% block more_forms %}
+{% if occurrence.custom_target_groups %}<form id="zielgruppen-zuruecksetzen" method="post" action="{% url 'occurrence_target_groups_reset' occurrence.pk %}" hidden>{% csrf_token %}</form>{% else %}<form id="zielgruppen-anpassen" method="post" action="{% url 'occurrence_target_groups_customize' occurrence.pk %}" hidden>{% csrf_token %}</form>{% endif %}
+{% endblock %}
+{% block intro %}{{ event.title }} · {{ event.department|organizer_name }}{% endblock %}
+{% block page %}
+<div class="flex flex-col gap-6">
+<section class="card bg-base-100 shadow-sm" aria-labelledby="h-zielgruppen"><div class="card-body">
+  <h2 class="card-title" id="h-zielgruppen">Zielgruppen</h2>
+  <p class="text-sm text-base-content/70">{% if occurrence.custom_target_groups %}Der Termin hat eigene Zielgruppen. Änderungen an der Veranstaltung wirken hier nicht.{% else %}Der Termin übernimmt die Zielgruppen der Veranstaltung.{% endif %}</p>
+  {% url 'occurrence_target_groups' occurrence.pk as back_url %}
+  {% if occurrence.custom_target_groups %}
+  {% include "events/_target_groups.html" with edit="occurrence_target_group_edit" delete="occurrence_target_group_delete" owner=occurrence.pk %}
+  {% else %}
+  {% include "events/_target_groups.html" with edit="" delete="" owner=occurrence.pk %}
+  {% endif %}
+</div></section>
+
+<section class="card bg-base-100 shadow-sm" aria-labelledby="h-wer-passt"><div class="card-body">
+  <h2 class="card-title" id="h-wer-passt">Wer passt?</h2>
+  <p class="text-sm text-base-content/70">Personen aus dem Grundkreis am Tag des Termins, die passen. „vielleicht“: Ein Wert für die Kriterien fehlt.</p>
+  {% if matches %}
+  <ul class="list">
+    {% for person, found in matches %}
+    <li class="list-row items-center px-0">
+      <div class="list-col-grow">{{ person.display_name }}{% if person.birth_date %} <span class="text-base-content/70">({{ person.birth_date.year }})</span>{% endif %}</div>
+      {% if found == maybe %}<span class="badge badge-ghost badge-sm">vielleicht</span>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="text-base-content/70">Niemand passt.</p>
+  {% endif %}
+</div></section>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{% static 'js/confirm-dialog.js' %}" defer></script>{% endblock %}
