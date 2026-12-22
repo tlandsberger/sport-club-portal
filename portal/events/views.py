@@ -1476,7 +1476,7 @@ def occurrence_hours(request: HttpRequest, pk: int) -> HttpResponse:
     )
     target = request.POST.get("next", "")
     if not url_has_allowed_host_and_scheme(target, {request.get_host()}, require_https=request.is_secure()):
-        target = reverse("my_hours")
+        target = reverse("my_claims")
     action = request.POST.get("action", "confirm")
     minutes = _int(request.POST.get("minutes", "").strip())
     try:
@@ -1538,40 +1538,10 @@ def schedule_trainers(request: HttpRequest, pk: int, schedule_pk: int) -> HttpRe
     )
 
 
-def _month(value: str) -> date:
-    """„JJJJ-MM“ aus der URL, sonst der aktuelle Monat."""
-    year, _, month = value.partition("-")
-    try:
-        found = date(int(year), int(month), 1)
-    except ValueError:
-        found = None
-    return found if found and schedules.in_range(found) else timezone.localdate().replace(day=1)
-
-
 @login_required
 def my_hours(request: HttpRequest) -> HttpResponse:
-    """„Meine Stunden“: offene Bestätigungen und bestätigte Stunden im Monat, für die eigene und vertretene
-    Personen."""
-    month = _month(request.GET.get("monat", ""))
-    confirmed = trainers.hours(request.user, month)
-    pending = trainers.open_confirmations(request.user)
-    previous = (month - timedelta(days=1)).replace(day=1)
-    following = (month + timedelta(days=32)).replace(day=1)
-    return render(
-        request,
-        "events/hours.html",
-        {
-            "month": month,
-            "previous": previous,
-            "following": following,
-            "pending": [
-                (row, trainers.default_minutes(row.occurrence), trainers.locked_reason(row)) for row in pending
-            ],
-            "confirmed": [(row, trainers.locked_reason(row)) for row in confirmed],
-            "total": sum(row.minutes or 0 for row in confirmed),
-            "several": len({row.person_id for row in [*pending, *confirmed]}) > 1,
-        },
-    )
+    """Früher „Meine Stunden“: Die Seite heißt jetzt „Meine Abrechnung“ (``my_claims``); alte Links leiten weiter."""
+    return redirect("my_claims")
 
 
 @rights_required(trainers.is_trainer)

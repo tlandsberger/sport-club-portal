@@ -68,10 +68,10 @@ def groups(context: Any) -> list[Group]:
     if can("has_trainer_persons"):
         own.items.append(
             Item(
-                "Meine Stunden",
-                "bi-clock-history",
-                "my_hours",
-                "Stunden bestätigen, für dich und vertretene Personen.",
+                "Meine Abrechnung",
+                "bi-receipt",
+                "my_claims",
+                "Stunden bestätigen und abrechnen, für dich und vertretene Personen.",
             )
         )
     manage = Group("Verwaltung")

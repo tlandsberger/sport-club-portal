@@ -312,13 +312,30 @@ def update_event(event: Event, before: dict[str, Any], *, by: Any) -> None:
 
 HAS_REGISTRATIONS = "Veranstaltung hat Anmeldungen – sage die Termine ab."
 
+# Weitere Verweise auf Teilnahmen, die andere Apps anmelden (Etappe 3: Zeilen einer Abrechnung); ``events`` kennt sie
+# nicht. Bekommt die Teilnahmen (QuerySet) und liefert, ob eine davon verwendet wird; dann bleibt die Veranstaltung.
+ParticipationReference = Callable[[QuerySet[Participation]], bool]
+_participation_references: list[ParticipationReference] = []
+
+
+def register_participation_reference(func: ParticipationReference) -> None:
+    """Verweis anmelden (in ``AppConfig.ready``); doppeltes Anmelden zählt einmal."""
+    if func not in _participation_references:
+        _participation_references.append(func)
+
+
+def participations_referenced(rows: QuerySet[Participation]) -> bool:
+    return any(func(rows) for func in list(_participation_references))
+
 
 def has_registrations(event: Event) -> bool:
-    """Gibt es Anmeldungen (nicht abgemeldet) oder bestätigte Stunden an Terminen der Veranstaltung? Eingeteilte
+    """Gibt es Anmeldungen (nicht abgemeldet), bestätigte Stunden oder angemeldete Verweise
+    (``register_participation_reference``) an Terminen der Veranstaltung? Eingeteilte
     Übungsleiter ohne bestätigte Stunden zählen nicht (Ruling R16), sonst ließen sich Veranstaltungen mit festen
     Übungsleitern nicht löschen."""
     registered = Q(function__isnull=True) & ~Q(status__in=INACTIVE_STATUSES)
-    return Participation.objects.filter(registered | Q(confirmed_at__isnull=False), occurrence__event=event).exists()
+    rows = Participation.objects.filter(occurrence__event=event)
+    return rows.filter(registered | Q(confirmed_at__isnull=False)).exists() or participations_referenced(rows)
 
 
 @transaction.atomic
@@ -329,7 +346,11 @@ def delete_event(event: Event, by: Any) -> None:
     if has_registrations(event):
         raise ValidationError(HAS_REGISTRATIONS)
     text = f"{_event_text(event)} gelöscht"
-    event.delete()
+    try:
+        with transaction.atomic():
+            event.delete()
+    except ProtectedError:  # Sicherheitsnetz für Verweise, die nicht angemeldet sind
+        raise ValidationError(HAS_REGISTRATIONS) from None
     audit.log(Area.EVENTS, "event_delete", text, actor=by)
 
 

@@ -73,11 +73,9 @@ __all__ = [
     "functions_for",
     "hand_over",
     "has_access",
-    "hours",
     "is_trainer",
     "leaves_without_billable",
     "locked_reason",
-    "month_range",
     "occurrence_day",
     "occurrence_locked",
     "open_confirmations",
@@ -309,11 +307,23 @@ def _is_own(by: Any, person_id: int) -> bool:
 
 
 def occurrence_locked(occurrence: Occurrence) -> str | None:
-    """Grund, wenn eine Funktion am Termin gesperrt ist (dann keine Änderung der Zeit), sonst ``None``."""
-    for row in _active_rows(occurrence).filter(function__isnull=False).select_related("occurrence", "person"):
+    """Grund, wenn eine Funktion am Termin gesperrt ist (dann keine Änderung der Zeit), sonst ``None``. ``occurrence``
+    darf schon die neue, noch nicht gespeicherte Zeit tragen: Geprüft wird die Zeile mit der gespeicherten Zeit und,
+    als ungespeicherte Zeile, mit der neuen (ein Termin lässt sich nicht in einen gesperrten Monat verschieben)."""
+    rows = (
+        _active_rows(occurrence)
+        .filter(function__isnull=False)
+        .select_related("occurrence__event", "person", "function")
+    )
+    for row in rows:
         reason = locked_reason(row)
         if reason:
             return reason
+        if row.occurrence.starts_at != occurrence.starts_at:
+            moved = Participation(occurrence=occurrence, person=row.person, function=row.function, status=row.status)
+            reason = locked_reason(moved)
+            if reason:
+                return reason
     return None
 
 
@@ -337,7 +347,11 @@ def _assign(occurrence: Occurrence, person: Person, function: EventFunction, by:
     """Funktion setzen (in der Transaktion des Aufrufers): Eine Anmeldung als Teilnehmer wird umgestellt, eine
     abgemeldete Zeile wieder aktiv. Liefert die Teilnahme und ob ein Platz frei geworden ist."""
     existing = Participation.objects.filter(occurrence_id=occurrence.pk, person_id=person.pk).first()
-    _check_lock(existing or Participation(occurrence=occurrence, person=person))
+    if existing is not None:
+        _check_lock(existing)
+    # Die Sperre prüft auch die künftige Zeile (noch ungespeichert, mit der neuen Funktion): Ein gesperrter Monat
+    # nimmt keine neue abrechnungsrelevante Einteilung an.
+    _check_lock(Participation(occurrence=occurrence, person=person, function=function, status=REGISTERED))
     if existing is not None and existing.is_active and existing.function_id is not None:
         raise TrainerError(f"{person} ist bereits als {existing.function} eingetragen.")
     reactivated = existing is None or not existing.is_active
@@ -680,22 +694,6 @@ def open_confirmations(user: Any) -> list[Participation]:
             confirmed_at__isnull=True,
             occurrence__starts_at__lte=timezone.now(),
             occurrence__cancelled_at__isnull=True,
-        )
-    )
-
-
-def month_range(month: date) -> tuple[Any, Any]:
-    first = month.replace(day=1)
-    following = (first + timedelta(days=32)).replace(day=1)
-    return schedules.local_datetime(first, time.min), schedules.local_datetime(following, time.min)
-
-
-def hours(user: Any, month: date) -> list[Participation]:
-    """Bestätigte Stunden der eigenen und vertretenen Personen im Monat (nach Beginn des Termins, Ortszeit)."""
-    start, end = month_range(month)
-    return list(
-        _own_rows(user).filter(
-            confirmed_at__isnull=False, occurrence__starts_at__gte=start, occurrence__starts_at__lt=end
         )
     )
 

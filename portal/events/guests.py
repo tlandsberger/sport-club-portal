@@ -30,7 +30,7 @@ Anlegen und Ändern werden mit Bezug auf die Person protokolliert. Nach dem Eint
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from datetime import date, timedelta
 from typing import Any
 
@@ -716,10 +716,22 @@ GUEST_KEEP_DAYS = 90
 CLEANUP_HOW = "automatisch 90 Tage nach dem letzten Termin"
 
 
+# Weitere Bezüge, die andere Apps anmelden (Etappe 3: Abrechnungen, Stundensätze); ``events`` kennt sie nicht. Liefert
+# ein QuerySet mit ``person_id``-Werten; diese Personen gelten als gebunden.
+Binding = Callable[[], QuerySet[Any]]
+_bindings: list[Binding] = []
+
+
+def register_binding(func: Binding) -> None:
+    """Bezug anmelden (in ``AppConfig.ready``); doppeltes Anmelden zählt einmal."""
+    if func not in _bindings:
+        _bindings.append(func)
+
+
 def _bound_ids(person_ids: Iterable[int]) -> set[int]:
     """IDs der Personen mit einem Bezug außer der Rolle Gast: Benutzer, Vereins- oder Abteilungsmitgliedschaft (auch
     beendete), andere Rolle, Vertretung (in beide Richtungen), offene Einladung oder fest eingeteilt in einem
-    Zeitplan. Sie werden nie automatisch gelöscht. Eine Abfrage.
+    Zeitplan, dazu angemeldete Bezüge (``register_binding``). Sie werden nie automatisch gelöscht. Eine Abfrage.
 
     Weiter gefasst als ``editable_ids``: Dort geht es darum, wer Gastdaten pflegt (vertretene Personen und feste
     Übungsleiter dürfen weiter als Gast gepflegt werden), hier darum, dass das Löschen keine Verknüpfungen anderer
@@ -727,6 +739,9 @@ def _bound_ids(person_ids: Iterable[int]) -> set[int]:
     from .models import ScheduleTrainer
 
     ids = list(person_ids)
+    registered = Q()
+    for func in list(_bindings):
+        registered |= Q(pk__in=func())
     return set(
         Person.objects.filter(pk__in=ids)
         .filter(
@@ -738,6 +753,7 @@ def _bound_ids(person_ids: Iterable[int]) -> set[int]:
             | Q(pk__in=Representation.objects.values("represented_id"))
             | Q(pk__in=Invitation.objects.filter(accepted_at__isnull=True).values("person_id"))
             | Q(pk__in=ScheduleTrainer.objects.values("person_id"))
+            | registered
         )
         .values_list("pk", flat=True)
     )

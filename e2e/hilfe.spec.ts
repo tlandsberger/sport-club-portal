@@ -114,8 +114,8 @@ test("Screenshots für die Hilfe", async ({ browser }) => {
     await expect(page.getByRole("heading", { level: 1, name: "Tagesplan" })).toBeVisible();
   });
   await shoot(browser, trainer, "meine-stunden", async (page) => {
-    await page.goto("/stunden/");
-    await expect(page.getByRole("heading", { level: 1, name: "Meine Stunden" })).toBeVisible();
+    await page.goto("/abrechnung/");
+    await expect(page.getByRole("heading", { level: 1, name: "Meine Abrechnung" })).toBeVisible();
   });
   await shoot(browser, ADMIN_STATE, "veranstaltung", async (page) => {
     await page.goto("/veranstaltungen/");

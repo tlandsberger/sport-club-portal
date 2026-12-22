@@ -65,8 +65,9 @@ def rates_for(
 
 
 def rate_in_use(rate: HourlyRate) -> bool:
-    """Nutzt eine eingereichte Abrechnung den Satz? Dann lässt er sich nicht löschen (befüllt mit den Abrechnungen)."""
-    return False
+    """Nutzt eine Abrechnung den Satz (Zeile eines Schnappschusses, auch zurückgegeben bis zum erneuten Einreichen)?
+    Dann lässt er sich nicht löschen."""
+    return rate.claim_lines.exists()
 
 
 def function_usage(function_ids: list[int]) -> dict[int, int]:
@@ -171,6 +172,11 @@ def delete_rate(rate: HourlyRate, by: Any) -> None:
         before = _snapshot(rate)
         _log("rate_delete", "gelöscht", rate, by, before, dict.fromkeys(before))
         rate.delete()
+
+
+def bound_persons() -> Any:
+    """Personen mit Stundensatz (``events.guests.register_binding``): nie automatisch löschen."""
+    return HourlyRate.objects.values("person_id")
 
 
 # Seite „Stundensätze“

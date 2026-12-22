@@ -1,0 +1,131 @@
+{% extends "layouts/page.html" %}
+{% load events billing help %}
+{% block title %}Meine Abrechnung{% endblock %}
+{% block heading %}Meine Abrechnung{% endblock %}
+{% block heading_extra %}{% help_link "uebungsleiter" %}{% endblock %}
+{% block intro %}Bestätige nach dem Termin die Stunden für abrechnungsrelevante Funktionen und reiche jeden Monat je Veranstalter ab dem Ersten des Folgemonats ein – für dich und für Personen, die du vertrittst.{% endblock %}
+{% block page %}
+<div class="flex flex-col gap-6">
+<section class="card bg-base-100 shadow-sm" aria-labelledby="h-offen"><div class="card-body">
+  <h2 class="card-title" id="h-offen">Noch bestätigen</h2>
+  {% if pending %}
+  <ul class="list">
+    {% for row, minutes, locked in pending %}
+    <li class="list-row items-center px-0">
+      <div class="list-col-grow">
+        <a class="link link-hover font-semibold" href="{% url 'occurrence_detail' row.occurrence.pk %}">{{ row.occurrence.event.title }}</a>
+        <div class="text-sm text-base-content/70">{{ row.occurrence.starts_at|date:"D, d.m.Y, H:i" }}–{{ row.occurrence.ends_at|date:"H:i" }} · {{ row.function.name }}{% if several %} · {{ row.person.display_name }}{% endif %}</div>
+      </div>
+      {% if locked %}<span class="badge badge-ghost badge-sm">gesperrt</span>{% else %}
+      <form method="post" action="{% url 'occurrence_hours' row.occurrence.pk %}" class="flex flex-wrap items-end gap-2 max-sm:list-col-wrap">{% csrf_token %}
+        <input type="hidden" name="person" value="{{ row.person_id }}">
+        <input type="hidden" name="next" value="{{ request.get_full_path }}">
+        <label class="flex flex-col gap-1" for="minuten-{{ row.pk }}"><span class="text-sm">Minuten</span>
+          <input class="input w-24" type="number" min="1" max="1440" id="minuten-{{ row.pk }}" name="minutes" value="{{ minutes }}" required>
+        </label>
+        <button type="submit" class="btn btn-primary btn-sm">Bestätigen</button>
+      </form>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="text-base-content/70">Keine offenen Bestätigungen.</p>{% endif %}
+</div></section>
+
+{% for entry in persons %}
+<div class="flex flex-col gap-4">
+  <div class="flex flex-col gap-1">
+    <h2 class="text-xl font-semibold">{% if several %}{{ entry.person.display_name }}{% else %}Abrechnungen{% endif %}</h2>
+    {% if allowance is not None and entry.year_total is not None %}
+    <p>Bisher abgerechnet {{ entry.year_total|euro }} von {{ allowance|euro }} <span class="text-sm text-base-content/70">(Freibetrag im Kalenderjahr, eingereichte und freigegebene Abrechnungen)</span></p>
+    {% endif %}
+  </div>
+  {% for view in entry.months %}
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-monat-{{ entry.person.pk }}-{{ view.scope }}-{{ view.month|date:'Y-m' }}"><div class="card-body gap-4">
+    <div class="flex flex-wrap items-center gap-2">
+      <h3 class="card-title" id="h-monat-{{ entry.person.pk }}-{{ view.scope }}-{{ view.month|date:'Y-m' }}">{{ view.month|date:"F Y" }} · {{ view.department|organizer_name }}</h3>
+      {% if not view.claim %}<span class="badge badge-ghost">offen</span>
+      {% elif view.claim.status == "returned" %}<span class="badge badge-soft badge-error">zurückgegeben</span>
+      {% else %}<span class="badge badge-ghost">{{ view.claim.get_status_display }}</span>{% endif %}
+      {% if view.claim.corrected_from %}<span class="badge badge-ghost">korrigiert</span>{% endif %}
+      {% if view.claim.is_late %}<span class="badge badge-soft badge-error">verspätet</span>{% endif %}
+    </div>
+
+    {% if view.claim.status == "returned" and view.claim.feedback %}
+    <div role="alert" class="alert alert-soft alert-error"><i class="bi bi-arrow-return-left" aria-hidden="true"></i><span>Rückmeldung: {{ view.claim.feedback }}</span></div>
+    {% endif %}
+
+    <dl class="grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-4">
+      <div><dt class="text-base-content/70">Stunden</dt><dd class="font-semibold">{{ view.total_minutes|duration }}</dd></div>
+      <div><dt class="text-base-content/70">Betrag</dt><dd class="font-semibold">{{ view.total_amount|euro }}</dd></div>
+      {% if view.deadline %}<div><dt class="text-base-content/70">Frist</dt><dd>{{ view.deadline|date:"d.m.Y" }}</dd></div>{% endif %}
+      {% if view.claim %}<div><dt class="text-base-content/70">Eingereicht</dt><dd>{{ view.claim.submitted_at|date:"d.m.Y" }}{% if view.claim.submitted_by_name %} von {{ view.claim.submitted_by_name }}{% endif %}</dd></div>{% endif %}
+    </dl>
+
+    {% if view.overview %}
+    <div class="overflow-x-auto">
+      <table class="table table-sm">
+        <caption class="sr-only">Übersicht je Funktion und Satz</caption>
+        <thead><tr><th scope="col">Funktion</th><th scope="col" class="text-right">Satz</th><th scope="col" class="text-right">Stunden</th><th scope="col" class="text-right">Betrag</th></tr></thead>
+        <tbody>
+          {% for row in view.overview %}
+          <tr><th scope="row" class="font-normal">{{ row.function_name }}</th><td class="text-right">{{ row.rate|euro }}</td><td class="text-right">{{ row.minutes|duration }}</td><td class="text-right">{{ row.amount|euro }}</td></tr>
+          {% endfor %}
+        </tbody>
+        <tfoot><tr><th scope="row">Summe</th><td></td><td class="text-right">{{ view.total_minutes|duration }}</td><td class="text-right">{{ view.total_amount|euro }}</td></tr></tfoot>
+      </table>
+    </div>
+    {% endif %}
+
+    {% if view.lines %}
+    <details class="collapse collapse-arrow bg-base-200">
+      <summary class="collapse-title font-semibold">Einsätze ({{ view.lines|length }})</summary>
+      <div class="collapse-content">
+        <ul class="list">
+          {% for line in view.lines %}
+          <li class="list-row items-center px-0">
+            <div class="list-col-grow">
+              <div class="font-semibold">{{ line.event_title }}</div>
+              <div class="text-sm text-base-content/70">{{ line.starts_at|date:"D, d.m.Y, H:i" }}–{{ line.ends_at|date:"H:i" }} · {{ line.function_name }} · {{ line.minutes|duration }} Std. · {% if line.amount is not None %}{{ line.amount|euro }}{% else %}<span class="badge badge-soft badge-error badge-sm">kein Satz</span>{% endif %}</div>
+            </div>
+            {% if view.is_open and line.participation %}
+            <form method="post" action="{% url 'occurrence_hours' line.participation.occurrence_id %}" class="flex flex-wrap items-end gap-2 max-sm:list-col-wrap">{% csrf_token %}
+              <input type="hidden" name="person" value="{{ line.participation.person_id }}">
+              <input type="hidden" name="next" value="{{ request.get_full_path }}">
+              <label class="flex flex-col gap-1" for="anpassen-{{ line.participation.pk }}"><span class="text-sm">Minuten</span>
+                <input class="input input-sm w-24" type="number" min="1" max="1440" id="anpassen-{{ line.participation.pk }}" name="minutes" value="{{ line.minutes }}">
+              </label>
+              <button type="submit" name="action" value="adjust" class="btn btn-ghost btn-sm">Anpassen</button>
+              <button type="submit" name="action" value="unconfirm" class="btn btn-ghost btn-sm">Zurücknehmen</button>
+            </form>
+            {% endif %}
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+    </details>
+    {% endif %}
+
+    {% if view.is_open %}
+    {% if view.missing_rates %}
+    <div role="alert" class="alert alert-soft alert-error"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i><span>{{ view.missing_text }}</span></div>
+    {% endif %}
+    {% if view.can_submit %}
+    <form method="post" action="{% url 'billing_claim_submit' %}">{% csrf_token %}
+      <input type="hidden" name="person" value="{{ entry.person.pk }}">
+      <input type="hidden" name="scope" value="{{ view.scope }}">
+      <input type="hidden" name="monat" value="{{ view.month|date:'Y-m' }}">
+      <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-send" aria-hidden="true"></i> Einreichen</button>
+    </form>
+    {% elif view.reason != view.missing_text %}
+    <p class="text-sm text-base-content/70">{{ view.reason }}</p>
+    {% endif %}
+    {% endif %}
+  </div></section>
+  {% endfor %}
+</div>
+{% empty %}
+<p class="text-base-content/70">Keine Abrechnungen. Sobald du Stunden für abrechnungsrelevante Funktionen bestätigt hast, erscheinen sie hier.</p>
+{% endfor %}
+</div>
+{% endblock %}

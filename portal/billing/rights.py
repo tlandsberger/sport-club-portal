@@ -95,3 +95,23 @@ def manages_any_rates(user: Any) -> bool:
         return False
     leader = Q(kind=RoleKind.CLUB_HEAD) | Q(kind=RoleKind.DEPARTMENT_HEAD, department__is_active=True)
     return RoleAssignment.objects.filter(leader, person=own).exists()
+
+
+# Abrechnungen
+
+
+def can_submit(user: Any, person: Person) -> bool:
+    """Einreichen: die Person selbst oder ihr Vertreter (wie Stunden bestätigen)."""
+    own = rights.person_of(user)
+    if own is None:
+        return False
+    return own.pk == person.pk or Representation.objects.filter(representative=own, represented=person).exists()
+
+
+def can_review(user: Any, department: Department | None) -> bool:
+    """Leiter des Veranstalters bzw. Vereinsleiter (sehen Abrechnungen des Veranstalters; Administratoren nie)."""
+    if rights.person_of(user) is None:
+        return False
+    if rights.is_club_head(user):
+        return True
+    return department is not None and rights.led_departments(user).filter(pk=department.pk).exists()

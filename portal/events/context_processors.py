@@ -12,7 +12,7 @@ from portal.people import rights
 
 def events(request: HttpRequest) -> dict[str, Any]:
     """Menüpunkte (``portal.core.navigation``): „Veranstaltungen“ für Abteilungen (der Verein über
-    ``can_manage_club``), „Tagesplan“ für Übungsleiter, „Meine Stunden“ auch für ihre Vertreter; erst bei Bedarf
+    ``can_manage_club``), „Tagesplan“ für Übungsleiter, „Meine Abrechnung“ auch für ihre Vertreter; erst bei Bedarf
     berechnet."""
     user: Any = getattr(request, "user", None)
 

@@ -1,6 +1,9 @@
-"""Seite „Stundensätze“ je Veranstalter (Spec 5.1). Rechte über ``rights``, Änderungen über ``rates``."""
+"""Seiten „Stundensätze“ je Veranstalter (Spec 5.1) und „Meine Abrechnung“ (Spec 5.5). Rechte über ``rights``,
+Änderungen über ``rates`` und ``services``."""
 
 from __future__ import annotations
+
+from datetime import date
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -8,13 +11,15 @@ from django.core.exceptions import PermissionDenied
 from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import dateformat
 from django.views.decorators.http import require_POST
 
 from portal.club.models import Department
-from portal.events import organizers
+from portal.events import organizers, trainers
 from portal.people import rights as people_rights
+from portal.people.models import Person
 
-from . import rates, rights
+from . import rates, rights, services
 from .forms import RateForm
 from .models import HourlyRate
 
@@ -106,3 +111,71 @@ def rate_delete(request: HttpRequest, scope: str, pk: int) -> HttpResponse:
     else:
         messages.success(request, f"Satz für {rate.person.display_name} ab {rate.valid_from:%d.%m.%Y} gelöscht.")
     return redirect(url)
+
+
+# Meine Abrechnung
+
+
+@login_required
+def my_claims(request: HttpRequest) -> HttpResponse:
+    """„Meine Abrechnung“: oben „Noch bestätigen“, darunter je eigener und vertretener Person die Monate je
+    Veranstalter mit Einreichen und (mit Freibetrag) der Jahressumme."""
+    pending = trainers.open_confirmations(request.user)
+    persons = services.my_claims(request.user)
+    return render(
+        request,
+        "billing/my_claims.html",
+        {
+            "pending": [
+                (row, trainers.default_minutes(row.occurrence), trainers.locked_reason(row)) for row in pending
+            ],
+            "persons": persons,
+            "allowance": services.allowance(),
+            "several": len({row.person_id for row in pending} | {entry.person.pk for entry in persons}) > 1,
+        },
+    )
+
+
+def claim_organizer(scope: str) -> Department | None:
+    """Veranstalter einer Abrechnung aus der URL bzw. dem Formular: ``verein`` oder die ID einer Abteilung, auch einer
+    deaktivierten (Abrechnungen aus der Zeit davor); Unbekanntes → 404."""
+    if scope == organizers.CLUB_SCOPE:
+        return None
+    if scope.isascii() and scope.isdigit():
+        department = Department.objects.filter(pk=int(scope)).first()
+        if department is not None:
+            return department
+    raise Http404
+
+
+def _month_param(value: str) -> date:
+    year, _, month = value.partition("-")
+    if not (year.isascii() and year.isdigit() and month.isascii() and month.isdigit()):
+        raise Http404
+    try:
+        return date(int(year), int(month), 1)
+    except ValueError:
+        raise Http404 from None
+
+
+@login_required
+@require_POST
+def claim_submit(request: HttpRequest) -> HttpResponse:
+    """Monat einreichen: die Person selbst oder ihr Vertreter. Leiter des Veranstalters sehen die Abrechnungen, reichen
+    aber nicht ein (403, wenn sie die Person sehen); für alle anderen gibt es sie nicht (404)."""
+    person = get_object_or_404(Person, pk=_int(request.POST.get("person", "")) or 0)
+    department = claim_organizer(request.POST.get("scope", ""))
+    month = _month_param(request.POST.get("monat", ""))
+    if not rights.can_submit(request.user, person):
+        if rights.can_review(request.user, department) and people_rights.can_view_person(request.user, person):
+            raise PermissionDenied
+        raise Http404
+    try:
+        services.submit(person, department, month, request.user)
+    except services.BillingError as problem:
+        messages.error(request, str(problem))
+    else:
+        messages.success(
+            request, f"Abrechnung für {dateformat.format(month, 'F Y')} von {person.display_name} eingereicht."
+        )
+    return redirect("my_claims")

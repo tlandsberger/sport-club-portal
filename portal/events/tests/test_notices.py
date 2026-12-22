@@ -570,7 +570,7 @@ def test_confirm_hours_after_end_and_button(turnen, run, sent, monkeypatch):
     run(notices.notify_confirm_hours)
     assert calls == []  # schon gefragte Personen werden vorab aussortiert
     confirm, adjust = sent[0]["actions"]
-    assert adjust.url == reverse("my_hours") and sent[0]["department"] == turnen
+    assert adjust.url == reverse("my_claims") and sent[0]["department"] == turnen
     assert not notifications.run_action(confirm.token(ole_user)).ok
     result = run(notifications.run_action, confirm.token(theo_user))
     assert result.ok and "60 Minuten" in result.message

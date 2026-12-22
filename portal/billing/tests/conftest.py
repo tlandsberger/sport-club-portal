@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 
 import pytest
 
-from portal.events.models import EventFunction
-from portal.events.tests.factories import member, user_of
+from portal.events import schedules
+from portal.events.models import EventFunction, Occurrence, Participation
+from portal.events.tests.factories import member, today, user_of
 from portal.people.models import RoleAssignment, RoleKind
 
 
@@ -35,13 +36,36 @@ def add(person, function, valid_from=date(2026, 1, 1), amount="15.00", by=None):
     return rates.add_rate(person, function, valid_from, Decimal(amount), by)
 
 
+def last_month() -> date:
+    """Erster des Vormonats: abgeschlossen, also einreichbar."""
+    return (today().replace(day=1) - timedelta(days=1)).replace(day=1)
+
+
+def held(event, day: date, at: time = time(18), minutes: int = 60) -> Occurrence:
+    """Termin am Tag (Ortszeit)."""
+    starts: datetime = schedules.local_datetime(day, at)
+    return Occurrence.objects.create(event=event, starts_at=starts, ends_at=starts + timedelta(minutes=minutes))
+
+
+def worked(occurrence, person, function, minutes: int | None = 60, **fields) -> Participation:
+    """Einsatz mit Funktion; mit ``minutes`` bestätigt, mit ``None`` unbestätigt."""
+    confirmed = occurrence.starts_at if minutes is not None else None
+    return Participation.objects.create(
+        occurrence=occurrence, person=person, function=function, minutes=minutes, confirmed_at=confirmed, **fields
+    )
+
+
 @pytest.fixture(autouse=True)
 def _billing_checks():
-    """Die Prüfung „Funktion nur mit Satz“ ist angemeldet (Tests anderer Apps setzen die Anmeldungen zurück)."""
-    from portal.billing import rates
-    from portal.events import trainers
+    """Prüfung „Funktion nur mit Satz“ und Sperre sind angemeldet (Tests anderer Apps setzen die Anmeldungen
+    zurück)."""
+    from portal.billing import rates, services
+    from portal.events import locks, trainers
 
     saved = trainers.snapshot_function_checks()
+    saved_locks = locks.snapshot()
     trainers.register_function_check(rates.function_check)
+    locks.register_lock(services.lock_reason)
     yield
     trainers.restore_function_checks(saved)
+    locks.restore(saved_locks)

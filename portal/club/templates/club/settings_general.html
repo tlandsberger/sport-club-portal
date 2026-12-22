@@ -13,4 +13,13 @@
     {{ form }}
   </form>
 </div></div>
+<section class="card bg-base-100 shadow-sm mt-6" aria-labelledby="h-abrechnung"><div class="card-body">
+  <h2 class="card-title" id="h-abrechnung">Abrechnung</h2>
+  <p class="text-sm text-base-content/70">Frist für das Einreichen der Abrechnungen und Freibetrag der Übungsleiter. Ändern können sie Vereinsadministrator und Vereinsleiter.</p>
+  <form method="post" class="flex flex-col gap-2" novalidate>{% csrf_token %}
+    <input type="hidden" name="abschnitt" value="abrechnung">
+    {{ billing_form }}
+    {% if can_edit_billing %}<div><button type="submit" class="btn btn-outline btn-sm">Frist und Freibetrag speichern</button></div>{% endif %}
+  </form>
+</div></section>
 {% endblock %}

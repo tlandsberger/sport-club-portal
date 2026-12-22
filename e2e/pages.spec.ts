@@ -123,7 +123,7 @@ async function eventAdminPages(page: Page): Promise<Entry[]> {
   ];
 }
 
-/** Termine aus Sicht eines Übungsleiters: Übertragen, Austragen-Rückfrage, Meine Stunden, Tagesplan. */
+/** Termine aus Sicht eines Übungsleiters: Übertragen, Austragen-Rückfrage, Meine Abrechnung, Tagesplan. */
 async function trainerPages(page: Page): Promise<Entry[]> {
   await page.goto("/termine/");
   const occurrence = await hrefOf(page.getByRole("link", { name: "Lauftraining", exact: true }));
@@ -138,7 +138,7 @@ async function trainerPages(page: Page): Promise<Entry[]> {
     { path: occurrence, heading: "Lauftraining" },
     { path: handOver, heading: "Funktion übertragen" },
     { path: withdraw, heading: "Mich austragen" },
-    { path: "/stunden/", heading: "Meine Stunden" },
+    { path: "/abrechnung/", heading: "Meine Abrechnung" },
     { path: `/tagesplan/?tag=${day}`, heading: "Tagesplan" },
     { path: "/hilfe/uebungsleiter/", heading: "Übungsleiter" },
   ];

@@ -21,21 +21,25 @@ test("Übungsleiter trägt sich ein und überträgt die Funktion", async ({ brow
   await context.close();
 });
 
-test("Übungsleiter bestätigt Stunden und sieht sie unter „Meine Stunden“", async ({ browser }) => {
+test("Übungsleiter bestätigt Stunden und sieht sie unter „Meine Abrechnung“", async ({ browser }) => {
   const { context, page } = await signedIn(browser, DEMO.athleticsTrainer);
+  // Der alte Pfad „Meine Stunden“ leitet weiter.
   await page.goto("/stunden/");
-  const open = page.getByRole("region", { name: "Stunden bestätigen" });
+  await expect(page).toHaveURL(/\/abrechnung\/$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Meine Abrechnung" })).toBeVisible();
+  const open = page.getByRole("region", { name: "Noch bestätigen" });
   const day = await isoDate(open.getByRole("listitem"));
   await open.getByRole("button", { name: "Bestätigen", exact: true }).click();
   await expect(page.getByText("Stunden bestätigt.", { exact: true })).toBeVisible();
   await expect(open.getByText("Keine offenen Bestätigungen.")).toBeVisible();
 
-  // Der Monat des Termins; kurz nach Monatsbeginn liegt er vor dem aktuellen
-  await page.goto(`/stunden/?monat=${day.slice(0, 7)}`);
+  // Der Monat des Termins: Einsätze aufklappen, der bestätigte Termin steht mit 1:30 Std. darin.
   const [year, month, date] = day.split("-");
-  const confirmed = page.getByRole("region", { name: /^Bestätigt im/ });
-  await expect(confirmed.getByRole("listitem").filter({ hasText: `${date}.${month}.${year}` })).toContainText("1:30 Std.");
-  await expect(confirmed.getByText(/^Summe:/)).toBeVisible();
+  const shown = `${date}.${month}.${year}`;
+  const card = page.getByRole("region").filter({ has: page.getByText(shown) }).last();
+  await card.getByText(/^Einsätze \(\d+\)$/).click();
+  await expect(card.getByRole("listitem").filter({ hasText: shown })).toContainText("1:30 Std.");
+  await expect(card.getByRole("rowheader", { name: "Summe" })).toBeVisible();
   await context.close();
 });
 

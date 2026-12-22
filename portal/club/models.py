@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import base64
 import hashlib
+from decimal import Decimal
 from typing import Any
 
 from cryptography.fernet import Fernet, InvalidToken
 from django.conf import settings
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
 
@@ -63,6 +65,25 @@ class Club(Branding):
     guest_privacy_text = models.TextField("Datenschutzhinweis für Gäste", blank=True)
     app_icon = models.FileField("App-Icon", upload_to="branding/", null=True, blank=True)
     branding_version = models.PositiveIntegerField("Branding-Version", default=1)
+    # Abrechnung (Etappe 3): Frist „Tag des n-ten Folgemonats“ (beide leer = keine Frist), Freibetrag (leer = keine
+    # Anzeige).
+    billing_deadline_day = models.PositiveSmallIntegerField(
+        "Frist für Abrechnungen: Tag", null=True, blank=True, validators=[MinValueValidator(1), MaxValueValidator(28)]
+    )
+    billing_deadline_months = models.PositiveSmallIntegerField(
+        "Frist für Abrechnungen: Folgemonate",
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(1), MaxValueValidator(12)],
+    )
+    tax_free_allowance = models.DecimalField(
+        "Freibetrag (€ im Jahr)",
+        max_digits=9,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(Decimal("0.01"))],
+    )
 
     class Meta:
         verbose_name = "Verein"
