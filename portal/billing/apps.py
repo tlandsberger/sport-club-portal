@@ -12,7 +12,7 @@ class BillingConfig(AppConfig):
         from portal.events import services as event_services
         from portal.people import demo as demo_data
 
-        from . import demo, rates, services
+        from . import demo, notices, rates, services
 
         trainers.register_function_check(rates.function_check)
         locks.register_lock(services.lock_reason)
@@ -24,3 +24,4 @@ class BillingConfig(AppConfig):
         event_services.register_function_usage(rates.function_usage)
         demo_data.register(demo.create, phase=demo.PHASE)
         club_services.register_club_warning(services.undecidable_warnings)
+        notices.register_jobs()

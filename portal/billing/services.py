@@ -8,6 +8,7 @@ Frist und Freibetrag.
   Abrechnung bekommt neue Zeilen und Summen, „verspätet“ bleibt.
 - **Freigeben und Zurückgeben** (``approve``, ``send_back``) nur über ``people.rights.can_approve``; eine freigegebene
   Abrechnung zurückgeben merkt sich das Datum der ersetzten Freigabe (``corrected_from``).
+- **Benachrichtigungen** (``notices``): Einreichen, Freigeben und Zurückgeben melden sich nach dem Commit.
 - **Sperre** (``lock_reason``, bei ``events.locks.register_lock`` angemeldet): Eingereicht oder freigegeben sperrt den
   Monat der Person beim Veranstalter für Teilnahmen mit abrechnungsrelevanter Funktion.
 """
@@ -42,15 +43,18 @@ __all__ = [
     "MonthLine",
     "MonthView",
     "OverviewRow",
+    "add_months",
     "amount_for",
     "approve",
     "claim_queryset",
     "claim_view",
+    "current_club",
     "deadline",
     "export_person",
     "lock_reason",
     "month_of",
     "months_for",
+    "open_organizers",
     "organizer_months",
     "send_back",
     "submit",
@@ -73,22 +77,22 @@ def month_of(occurrence: Occurrence) -> date:
     return timezone.localdate(occurrence.starts_at).replace(day=1)
 
 
-def _add_months(month: date, count: int) -> date:
+def add_months(month: date, count: int) -> date:
     index = month.year * 12 + month.month - 1 + count
     return date(index // 12, index % 12 + 1, 1)
 
 
-def _club() -> Club | None:
+def current_club() -> Club | None:
     return Club.objects.filter(pk=1).first()
 
 
 def deadline(month: date, club: Club | None = None) -> date | None:
     """Frist für den Monat: Tag ``billing_deadline_day`` im ``billing_deadline_months``-ten Folgemonat (Januar, Tag 5,
     3 Monate → 5. April); ohne Einstellung ``None``."""
-    club = club if club is not None else _club()
+    club = club if club is not None else current_club()
     if club is None or not club.billing_deadline_day or not club.billing_deadline_months:
         return None
-    return _add_months(month, club.billing_deadline_months).replace(day=club.billing_deadline_day)
+    return add_months(month, club.billing_deadline_months).replace(day=club.billing_deadline_day)
 
 
 def amount_for(minutes: int, rate: Decimal) -> Decimal:
@@ -174,7 +178,7 @@ def _in_month(rows: Any, department: Department | None, month: date) -> Any:
     return rows.filter(
         occurrence__event__department=department,
         occurrence__starts_at__gte=_start(month),
-        occurrence__starts_at__lt=_start(_add_months(month, 1)),
+        occurrence__starts_at__lt=_start(add_months(month, 1)),
     )
 
 
@@ -262,7 +266,7 @@ def _fill(view: MonthView, today: date) -> MonthView:
         for line in view.lines
         if line.rate is None
     ]
-    following = _add_months(view.month, 1)
+    following = add_months(view.month, 1)
     if today < following:
         view.reason = f"Einreichen geht ab dem {following:%d.%m.%Y}."
     elif view.unconfirmed:
@@ -279,7 +283,7 @@ def months_for(person: Person, today: date | None = None) -> list[MonthView]:
     """Offene und eingereichte Monate der Person je Veranstalter, neueste zuerst (bei gleichem Monat der Verein vor den
     Abteilungen nach Namen). Feste Zahl Abfragen."""
     today = today or timezone.localdate()
-    club = _club()
+    club = current_club()
     confirmed = _confirmed(_billable_rows(person))
     unconfirmed = _unconfirmed(_billable_rows(person))
     claims = list(
@@ -335,7 +339,7 @@ def month_view(person: Person, department: Department | None, month: date, today
     if view.is_open:
         rows = _confirmed(_in_month(_billable_rows(person), department, month))
         function_ids = {row.function_id for row in rows if row.function_id}
-        found = rates_for([person.pk], function_ids, _add_months(month, 1)) if function_ids else {}
+        found = rates_for([person.pk], function_ids, add_months(month, 1)) if function_ids else {}
         view.lines = [_computed_line(row, found) for row in rows]
         view.unconfirmed = _unconfirmed(_in_month(_billable_rows(person), department, month))
     elif claim is not None:
@@ -343,7 +347,38 @@ def month_view(person: Person, department: Department | None, month: date, today
     return _fill(view, today)
 
 
+def open_organizers(month: date) -> list[tuple[Person, list[Department | None]]]:
+    """Personen mit bestätigten, noch nicht eingereichten Stunden im Monat, je mit ihren Veranstaltern (der Verein vor
+    den Abteilungen nach Namen); zurückgegebene Abrechnungen zählen als offen. Für die Erinnerungen, feste Zahl
+    Abfragen."""
+    rows = Participation.objects.filter(
+        function__is_billable=True,
+        status=REGISTERED,
+        confirmed_at__isnull=False,
+        occurrence__starts_at__gte=_start(month),
+        occurrence__starts_at__lt=_start(add_months(month, 1)),
+    ).values_list("person_id", "occurrence__event__department_id")
+    pending = set(rows) - set(
+        Claim.objects.filter(month=month, status__in=LOCKING_STATUSES).values_list("person_id", "department_id")
+    )
+    persons = Person.objects.in_bulk({person_id for person_id, _ in pending})
+    departments = Department.objects.in_bulk({department_id for _, department_id in pending if department_id})
+    found: dict[int, list[Department | None]] = {}
+    for person_id, department_id in pending:
+        found.setdefault(person_id, []).append(departments[department_id] if department_id else None)
+    for organizers_of in found.values():
+        organizers_of.sort(key=lambda item: (item is not None, item.name if item else ""))
+    return [(persons[person_id], found[person_id]) for person_id in sorted(found)]
+
+
 # Einreichen
+
+
+def _notices() -> Any:
+    """``notices`` baut auf den Services auf (Monate, Frist); der Import erst beim Aufruf vermeidet den Ringimport."""
+    from . import notices
+
+    return notices
 
 
 def _submit_text(claim: Claim) -> str:
@@ -427,6 +462,7 @@ def submit(person: Person, department: Department | None, month: date, by: Any, 
                 for line in view.lines
             )
             audit.log(Area.BILLING, "claim_submit", _submit_text(claim), actor=by, person_id=person.pk)
+            _notices().claim_submitted(claim)
     except IntegrityError:
         raise BillingError(ALREADY) from None
     return claim
@@ -478,6 +514,7 @@ def approve(claim: Claim, by: Any) -> None:
             notes.append("eigene Freigabe")
         text = f"{_claim_text(claim)} freigegeben" + "".join(f" ({note})" for note in notes)
         audit.log(Area.BILLING, "claim_approve", text, actor=by, person_id=claim.person_id)
+        _notices().claim_decided(claim)
 
 
 def send_back(claim: Claim, by: Any, feedback: str) -> None:
@@ -504,6 +541,7 @@ def send_back(claim: Claim, by: Any, feedback: str) -> None:
         if not Claim.objects.filter(pk=claim.pk, status=current.status).update(**fields):
             raise BillingError(NOT_DECIDABLE)
         _apply(claim, fields)
+        _notices().claim_decided(claim)
         if reopened:
             replaced = f", ersetzt die Freigabe vom {claim.corrected_from:%d.%m.%Y}" if claim.corrected_from else ""
             audit.log(
@@ -666,7 +704,7 @@ def year_total(person: Person, year: int) -> Decimal:
 
 def allowance() -> Decimal | None:
     """Freibetrag aus den Vereinseinstellungen, leer = keine Anzeige."""
-    club = _club()
+    club = current_club()
     return club.tax_free_allowance if club is not None else None
 
 
