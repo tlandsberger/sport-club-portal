@@ -21,7 +21,7 @@ sie stellt der Vereinsadministrator im Portal unter „Verein“ ein.
 | `PORTAL_TEST_MAIL_DIR` | – | `/data/mails` | **nur für Tests und E2E:** Mails als Dateien in dieses Verzeichnis (muss für das Portal beschreibbar sein; Django legt es an, wenn der übergeordnete Ordner beschreibbar ist); die Mail-Einstellungen des Vereins gelten dann nicht. In Produktion nicht setzen |
 | `PORTAL_VAPID_PUBLIC_KEY` / `PORTAL_VAPID_PRIVATE_KEY` | – | `manage.py generate_vapid_keys` | Schlüssel für Push-Benachrichtigungen; ohne sie geht alles per Mail |
 | `PORTAL_VAPID_SUBJECT` | – | `mailto:portal@example.org` | Kontakt für Push-Dienste; Standard `mailto:portal@localhost` |
-| `PORTAL_DATA_DIR` | – | `/data` | Datenbank (`portal.sqlite3`), Backups (`backups/`), hochgeladene Bilder und Anhänge (`uploads/`) und CSV-Dateien eines laufenden Imports (`imports/`, nach dem Import bzw. spätestens nach einem Tag gelöscht) |
+| `PORTAL_DATA_DIR` | – | `/data` | Datenbank (`portal.sqlite3`), Backups (`backups/`), hochgeladene Bilder, Anhänge und Nachweise (`uploads/`) und CSV-Dateien eines laufenden Imports (`imports/`, nach dem Import bzw. spätestens nach einem Tag gelöscht) |
 | `PORTAL_BACKUP_HOUR` / `PORTAL_BACKUP_KEEP_DAYS` | – | `2` / `14` | nächtliches Backup: Uhrzeit (volle Stunde) und Aufbewahrung in Tagen |
 | `PORTAL_SECURE_COOKIES` | – | `true` (ohne `PORTAL_DEBUG`) | nur für lokale Tests ohne HTTPS auf `false`; schaltet auch HSTS ein bzw. aus |
 | `PORTAL_TRUSTED_PROXIES` | – | private Netze | Reverse-Proxys, deren `X-Forwarded-For` als echte Client-IP gilt |
@@ -81,8 +81,10 @@ und kann beliebig oft geöffnet werden. Wer keinen Passkey und kein Passwort wil
   `docker exec portal python manage.py backup_db`. Geplant: Mit dem Produktions-Stack sichert ein Volume-Backup
   das ganze Volume um 02:30; bis dahin gibt es keine Sicherung außerhalb des Volumes.
 - Die Backups enthalten nur die Datenbank. Logos, App-Icon und Piktogramme liegen unter `/data/uploads/`, Anhänge von
-  Veranstaltungen unter `/data/uploads/anhaenge/`. `backup_db` sichert sie nicht, nur das Backup des ganzen Volumes.
-  Sichere deshalb das Volume. Die Datenbank sichert auch die Texte und Farben des Vereins.
+  Veranstaltungen unter `/data/uploads/anhaenge/`, Dateien zu Nachweisen unter `/data/uploads/nachweise/`. `backup_db`
+  sichert sie nicht, nur das Backup des ganzen Volumes. Sichere deshalb das Volume. Das Volume-Backup enthält damit
+  personenbezogene Dokumente; schütze es entsprechend. Die Aufbewahrungsfristen des Portals wirken nicht auf ältere
+  Backups. Die Datenbank sichert auch die Texte und Farben des Vereins.
 - Vor Migrationen: Startet ein neues Image mit offenen Datenbank-Migrationen, schreibt der Container vorher
   `portal-vor-migration-<Zeitpunkt>-<Version>.sqlite3` nach `/data/backups/`. Ohne offene Migrationen
   (normaler Neustart) entsteht keins. Sobald danach ein reguläres Backup geschrieben ist (nachts oder per
@@ -123,7 +125,7 @@ vertrauenswürdigen Netzen und setzt es sonst selbst.
 
 ## Anhänge und öffentliche Links
 
-- **Größe der Anfragen:** Anhänge dürfen 10 MB groß sein. Der Reverse-Proxy (und alles davor) muss Anfragen von
+- **Größe der Anfragen:** Anhänge und Dateien zu Nachweisen dürfen 10 MB groß sein. Der Reverse-Proxy (und alles davor) muss Anfragen von
   mindestens 10 MB plus Puffer annehmen, zum Beispiel 12 MB. Sonst scheitert das Hochladen schon dort.
 - **Adresse:** Anmeldelink, Gast-Seite, Kalender-Abo und QR-Codes enthalten `PORTAL_BASE_URL`. Stimmt sie nicht,
   führen die Links ins Leere. Wechselt die Adresse, müssen Kalender neu abonniert, Links neu verteilt und Aushänge neu

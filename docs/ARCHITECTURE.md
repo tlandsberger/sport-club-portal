@@ -36,6 +36,7 @@ Reverse-Proxy (TLS) ─▶ sport-club-portal (Docker)
 | `portal.notifications` | Push-Benachrichtigungen mit Mail als Ersatz, Empfänger über `people.services.recipients` | vorhanden |
 | `portal.events` | Veranstaltungen, Zeitpläne und Termine, Zielgruppen, Teilnahme mit Warteliste und Angaben, Funktionen der Übungsleiter mit Vertretungen und Stunden, Ferien und Feiertage, „Termine“ mit Favoriten, Benachrichtigungen, Gäste, Schnellzugang, Kalender-Abo, Anhänge, Excel-Export ([ADR 0008](adr/0008-veranstalter-und-sichtbarkeit.md)–[0014](adr/0014-schnellzugang-kalender-anhaenge-export.md)) | vorhanden |
 | `portal.billing` | Stundensätze, Abrechnungen mit Schnappschuss, Freigabe, PDF, CSV, Benachrichtigungen ([ADR 0015](adr/0015-uebungsleiterabrechnung.md)) | vorhanden |
+| `portal.compliance` | Erklärungen und Nachweise der Übungsleiter: Vorlagen mit nummerierten Versionen, Abgaben, Nachweise mit Prüfung, Führungszeugnis-Vermerk, Übersicht, Hinweise, Erinnerungen, Aufbewahrung ([ADR 0016](adr/0016-erklaerungen-und-nachweise.md)); Einwilligungen folgen in 4b | vorhanden |
 | `portal.help` | Hilfe im Portal: Kapitel je Rolle, Kontext-Links | vorhanden |
 
 Die Modelle von `club` kennen keine Personen; `people` baut auf ihnen auf, `accounts` hängt an `people`, `notifications` nutzt
@@ -74,6 +75,41 @@ nicht; `billing` meldet sich in `BillingConfig.ready` an:
 | `people.demo.register` | Demodaten: Stundensätze (Phase 1), Einsätze und Abrechnungen (Phase 3) |
 | `club.services.register_club_warning` | Warnung „niemand darf freigeben“ unter „Verein“ |
 | `core.scheduler.register_periodic` | Erinnerungen |
+
+`compliance` baut auf `billing`, `events`, `people`, `club`, `notifications` und `core` auf. Keine dieser Apps
+importiert `compliance`. Die App meldet sich in `ComplianceConfig.ready` an:
+
+| Registrierung | Zweck |
+|---|---|
+| `events.trainers.register_assign_hint` | Hinweis beim Einteilen: was fehlt |
+| `billing.services.register_submit_hint` | Hinweis beim Einreichen |
+| `events.services.register_export` | Auskunft: Tätigkeit, Erklärungen, Nachweise |
+| `people.demo.register` | Demodaten: Vorlagen und Antworten |
+| `core.scheduler.register_daily` | „zuletzt Übungsleiter am“, danach Löschjob |
+| `core.scheduler.register_periodic` | Erinnerungen |
+
+Für den Freibetrag liest `compliance` direkt aus `billing.services`. Die Menüpunkte bekommt `core.navigation` über einen
+Context-Processor.
+
+## Erklärungen und Nachweise
+
+| Modul | Aufgabe |
+|---|---|
+| `catalog.py` | Vorlagen und Versionen; beantwortete Versionen bleiben unverändert (`register_usage`) |
+| `audience.py` | wer Übungsleiter ist und bis wann er es war |
+| `status.py` | Stand je Person und Vorlage (`register_answers`) |
+| `declarations.py` | Abgeben, auf Papier erfassen, löschen, wer für wen antwortet |
+| `proofs.py` | Einreichen, erfassen, prüfen, Führungszeugnis-Vermerk, Anhänge, Prüfliste |
+| `rights.py` | wer Vorlagen pflegt und wer prüft (über `people.rights`) |
+| `overview.py` | Übersicht je Veranstalter |
+| `hints.py` | Hinweise beim Einteilen und Einreichen |
+| `notices.py` | Benachrichtigungen und Erinnerungen |
+| `retention.py` | Aufbewahrungsfristen |
+
+**Jobs:** Nachts (nach dem Backup) hält `audience.record_activity` je Person „zuletzt Übungsleiter am“ fest, danach
+löscht `retention.daily` Abgelaufenes. `notices.daily` läuft im Zeitplaner zwischen 9 und 20 Uhr (einmal am Tag),
+`notices.weekly` montags an die Prüfer. Seiten: `/nachweise/`, `/nachweise/pruefen/`, `/nachweise/uebersicht/`,
+`/vorlagen/`.
 
 ## Abrechnung
 
@@ -225,7 +261,8 @@ für den produktiven Einsatz.
 | 2a | Veranstaltungen und Termine, Zielgruppen, Teilnahme, Übungsleiter und Stunden, Favoriten, Ferien und Feiertage, Benachrichtigungen | ✅ |
 | 2b | Gäste, Schnellzugang, Kalender-Abo, Anhänge, Export | ✅ |
 | 3 | Übungsleiterabrechnung mit neuem PDF | ✅ |
-| 4 | Erklärungen und Nachweise | offen |
+| 4a | Erklärungen und Nachweise | ✅ |
+| 4b | Einwilligungen | offen |
 | 5 | Datenschutz vollständig (Auskunft, Löschjobs, Volljährigkeit), Abschluss von Hilfe und Betriebsdoku | offen |
 
 Danach, als eigener Schritt mit Freigabe des Maintainers: Produktions-Stack und Inbetriebnahme beim Verein.
