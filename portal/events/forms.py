@@ -472,6 +472,19 @@ class CancelRangeForm(forms.Form):
         return data
 
 
+class ExportForm(forms.Form):
+    layout = (("first", "last"),)
+
+    first = forms.DateField(label="Von", widget=DATE_WIDGET, required=False)
+    last = forms.DateField(label="Bis", widget=DATE_WIDGET, required=False)
+
+    def clean(self) -> dict[str, Any]:
+        data: dict[str, Any] = super().clean() or {}
+        if data.get("first") and data.get("last") and data["last"] < data["first"]:
+            self.add_error("last", "Das Ende liegt vor dem Beginn.")
+        return data
+
+
 # Zielgruppen
 
 CRITERIA_FIELDS = ("min_age", "max_age", "genders", "departments")

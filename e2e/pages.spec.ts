@@ -94,6 +94,7 @@ async function eventAdminPages(page: Page): Promise<Entry[]> {
     { path: event, heading: "Lauftraining" },
     { path: `${event}bearbeiten/`, heading: "Veranstaltung „Lauftraining“" },
     { path: `${event}absagen/`, heading: /absagen/i },
+    { path: `${event}export/`, heading: "Excel-Export" },
     { path: `${event}zeitplaene/neu/`, heading: "Zeitplan anlegen" },
     { path: scheduleTrainers.replace(/uebungsleiter\/$/, ""), heading: "Zeitplan bearbeiten" },
     { path: scheduleTrainers, heading: "Fest eingeteilte Übungsleiter" },

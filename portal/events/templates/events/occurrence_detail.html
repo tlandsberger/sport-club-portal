@@ -9,6 +9,7 @@
 {% block primary %}{% if can_lead %}<a class="btn btn-primary" href="{% url 'occurrence_edit' occurrence.pk %}"><i class="bi bi-pencil" aria-hidden="true"></i> Bearbeiten</a>{% endif %}{% endblock %}
 {% block more %}{% if can_see_participants %}
 <li><a href="{% url 'occurrence_participants' occurrence.pk %}"><i class="bi bi-person-lines-fill" aria-hidden="true"></i> Teilnehmer</a></li>
+<li><a href="{% url 'occurrence_export' occurrence.pk %}" download><i class="bi bi-file-earmark-spreadsheet" aria-hidden="true"></i> Excel-Export</a></li>
 {% endif %}{% if can_add_guest %}
 <li><a href="{% url 'occurrence_guest_add' occurrence.pk %}"><i class="bi bi-person-plus" aria-hidden="true"></i> Gast eintragen</a></li>
 {% endif %}{% if can_manage %}

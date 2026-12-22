@@ -24,7 +24,7 @@ from django.urls import reverse
 from django.utils import formats, timezone
 from django.utils.cache import add_never_cache_headers
 from django.utils.http import url_has_allowed_host_and_scheme
-from django.views.decorators.http import require_POST, require_safe
+from django.views.decorators.http import require_GET, require_POST, require_safe
 
 from portal.accounts.permissions import rights_required
 from portal.club import branding as club_branding
@@ -39,6 +39,7 @@ from . import agenda as agenda_service
 from . import (
     attachments,
     closures,
+    export,
     guests,
     organizers,
     participants,
@@ -62,6 +63,7 @@ from .forms import (
     EventFunctionForm,
     EventQuestionForm,
     EventTypeForm,
+    ExportForm,
     GuestForm,
     GuestSelfForm,
     GuestSignupForm,
@@ -1996,3 +1998,34 @@ def occurrence_qr(request: HttpRequest, pk: int, kind: str) -> HttpResponse:
 @login_required
 def event_qr(request: HttpRequest, pk: int, kind: str) -> HttpResponse:
     return _qr_response(request, _event(request, pk), kind)
+
+
+# Excel-Export
+
+
+def _xlsx_response(content: bytes, filename: str) -> HttpResponse:
+    response = HttpResponse(content, content_type=export.CONTENT_TYPE)
+    response["Content-Disposition"] = f'attachment; filename="{filename}"'
+    response["Cache-Control"] = "private, no-store"
+    return response
+
+
+@login_required
+@require_GET
+def occurrence_export(request: HttpRequest, pk: int) -> HttpResponse:
+    occurrence = _participants_occurrence(request, pk)
+    content = export.occurrence_xlsx(occurrence)
+    export.log_occurrence_export(occurrence, request.user)
+    return _xlsx_response(content, export.occurrence_filename(occurrence))
+
+
+@login_required
+def event_export(request: HttpRequest, pk: int) -> HttpResponse:
+    event = _event(request, pk)
+    form = ExportForm(request.POST if request.method == "POST" else None)
+    if request.method == "POST" and form.is_valid():
+        first, last = form.cleaned_data["first"], form.cleaned_data["last"]
+        content = export.event_xlsx(event, first, last)
+        export.log_event_export(event, first, last, request.user)
+        return _xlsx_response(content, export.event_filename(event))
+    return render(request, "events/event_export.html", {"form": form, "event": event})

@@ -12,6 +12,7 @@
 <li><a href="{% url 'schedule_create' event.pk %}"><i class="bi bi-arrow-repeat" aria-hidden="true"></i> Zeitplan anlegen</a></li>
 <li><a href="{% url 'event_questions' event.pk %}"><i class="bi bi-ui-checks" aria-hidden="true"></i> Angaben bei der Anmeldung</a></li>
 <li><a href="{% url 'event_cancel_range' event.pk %}"><i class="bi bi-calendar-x" aria-hidden="true"></i> Zeitraum absagen</a></li>
+<li><a href="{% url 'event_export' event.pk %}"><i class="bi bi-file-earmark-spreadsheet" aria-hidden="true"></i> Excel-Export</a></li>
 <li><button type="submit" form="veranstaltung-loeschen" class="text-error"><i class="bi bi-trash" aria-hidden="true"></i> Löschen</button></li>
 {% endif %}{% endblock %}
 {% block more_forms %}{% if can_manage %}

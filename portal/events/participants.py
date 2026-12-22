@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import timedelta
 from typing import Any
@@ -21,7 +22,7 @@ from portal.people import fields as people_fields
 from portal.people import rights
 from portal.people.models import DepartmentProfile, FieldDefinition, Person, Representation
 
-from .models import INACTIVE_STATUSES, GuestProfile, Occurrence, Participation, ParticipationStatus
+from .models import INACTIVE_STATUSES, Event, GuestProfile, Occurrence, Participation, ParticipationStatus
 from .targeting import CRITERIA_TYPES
 
 TRAINER_DAYS = 14
@@ -82,6 +83,8 @@ class Participant:
     phone: str
     answers: list[tuple[str, str]] = field(default_factory=list)
     fields: list[tuple[str, str]] = field(default_factory=list)
+    # Dieselben Werte wie ``fields``, je Feld-ID (für Spalten im Export).
+    values: dict[int, str] = field(default_factory=dict)
     contacts: list[tuple[str, str]] = field(default_factory=list)
     guest: bool = False
     guest_editable: bool = False
@@ -104,9 +107,26 @@ def _sort_key(participation: Participation) -> tuple[Any, ...]:
     return (2, 0, participation.registered_at, participation.pk, 0)
 
 
+def criteria_fields(department_id: int | None) -> list[FieldDefinition]:
+    """Kriterien-Felder des Veranstalters, die die Teilnehmerliste zeigt; beim Verein keine."""
+    if department_id is None:
+        return []
+    return list(
+        FieldDefinition.objects.filter(
+            department_id=department_id, is_active=True, type__in=CRITERIA_TYPES
+        ).prefetch_related("options")
+    )
+
+
 def participants(occurrence: Occurrence) -> list[Participant]:
     """Angemeldete und Warteliste mit Angaben, Kriterien-Feldern des Veranstalters und Notfallkontakt; feste Zahl
     Abfragen."""
+    return participants_by_occurrence(occurrence.event, [occurrence]).get(occurrence.pk, [])
+
+
+def participants_by_occurrence(event: Event, occurrences: Sequence[Occurrence]) -> dict[int, list[Participant]]:
+    """Wie ``participants`` für mehrere Termine einer Veranstaltung, je Termin-ID; feste Zahl Abfragen, egal wie viele
+    Termine."""
     from . import guests, registration
 
     representatives = Prefetch(
@@ -116,36 +136,35 @@ def participants(occurrence: Occurrence) -> list[Participant]:
         ),
     )
     rows = sorted(
-        Participation.objects.filter(occurrence_id=occurrence.pk)
+        Participation.objects.filter(occurrence_id__in=[occurrence.pk for occurrence in occurrences])
         .exclude(status__in=INACTIVE_STATUSES)
         .select_related("person", "function", "occurrence")
         .prefetch_related(representatives),
         key=_sort_key,
     )
-    department_id = occurrence.event.department_id
-    criteria: list[FieldDefinition] = []
+    department_id = event.department_id
+    criteria = criteria_fields(department_id) if rows else []
     profiles: dict[int, dict[str, Any]] = {}
-    if department_id is not None and rows:
-        criteria = list(
-            FieldDefinition.objects.filter(
-                department_id=department_id, is_active=True, type__in=CRITERIA_TYPES
-            ).prefetch_related("options")
-        )
-        if criteria:
-            for person_id, values in DepartmentProfile.objects.filter(
-                department_id=department_id, person_id__in=[row.person_id for row in rows]
-            ).values_list("person_id", "values"):
-                profiles[person_id] = values if isinstance(values, dict) else {}
+    if criteria and department_id is not None:
+        for person_id, values in DepartmentProfile.objects.filter(
+            department_id=department_id, person_id__in=[row.person_id for row in rows]
+        ).values_list("person_id", "values"):
+            profiles[person_id] = values if isinstance(values, dict) else {}
     sources = registration.answer_sources(rows)
     person_ids = [row.person_id for row in rows]
     guest_profiles = {item.person_id: item for item in GuestProfile.objects.filter(person_id__in=person_ids)}
     editable = guests.editable_ids(guest_profiles) if guest_profiles else set()
-    result = []
+    result: dict[int, list[Participant]] = {}
     for row in rows:
         person = row.person
         values = profiles.get(person.pk, {})
         guest = guest_profiles.get(person.pk)
-        result.append(
+        shown = [
+            (definition, people_fields.display_value(definition, values[definition.key]))
+            for definition in criteria
+            if values.get(definition.key) is not None
+        ]
+        result.setdefault(row.occurrence_id, []).append(
             Participant(
                 participation=row,
                 name=person.display_name,
@@ -157,11 +176,8 @@ def participants(occurrence: Occurrence) -> list[Participant]:
                 exception=row.exception_by_id is not None,
                 phone=person.phone,
                 answers=registration.answer_texts(row, sources),
-                fields=[
-                    (definition.label, people_fields.display_value(definition, values[definition.key]))
-                    for definition in criteria
-                    if values.get(definition.key) is not None
-                ],
+                fields=[(definition.label, text) for definition, text in shown],
+                values={definition.pk: text for definition, text in shown},
                 contacts=[
                     (link.representative.display_name, link.representative.phone or link.representative.email)
                     for link in person.representatives.all()
