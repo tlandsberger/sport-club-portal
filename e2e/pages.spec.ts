@@ -132,6 +132,8 @@ async function trainerPages(page: Page): Promise<Entry[]> {
   const name = DEMO.athleticsTrainer.name;
   const handOver = await hrefOf(page.getByRole("link", { name: `Funktion von ${name} übertragen` }));
   const withdraw = await hrefOf(page.getByRole("link", { name: `${name} austragen` }));
+  await page.goto("/abrechnung/");
+  const claim = await hrefOf(page.getByRole("link", { name: /^Abrechnung ansehen/ }));
   return [
     { path: "/termine/", heading: "Termine" },
     { path: "/termine/?ansicht=favoriten", heading: "Termine" },
@@ -139,6 +141,7 @@ async function trainerPages(page: Page): Promise<Entry[]> {
     { path: handOver, heading: "Funktion übertragen" },
     { path: withdraw, heading: "Mich austragen" },
     { path: "/abrechnung/", heading: "Meine Abrechnung" },
+    { path: claim, heading: /^Abrechnung / },
     { path: `/tagesplan/?tag=${day}`, heading: "Tagesplan" },
     { path: "/hilfe/uebungsleiter/", heading: "Übungsleiter" },
   ];
@@ -157,18 +160,20 @@ async function memberPages(page: Page): Promise<Entry[]> {
   ];
 }
 
-/** Stundensätze, Abrechnungen und Prüfansicht (Vormonat) aus Sicht der Abteilungsleiterin Leichtathletik
- * (Menüpunkte führen zur eigenen Abteilung). */
+/** Stundensätze, Abrechnungen, Prüfansicht (Monat mit eingereichter Abrechnung) und eine Abrechnung aus Sicht der
+ * Abteilungsleiterin Leichtathletik (Menüpunkte führen zur eigenen Abteilung). */
 async function ratePages(page: Page): Promise<Entry[]> {
   await page.goto("/abrechnungen/");
   const claims = new URL(page.url()).pathname;
-  const now = new Date();
-  const previous = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-  const month = `${previous.getFullYear()}-${String(previous.getMonth() + 1).padStart(2, "0")}`;
+  const submitted = page.getByRole("listitem").filter({ hasText: "eingereicht" });
+  const review = await hrefOf(submitted.getByRole("link", { name: /^Prüfansicht / }));
+  await page.goto(review);
+  const claim = await hrefOf(page.getByRole("link", { name: DEMO.athleticsTrainer.name, exact: true }));
   return [
     { path: "/stundensaetze/", heading: "Stundensätze – Leichtathletik" },
     { path: claims, heading: "Abrechnungen – Leichtathletik" },
-    { path: `${claims}${month}/`, heading: /^Prüfansicht / },
+    { path: review, heading: /^Prüfansicht / },
+    { path: claim, heading: /^Abrechnung / },
   ];
 }
 

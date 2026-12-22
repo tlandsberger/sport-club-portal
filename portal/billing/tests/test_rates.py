@@ -292,3 +292,31 @@ def test_delete_dialog_title(turnen, users):
     text = response.content.decode()
     assert "Stundensatz vom 01.03.2026 löschen?" in text
     assert "Stundensatz „" not in text
+
+
+def test_club_head_maintains_rates_of_deactivated_department(turnen, users):
+    function = billable(turnen)
+    trainer = users["trainer"].person
+    add(trainer, function, by=users["club_head"])
+    turnen.is_active = False
+    turnen.save(update_fields=["is_active"])
+    url = reverse("billing_rates", args=[scope_of(turnen)])
+    client = client_of(users["club_head"])
+    assert client.get(url).status_code == 200
+    data = {"person": trainer.pk, "function": function.pk, "valid_from": "2026-06-01", "amount": "17,00"}
+    assert client.post(url, data).status_code == 302
+    assert HourlyRate.objects.filter(person=trainer, valid_from=date(2026, 6, 1), amount=Decimal("17.00")).exists()
+    for name in ("turnen_head", "turnen_admin"):
+        assert client_of(users[name]).get(url).status_code == 404
+        assert client_of(users[name]).post(url, data).status_code == 404
+
+
+def test_leader_pages_link_the_billing_help(turnen, users):
+    client = client_of(users["turnen_head"])
+    scope = scope_of(turnen)
+    for url in (
+        reverse("billing_rates", args=[scope]),
+        reverse("billing_claims", args=[scope]),
+        reverse("billing_review", args=[scope, "2026-01"]),
+    ):
+        assert reverse("help_chapter", args=["abrechnung"]) in client.get(url).content.decode(), url

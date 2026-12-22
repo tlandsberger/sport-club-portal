@@ -334,7 +334,7 @@ def test_closure_sync_keeps_modified_occurrence(turnen, users):
     ("name", "url_name", "chapter"),
     [
         ("trainer", "agenda", "termine"),
-        ("trainer", "my_claims", "uebungsleiter"),
+        ("trainer", "my_claims", "abrechnung"),
         ("trainer", "day_plan", "uebungsleiter"),
         ("turnen_head", "event_list", "veranstaltungen"),
     ],

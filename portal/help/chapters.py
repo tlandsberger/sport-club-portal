@@ -115,6 +115,15 @@ CHAPTERS = (
         _trainer_or_leader,
     ),
     Chapter(
+        "abrechnung",
+        "Abrechnung",
+        "bi-receipt",
+        "Für alle",
+        "Stunden einreichen, Stundensätze, Abrechnungen prüfen und freigeben.",
+        "Übungsleiter, ihre Vertreter und die Leitung",
+        _trainer_or_leader,
+    ),
+    Chapter(
         "personen",
         "Personen verwalten",
         "bi-people",

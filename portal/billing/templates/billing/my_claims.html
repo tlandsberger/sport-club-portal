@@ -1,8 +1,8 @@
 {% extends "layouts/page.html" %}
-{% load events billing help %}
+{% load static events billing help %}
 {% block title %}Meine Abrechnung{% endblock %}
 {% block heading %}Meine Abrechnung{% endblock %}
-{% block heading_extra %}{% help_link "uebungsleiter" %}{% endblock %}
+{% block heading_extra %}{% help_link "abrechnung" %}{% endblock %}
 {% block intro %}Bestätige nach dem Termin die Stunden für abrechnungsrelevante Funktionen und reiche jeden Monat je Veranstalter ab dem Ersten des Folgemonats ein – für dich und für Personen, die du vertrittst.{% endblock %}
 {% block page %}
 <div class="flex flex-col gap-6">
@@ -73,13 +73,13 @@
     <div class="overflow-x-auto">
       <table class="table table-sm">
         <caption class="sr-only">Übersicht je Funktion und Satz</caption>
-        <thead><tr><th scope="col">Funktion</th><th scope="col" class="text-right">Satz</th><th scope="col" class="text-right">Stunden</th><th scope="col" class="text-right">Betrag</th></tr></thead>
+        <thead class="text-base-content/70"><tr><th scope="col">Funktion</th><th scope="col" class="text-right">Satz</th><th scope="col" class="text-right">Stunden</th><th scope="col" class="text-right">Betrag</th></tr></thead>
         <tbody>
           {% for row in view.overview %}
           <tr><th scope="row" class="font-normal">{{ row.function_name }}</th><td class="text-right">{{ row.rate|euro }}</td><td class="text-right">{{ row.minutes|duration }}</td><td class="text-right">{{ row.amount|euro }}</td></tr>
           {% endfor %}
         </tbody>
-        <tfoot><tr><th scope="row">Summe</th><td></td><td class="text-right">{{ view.total_minutes|duration }}</td><td class="text-right">{{ view.total_amount|euro }}</td></tr></tfoot>
+        <tfoot class="text-base-content/70"><tr><th scope="row">Summe</th><td></td><td class="text-right">{{ view.total_minutes|duration }}</td><td class="text-right">{{ view.total_amount|euro }}</td></tr></tfoot>
       </table>
     </div>
     {% endif %}
@@ -151,3 +151,4 @@
 {% endfor %}
 </div>
 {% endblock %}
+{% block scripts %}<script src="{% static 'js/confirm-dialog.js' %}" defer></script>{% endblock %}

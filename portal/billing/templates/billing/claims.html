@@ -1,7 +1,8 @@
 {% extends "layouts/page.html" %}
-{% load events %}
+{% load events help %}
 {% block title %}Abrechnungen – {{ department|organizer_name }}{% endblock %}
 {% block heading %}Abrechnungen – {{ department|organizer_name }}{% endblock %}
+{% block heading_extra %}{% help_link "abrechnung" %}{% endblock %}
 {% block intro %}Monate mit eingereichten, freigegebenen und zurückgegebenen Abrechnungen. Offen zählt Übungsleiter mit bestätigten Stunden, die den Monat noch nicht eingereicht haben. In der Prüfansicht gibst du frei oder zurück.{% endblock %}
 {% block page %}
 <div class="flex flex-col gap-6">

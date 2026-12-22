@@ -35,6 +35,7 @@ Reverse-Proxy (TLS) ─▶ sport-club-portal (Docker)
 | `portal.accounts` | Benutzer (1:1 zur Person), Einladungen, Anmeldung mit allauth (Passkey, Passwort, Mail-Code), „Meine Anmeldung“, E-Mail-Adresse ändern, Einrichtung des Portals beim ersten Start (`setup.py`, `SetupCode`, Befehl `setup_code`, [ADR 0007](adr/0007-einrichtung-und-mail-versand-im-portal.md)) | vorhanden |
 | `portal.notifications` | Push-Benachrichtigungen mit Mail als Ersatz, Empfänger über `people.services.recipients` | vorhanden |
 | `portal.events` | Veranstaltungen, Zeitpläne und Termine, Zielgruppen, Teilnahme mit Warteliste und Angaben, Funktionen der Übungsleiter mit Vertretungen und Stunden, Ferien und Feiertage, „Termine“ mit Favoriten, Benachrichtigungen, Gäste, Schnellzugang, Kalender-Abo, Anhänge, Excel-Export ([ADR 0008](adr/0008-veranstalter-und-sichtbarkeit.md)–[0014](adr/0014-schnellzugang-kalender-anhaenge-export.md)) | vorhanden |
+| `portal.billing` | Stundensätze, Abrechnungen mit Schnappschuss, Freigabe, PDF, CSV, Benachrichtigungen ([ADR 0015](adr/0015-uebungsleiterabrechnung.md)) | vorhanden |
 | `portal.help` | Hilfe im Portal: Kapitel je Rolle, Kontext-Links | vorhanden |
 
 Die Modelle von `club` kennen keine Personen; `people` baut auf ihnen auf, `accounts` hängt an `people`, `notifications` nutzt
@@ -58,6 +59,35 @@ Vereinsadministratoren). Künftige Fachbereiche hängen nur über Services und M
 Personenliste der Abteilung) und `notifications.services.register_action` (Knöpfe an
 Push-Benachrichtigungen). Rechte mit Veranstalterbezug stehen in `people.rights`. Die Hilfe fragt `events` nur, wer
 Übungsleiter ist.
+
+`billing` baut auf `events`, `people`, `club`, `notifications` und `core` auf. `events` und `club` kennen `billing`
+nicht; `billing` meldet sich in `BillingConfig.ready` an:
+
+| Registrierung | Zweck |
+|---|---|
+| `events.trainers.register_function_check` | Funktion nur mit Satz |
+| `events.locks.register_lock` | Sperre des Monats |
+| `events.services.register_export` | Auskunft: Stundensätze, Abrechnungen |
+| `events.services.register_participation_reference` | Veranstaltungen mit abgerechneten Teilnahmen nicht löschen |
+| `events.services.register_function_usage` | Funktionen mit Sätzen nur deaktivieren |
+| `events.guests.register_binding` | Personen mit Satz oder Abrechnung nie automatisch löschen |
+| `people.demo.register` | Demodaten: Stundensätze (Phase 1), Einsätze und Abrechnungen (Phase 3) |
+| `club.services.register_club_warning` | Warnung „niemand darf freigeben“ unter „Verein“ |
+| `core.scheduler.register_periodic` | Erinnerungen |
+
+## Abrechnung
+
+| Modul | Aufgabe |
+|---|---|
+| `rates.py` | Stundensätze, Prüfung „Funktion nur mit Satz“ |
+| `services.py` | Monate, Einreichen, Freigeben, Zurückgeben, Zurückziehen, Sperre, Frist, Freibetrag |
+| `rights.py` | wer sieht, einreicht, freigibt und Sätze pflegt (über `people.rights`) |
+| `review.py` | Prüfansicht mit Markierungen |
+| `pdf.py`, `export.py` | PDF und CSV, beim Abruf erzeugt |
+| `notices.py` | Benachrichtigungen und Erinnerungen |
+
+**Jobs:** `notices.notify_open_months` und `notify_deadlines` laufen im Zeitplaner und senden am Ersten eines Monats ab
+9 Uhr. Seiten: `/abrechnung/`, `/abrechnungen/`, `/stundensaetze/`.
 
 ## Veranstaltungen
 
@@ -91,7 +121,7 @@ nachts beendet `guests.cleanup` die Rolle Gast 90 Tage nach dem letzten Termin. 
 (`transaction.on_commit`): Zu zurückgerollten Änderungen geht keine Nachricht raus.
 
 **Sperre:** `locks.register_lock(check)` – die Prüfung bekommt eine Teilnahme und liefert den Grund oder `None`.
-Gesperrte Teilnahmen lassen keine Änderung an Funktion, Zeit und Stunden zu. Vorgesehen für die Abrechnung.
+Gesperrte Teilnahmen lassen keine Änderung an Funktion, Zeit und Stunden zu. Genutzt von der Abrechnung.
 
 **Benachrichtigungen** gehen über `notify_person` bzw. `notify` mit dem Branding des Veranstalters:
 
@@ -194,7 +224,7 @@ für den produktiven Einsatz.
 | 1 | **Fundament:** Projektgerüst, CI/CD, Anmeldung und Einladungen, Personen und Rollen, Abteilungen mit Zeiträumen und Feldern, Vertreter, Rechte-Modul, Branding und Texte, Personenverwaltung mit CSV-Import, „Meine Daten“, Änderungsprotokoll, Push-Mechanik, Hilfe-Gerüst | ✅ |
 | 2a | Veranstaltungen und Termine, Zielgruppen, Teilnahme, Übungsleiter und Stunden, Favoriten, Ferien und Feiertage, Benachrichtigungen | ✅ |
 | 2b | Gäste, Schnellzugang, Kalender-Abo, Anhänge, Export | ✅ |
-| 3 | Übungsleiterabrechnung mit neuem PDF | offen |
+| 3 | Übungsleiterabrechnung mit neuem PDF | ✅ |
 | 4 | Erklärungen und Nachweise | offen |
 | 5 | Datenschutz vollständig (Auskunft, Löschjobs, Volljährigkeit), Abschluss von Hilfe und Betriebsdoku | offen |
 

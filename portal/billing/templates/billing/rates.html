@@ -1,8 +1,9 @@
 {% extends "layouts/page.html" %}
-{% load events page %}
+{% load static events page help %}
 {% block title %}Stundensätze – {{ department|organizer_name }}{% endblock %}
 {% block width %}wide{% endblock %}
 {% block heading %}Stundensätze – {{ department|organizer_name }}{% endblock %}
+{% block heading_extra %}{% help_link "abrechnung" %}{% endblock %}
 {% block intro %}Abrechnungsrelevante Funktionen übernimmt nur, wer am Termintag einen Satz dafür hat. Ein neuer Satz gilt ab seinem Datum; ändern lässt sich ein Satz nur durch einen neuen.{% endblock %}
 {% block primary %}{% if can_add %}<a class="btn btn-primary" href="#neuer-satz"><i class="bi bi-plus-lg" aria-hidden="true"></i> Satz hinzufügen</a>{% endif %}{% endblock %}
 {% block page %}
@@ -29,7 +30,7 @@
     </div>
     {% if row.nobody_can_edit %}
     <div class="alert alert-soft alert-error" role="alert"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
-      <span>Niemand darf die Stundensätze von {{ row.person.display_name }} pflegen. Dafür braucht es einen weiteren Abteilungsleiter, einen Vereinsleiter oder an der Rolle Abteilungsleiter die Einstellung „Darf eigene Abrechnungen freigeben“.</span>
+      <span>Niemand darf die Stundensätze von {{ row.person.display_name }} pflegen. Dafür braucht es einen weiteren Abteilungsleiter, einen Vereinsleiter oder an der Rolle Abteilungsleiter die Einstellung „Darf eigene Abrechnungen und Nachweise freigeben“.</span>
     </div>
     {% elif not row.can_edit %}
     <p class="text-sm text-base-content/70">Diese Sätze pflegt ein anderer Leiter, weil es um deine eigenen oder die einer vertretenen Person geht.</p>
@@ -37,7 +38,7 @@
     {% if row.functions %}
     <div class="overflow-x-auto">
       <table class="table">
-        <thead><tr><th scope="col">Funktion</th><th scope="col">Heute</th><th scope="col">Künftig</th><th scope="col">Verlauf</th></tr></thead>
+        <thead class="text-base-content/70"><tr><th scope="col">Funktion</th><th scope="col">Heute</th><th scope="col">Künftig</th><th scope="col">Verlauf</th></tr></thead>
         <tbody>
           {% for entry in row.functions %}
           <tr>
@@ -78,3 +79,4 @@
   {% endif %}
 </div>
 {% endblock %}
+{% block scripts %}<script src="{% static 'js/confirm-dialog.js' %}" defer></script>{% endblock %}

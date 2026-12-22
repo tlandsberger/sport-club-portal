@@ -104,7 +104,7 @@ def test_review_query_count(turnen, users, client_for, django_assert_num_queries
         assert response.status_code == 200
         counts.append(len(queries))
     assert counts[0] == counts[1], counts
-    assert counts[1] <= 35  # davon gut 20 für Rahmen und Menü
+    assert counts[1] <= 38  # davon gut 20 für Rahmen und Menü, 3 für den Hilfe-Link
 
 
 def test_review_page_rights_and_links(turnen, athletics, users, client_for):

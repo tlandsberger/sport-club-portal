@@ -23,5 +23,6 @@ class BillingConfig(AppConfig):
         guests.register_binding(rates.bound_persons)
         event_services.register_function_usage(rates.function_usage)
         demo_data.register(demo.create, phase=demo.PHASE)
+        demo_data.register(demo.create_claims, phase=demo.CLAIMS_PHASE)
         club_services.register_club_warning(services.undecidable_warnings)
         notices.register_jobs()

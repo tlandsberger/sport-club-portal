@@ -1,10 +1,11 @@
 {% extends "layouts/page.html" %}
-{% load events billing %}
+{% load events billing help %}
 {% block title %}Prüfansicht {{ month|date:"F Y" }} – {{ department|organizer_name }}{% endblock %}
 {% block width %}wide{% endblock %}
 {% block back_url %}{% url 'billing_claims' scope %}{% endblock %}
 {% block back_label %}Abrechnungen{% endblock %}
 {% block heading %}Prüfansicht {{ month|date:"F Y" }}{% endblock %}
+{% block heading_extra %}{% help_link "abrechnung" %}{% endblock %}
 {% block intro %}{{ department|organizer_name }} · Eingereichte und freigegebene Einsätze aller Übungsleiter nach Termin. Markiert ist, was du vor der Freigabe prüfen solltest.{% endblock %}
 {% block more %}{% if has_approved %}
 <li><a href="{% url 'billing_csv' scope month|date:'Y-m' %}" download><i class="bi bi-filetype-csv" aria-hidden="true"></i> CSV</a></li>
@@ -59,7 +60,7 @@
     <div class="overflow-x-auto">
       <table class="table table-sm">
         <caption class="sr-only">Einsätze am {{ group.starts_at|date:"d.m.Y" }}, {{ group.title }}</caption>
-        <thead><tr><th scope="col">Übungsleiter</th><th scope="col">Funktion</th><th scope="col" class="text-right">Stunden</th><th scope="col" class="text-right">Betrag</th><th scope="col">Status</th></tr></thead>
+        <thead class="text-base-content/70"><tr><th scope="col">Übungsleiter</th><th scope="col">Funktion</th><th scope="col" class="text-right">Stunden</th><th scope="col" class="text-right">Betrag</th><th scope="col">Status</th></tr></thead>
         <tbody>
           {% for item in group.lines %}
           <tr>

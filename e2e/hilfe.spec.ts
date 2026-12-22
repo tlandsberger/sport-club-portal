@@ -75,6 +75,8 @@ test("Screenshots für die Hilfe", async ({ browser }) => {
   const athlete = await stateFor(browser, DEMO.athlete.email, DEMO_PASSWORD);
   const trainer = await stateFor(browser, DEMO.athleticsTrainer.email, DEMO_PASSWORD);
 
+  const head = await stateFor(browser, DEMO.athleticsHead.email, DEMO_PASSWORD);
+
   const setup = await browser.newContext({ storageState: ADMIN_STATE });
   const setupPage = await setup.newPage();
   const childPath = await personPath(setupPage, DEMO.child.name);
@@ -113,9 +115,26 @@ test("Screenshots für die Hilfe", async ({ browser }) => {
     await page.goto(`/tagesplan/?tag=${day}`);
     await expect(page.getByRole("heading", { level: 1, name: "Tagesplan" })).toBeVisible();
   });
-  await shoot(browser, trainer, "meine-stunden", async (page) => {
+  await shoot(browser, trainer, "meine-abrechnung", async (page) => {
     await page.goto("/abrechnung/");
     await expect(page.getByRole("heading", { level: 1, name: "Meine Abrechnung" })).toBeVisible();
+  });
+  await shoot(browser, head, "stundensaetze", async (page) => {
+    await page.goto("/stundensaetze/");
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Stundensätze");
+  });
+  // Neuester Monat der Demo-Daten mit eingereichten oder freigegebenen Abrechnungen.
+  const reviewMonth = async (page: Page) => {
+    await page.goto("/abrechnungen/");
+    const month = page.getByRole("main").getByRole("listitem").filter({ hasText: /\d+ (eingereicht|freigegeben)/ });
+    await page.goto(await hrefOf(month.first().getByRole("link").first()));
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Prüfansicht");
+  };
+  await shoot(browser, head, "abrechnung-pruefen", reviewMonth);
+  await shoot(browser, head, "abrechnung-detail", async (page) => {
+    await reviewMonth(page);
+    await page.goto(await hrefOf(page.getByRole("region", { name: "Abrechnungen" }).getByRole("link").first()));
+    await expect(page.getByRole("heading", { level: 2, name: "Übersicht" })).toBeVisible();
   });
   await shoot(browser, ADMIN_STATE, "veranstaltung", async (page) => {
     await page.goto("/veranstaltungen/");

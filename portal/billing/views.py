@@ -28,8 +28,11 @@ from .models import Claim, ClaimStatus, HourlyRate
 
 def _organizer(request: HttpRequest, scope: str) -> Department | None:
     """Veranstalter der URL, wenn der Benutzer seine Sätze pflegt: 404 außerhalb der Sicht, 403 für Administratoren
-    des Veranstalters (sie sehen ihn, pflegen aber keine Sätze)."""
-    department = organizers.parse_scope(scope)
+    des Veranstalters (sie sehen ihn, pflegen aber keine Sätze). Deaktivierte Abteilungen gibt es nur für
+    Vereinsleiter (Nachträge, Ruling R16)."""
+    department = claim_organizer(scope)
+    if department is not None and not department.is_active and not people_rights.is_club_head(request.user):
+        raise Http404
     if rights.can_manage_rates(request.user, department):
         return department
     if people_rights.can_manage_events(request.user, department):

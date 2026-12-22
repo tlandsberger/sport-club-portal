@@ -65,13 +65,13 @@
     <div class="overflow-x-auto">
       <table class="table table-sm">
         <caption class="sr-only">Übersicht je Funktion und Satz</caption>
-        <thead><tr><th scope="col">Funktion</th><th scope="col" class="text-right">Satz</th><th scope="col" class="text-right">Stunden</th><th scope="col" class="text-right">Betrag</th></tr></thead>
+        <thead class="text-base-content/70"><tr><th scope="col">Funktion</th><th scope="col" class="text-right">Satz</th><th scope="col" class="text-right">Stunden</th><th scope="col" class="text-right">Betrag</th></tr></thead>
         <tbody>
           {% for row in view.overview %}
           <tr><th scope="row" class="font-normal">{{ row.function_name }}</th><td class="text-right">{{ row.rate|euro }}</td><td class="text-right">{{ row.minutes|duration }}</td><td class="text-right">{{ row.amount|euro }}</td></tr>
           {% endfor %}
         </tbody>
-        <tfoot><tr><th scope="row">Summe</th><td></td><td class="text-right">{{ view.total_minutes|duration }}</td><td class="text-right">{{ view.total_amount|euro }}</td></tr></tfoot>
+        <tfoot class="text-base-content/70"><tr><th scope="row">Summe</th><td></td><td class="text-right">{{ view.total_minutes|duration }}</td><td class="text-right">{{ view.total_amount|euro }}</td></tr></tfoot>
       </table>
     </div>
   </div></section>
@@ -81,7 +81,7 @@
     <div class="overflow-x-auto">
       <table class="table table-sm">
         <caption class="sr-only">Einsätze chronologisch</caption>
-        <thead><tr><th scope="col">Datum</th><th scope="col">Zeit</th><th scope="col">Veranstaltung</th><th scope="col">Funktion</th><th scope="col" class="text-right">Stunden</th><th scope="col" class="text-right">Betrag</th></tr></thead>
+        <thead class="text-base-content/70"><tr><th scope="col">Datum</th><th scope="col">Zeit</th><th scope="col">Veranstaltung</th><th scope="col">Funktion</th><th scope="col" class="text-right">Stunden</th><th scope="col" class="text-right">Betrag</th></tr></thead>
         <tbody>
           {% for line in view.lines %}
           <tr><td>{{ line.starts_at|date:"D, d.m.Y" }}</td><td>{{ line.starts_at|date:"H:i" }}–{{ line.ends_at|date:"H:i" }}</td><th scope="row" class="font-normal">{{ line.event_title }}</th><td>{{ line.function_name }}</td><td class="text-right">{{ line.minutes|duration }}</td><td class="text-right">{{ line.amount|euro }}</td></tr>

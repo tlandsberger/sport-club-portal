@@ -170,16 +170,18 @@ def _discipline_group(event: Event, department: Department, *, by: Any) -> None:
 
 
 def _past_hours(event: Event, persons: dict[str, Person], function: EventFunction, today: date) -> None:
-    """Zwei vergangene Termine mit Übungsleiter: einer mit bestätigten Stunden, einer noch offen."""
+    """Zwei vergangene Termine mit Übungsleiter: einer mit bestätigten Stunden, einer noch offen.
+
+    Beide liegen im laufenden Monat, damit die Demo-Abrechnungen der Vormonate (``billing.demo``) an jedem Tag gleich
+    aussehen: Am Monatsanfang rücken sie auf den Ersten, am Ersten selbst auf 00:00 Uhr (schon begonnen).
+    """
     ulf, head = persons["Ulf"], persons["Lena"].user
     for days, confirm in ((10, True), (3, False)):
-        day = today - timedelta(days=days)
+        day = max(today - timedelta(days=days), today.replace(day=1))
+        start, end = (time(18, 0), time(19, 30)) if day < today else (time(0, 0), time(1, 30))
         occurrence = services.add_occurrence(
             event,
-            {
-                "starts_at": schedules.local_datetime(day, time(18, 0)),
-                "ends_at": schedules.local_datetime(day, time(19, 30)),
-            },
+            {"starts_at": schedules.local_datetime(day, start), "ends_at": schedules.local_datetime(day, end)},
             head,
         )
         participation = trainers.set_function(occurrence, ulf, function, head)
