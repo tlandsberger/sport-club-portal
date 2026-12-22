@@ -1,6 +1,6 @@
 """Gäste nach 90 Tagen ohne Termin löschen; Gastdaten in der Auskunft (Spec 6.11, 7)."""
 
-from datetime import timedelta
+from datetime import datetime, time, timedelta
 
 import pytest
 from django.utils import timezone
@@ -24,7 +24,9 @@ def guest(department=None, *, days_ago=None, status=ParticipationStatus.REGISTER
         person=person, home_club="SV Nachbarort", emergency_contact="Mutter", guardians="Gerda Gast"
     )
     role(person, RoleKind.GUEST, department)
-    RoleAssignment.objects.filter(person=person).update(created_at=timezone.now() - timedelta(days=role_days))
+    # Mittags Ortszeit, damit Uhrzeit und Sommerzeitwechsel den Kalendertag nicht verschieben.
+    created = timezone.make_aware(datetime.combine(today() - timedelta(days=role_days), time(12)))
+    RoleAssignment.objects.filter(person=person).update(created_at=created)
     if days_ago is not None:
         occ = occurrence(event_of(department), day=today() - timedelta(days=days_ago))
         participation(occ, person, status=status)
