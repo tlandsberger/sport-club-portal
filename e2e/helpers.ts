@@ -26,6 +26,13 @@ export const DEMO = {
   member: { name: "Karl Krüger", email: "karl.krueger@musterstadt.example" }, // Vereinsmitglied ohne Abteilung und Benutzer
 } as const;
 
+/** Gäste aus den Demo-Daten: „Schnupperturnen“ (Turnen, „Gäste willkommen“) mit öffentlichem Anhang und einem Gast. */
+export const GUESTS = {
+  event: "Schnupperturnen",
+  attachment: "Infos zum Schnupperturnen",
+  guest: { name: "Jonas Jung", email: "jonas.jung@gast.example" },
+} as const;
+
 /** Neueste Mail (Dateien des filebased-Backends) an eine Adresse. */
 export function lastMailTo(email: string): string {
   // Neueste zuerst nach Änderungszeit: Dateinamen enthalten nur Sekunden, zwei Mails derselben Sekunde stünden sonst zufällig
@@ -44,6 +51,37 @@ export function invitationLink(email: string): string {
   const match = lastMailTo(email).match(/https?:\/\/\S+\/einladung\/[\w-]+\//);
   if (!match) throw new Error("Kein Einladungslink in der Mail");
   return new URL(match[0]).pathname;
+}
+
+/** Pfad der Gast-Seite aus der neuesten Mail an den Gast (der Schlüssel steht nur dort). */
+export function guestPagePath(email: string): string {
+  const match = lastMailTo(email).match(/https?:\/\/\S+\/gast\/[\w-]+\//);
+  if (!match) throw new Error("Kein Link zur Gast-Seite in der Mail");
+  return new URL(match[0]).pathname;
+}
+
+/** Pfad des Anmeldelinks für Gäste, wie ihn die Leitung auf der Veranstaltung sieht (Abteilungsleiter Turnen). */
+export async function guestSignupPath(browser: Browser): Promise<string> {
+  const { context, page } = await signedIn(browser, DEMO.turnenHead);
+  await page.goto("/veranstaltungen/");
+  await page.getByRole("link", { name: GUESTS.event, exact: true }).click();
+  const link = await page.getByLabel("Anmeldelink", { exact: true }).inputValue();
+  await context.close();
+  return new URL(link).pathname;
+}
+
+/** Öffentliches Anmeldeformular ausfüllen und absenden (ohne Anmeldung im Portal). */
+export async function signUpAsGuest(page: Page, path: string, guest: { firstName: string; lastName: string; email: string }) {
+  await page.goto(path);
+  await page.locator('input[name="occurrences"]').first().check();
+  await page.getByLabel("Vorname").fill(guest.firstName);
+  await page.getByLabel("Nachname").fill(guest.lastName);
+  await page.getByLabel("Geburtsdatum").fill("2012-03-04");
+  await page.getByLabel("E-Mail", { exact: true }).fill(guest.email);
+  await page.getByLabel("Heimatverein").fill("SV Nachbarstadt");
+  await page.getByLabel("Ich habe den Datenschutzhinweis gelesen und bin einverstanden.").check();
+  await page.getByRole("button", { name: "Anmelden", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Fast geschafft" })).toBeVisible();
 }
 
 export function loginCode(email: string): string {

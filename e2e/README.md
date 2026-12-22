@@ -35,7 +35,10 @@ $PLAYWRIGHT $IMAGE npx playwright test
   Elternteil Petra Meyer vertritt Mia Meyer). Dazu kommen Arten, Funktionen und Ferien, die wöchentlichen
   Veranstaltungen „Lauftraining“ (Leichtathletik, mit fest eingeteiltem Übungsleiter, Zielgruppe und zwei vergangenen
   Terminen mit Stunden) und „Kinderturnen“ (Turnen) sowie das „Vereinsfest“ des Vereins mit Höchstzahl, eigener Frage
-  und Warteliste (Tage relativ zu heute). Die Benutzer und ihr Passwort stehen in `e2e/helpers.ts` (`DEMO`,
+  und Warteliste (Tage relativ zu heute). Für Gäste gibt es „Schnupperturnen“ (Turnen, „Gäste willkommen“, Anmeldelink,
+  öffentlicher Anhang), den bestätigten Gast Jonas Jung und den Datenschutzhinweis am Verein; den Schlüssel der
+  Gast-Seite lesen die Tests aus der Mail an den Gast (`guestPagePath`), den Anmeldelink von der Seite der
+  Veranstaltung (`guestSignupPath`). Die Benutzer und ihr Passwort stehen in `e2e/helpers.ts` (`DEMO`,
   `DEMO_PASSWORD`). Ohne Demo-Daten bricht `auth.setup.ts` mit einem Hinweis ab. Läuft Playwright auf einem Rechner
   mit Docker (nicht im Playwright-Container), legt `PORTAL_CONTAINER=portal-e2e` die Demo-Daten im Setup selbst an.
   Ohne `--force` läuft `seed_demo` nur mit `PORTAL_DEBUG=true` und nie in ein Portal mit Daten.

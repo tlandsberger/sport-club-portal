@@ -21,7 +21,7 @@ Browser / installierte App (PWA)
 Reverse-Proxy (TLS) ─▶ sport-club-portal (Docker)
                         ├─ Gunicorn + Django (Seiten, statische Dateien)
                         ├─ Zeitplaner (Backup 02:00, Aufräumen, alle 5 Min. kurze Jobs)
-                        └─ /data: portal.sqlite3, backups/
+                        └─ /data: portal.sqlite3, backups/, uploads/
                         ──▶ SMTP laut Vereinseinstellung (Einladungen, Anmeldecodes, Sicherheitshinweise)
 ```
 
@@ -34,7 +34,7 @@ Reverse-Proxy (TLS) ─▶ sport-club-portal (Docker)
 | `portal.people` | Personen, Vereins- und Abteilungsmitgliedschaft, Rollen, Vertreter, eigene Felder je Abteilung, Rechte (`rights.py`), Services, CSV-Import, Personenverwaltung, „Meine Daten“, Demodaten (`seed_demo`) | vorhanden |
 | `portal.accounts` | Benutzer (1:1 zur Person), Einladungen, Anmeldung mit allauth (Passkey, Passwort, Mail-Code), „Meine Anmeldung“, E-Mail-Adresse ändern, Einrichtung des Portals beim ersten Start (`setup.py`, `SetupCode`, Befehl `setup_code`, [ADR 0007](adr/0007-einrichtung-und-mail-versand-im-portal.md)) | vorhanden |
 | `portal.notifications` | Push-Benachrichtigungen mit Mail als Ersatz, Empfänger über `people.services.recipients` | vorhanden |
-| `portal.events` | Veranstaltungen, Zeitpläne und Termine, Zielgruppen, Teilnahme mit Warteliste und Angaben, Funktionen der Übungsleiter mit Vertretungen und Stunden, Ferien und Feiertage, „Termine“ mit Favoriten, Benachrichtigungen ([ADR 0008](adr/0008-veranstalter-und-sichtbarkeit.md)–[0012](adr/0012-favoriten.md)) | vorhanden |
+| `portal.events` | Veranstaltungen, Zeitpläne und Termine, Zielgruppen, Teilnahme mit Warteliste und Angaben, Funktionen der Übungsleiter mit Vertretungen und Stunden, Ferien und Feiertage, „Termine“ mit Favoriten, Benachrichtigungen, Gäste, Schnellzugang, Kalender-Abo, Anhänge, Excel-Export ([ADR 0008](adr/0008-veranstalter-und-sichtbarkeit.md)–[0014](adr/0014-schnellzugang-kalender-anhaenge-export.md)) | vorhanden |
 | `portal.help` | Hilfe im Portal: Kapitel je Rolle, Kontext-Links | vorhanden |
 
 Die Modelle von `club` kennen keine Personen; `people` baut auf ihnen auf, `accounts` hängt an `people`, `notifications` nutzt
@@ -54,7 +54,8 @@ Vereinsadministratoren). Künftige Fachbereiche hängen nur über Services und M
 `events` baut auf `people`, `club`, `accounts`, `notifications` und `core` auf. `people`, `club` und `accounts` kennen
 `events` nicht; `events` meldet sich in `EventsConfig.ready` an (Registrierungen statt Importe):
 `club.services.register_deactivation_check` (Abteilung mit kommenden Terminen), `people.demo.register` (Demodaten),
-`core.scheduler.register_periodic` (Jobs) und `notifications.services.register_action` (Knöpfe an
+`core.scheduler.register_periodic` und `register_daily` (Jobs), `people.rights.register_department_persons` (Gäste in der
+Personenliste der Abteilung) und `notifications.services.register_action` (Knöpfe an
 Push-Benachrichtigungen). Rechte mit Veranstalterbezug stehen in `people.rights`. Die Hilfe fragt `events` nur, wer
 Übungsleiter ist.
 
@@ -73,9 +74,19 @@ Fachlogik liegt in Modulen der App, Views sind schlank:
 | `closures.py` | Ferien und Feiertage, iCal-Import (`icalendar`), Abgleich mit den Terminen |
 | `agenda.py` | Seite „Termine“ und Startseite; je Aufruf höchstens 300 eigene Termine berechnet, 100 gezeigt, 50 „Weitere Termine“, mit Hinweis beim Kürzen |
 | `notices.py` | Benachrichtigungen |
+| `guests.py` | Gäste: Eintragen, Anmeldelink mit Double-Opt-in, Gast-Seite, Löschen ([ADR 0013](adr/0013-gaeste-als-personen.md)) |
+| `guest_mail.py` | einziger Weg für Mails an Gäste, mit Kalenderdatei |
+| `calendar.py` | iCalendar für Gast-Mails und Kalender-Abo, Prüfung bei jedem Abruf |
+| `quicklinks.py` | Codes und QR-Codes für den Schnellzugang |
+| `attachments.py` | Anhänge: Prüfen, Speichern, Ausliefern, Löschen |
+| `export.py` | Excel-Export für Termine und Veranstaltungen |
 | `hooks.py`, `locks.py` | Haken und Sperren |
 
-**Haken** (`hooks.connect`/`emit`): `cancelled`, `uncancelled`, `changed`, `location_changed`, `promoted`, `off_target`,
+**Jobs:** Alle 5 Minuten löscht `guests.cleanup_unconfirmed` unbestätigte Gäste und Anmeldungen (älter als 24 Stunden),
+nachts beendet `guests.cleanup` die Rolle Gast 90 Tage nach dem letzten Termin. Dazu kommen die Benachrichtigungen
+(unten).
+
+**Haken** (`hooks.connect`/`emit`): `guest_added`, `cancelled`, `uncancelled`, `changed`, `location_changed`, `promoted`, `off_target`,
 `function_changed`, `handed_over`, `trainer_missing`, `closures_changed`. Sie feuern erst nach dem Commit
 (`transaction.on_commit`): Zu zurückgerollten Änderungen geht keine Nachricht raus.
 
@@ -156,8 +167,11 @@ Systemschrift. Hell als Standard, dunkel nach Geräteeinstellung oder Umschalter
   Vereinsadministrator legt die Einrichtungsseite an, solange es keinen Benutzer gibt; sie verlangt einen Code aus dem
   Container-Log und nutzt dieselbe Einrichtungs-Sitzung für Passkey bzw. Passwort.
 - Rechte nur auf dem Server (`portal/people/rights.py`).
-- Hochgeladene Bilder werden geprüft und neu kodiert; SVG wird nicht angenommen. Dateien liefert das Portal nur über
-  Views aus, es gibt keine öffentliche Medien-URL.
+- Hochgeladene Bilder werden geprüft und neu kodiert; SVG wird nicht angenommen. Bei Anhängen werden Endung und Größe
+  geprüft ([ADR 0014](adr/0014-schnellzugang-kalender-anhaenge-export.md)). Dateien liefert das Portal nur über Views
+  aus, es gibt keine öffentliche Medien-URL.
+- Ohne Anmeldung erreichbar sind über lange Zufallsschlüssel Einladungen, Anmeldelink, Gast-Seite, freigegebene Anhänge und
+  Kalender-Abo.
 - Änderungsprotokoll (1 Jahr) mit Bezug auf Person und Benutzer; Einträge lassen sich über `audit.forget_person` bzw.
   `audit.forget_user` löschen.
 - Technische Verwaltung (Django-Admin) nur für Vereinsadministratoren; Änderungen daran werden protokolliert.
@@ -179,9 +193,9 @@ für den produktiven Einsatz.
 |---|---|---|
 | 1 | **Fundament:** Projektgerüst, CI/CD, Anmeldung und Einladungen, Personen und Rollen, Abteilungen mit Zeiträumen und Feldern, Vertreter, Rechte-Modul, Branding und Texte, Personenverwaltung mit CSV-Import, „Meine Daten“, Änderungsprotokoll, Push-Mechanik, Hilfe-Gerüst | ✅ |
 | 2a | Veranstaltungen und Termine, Zielgruppen, Teilnahme, Übungsleiter und Stunden, Favoriten, Ferien und Feiertage, Benachrichtigungen | ✅ |
-| 2b | Gäste, Schnellzugang, Kalender-Abo, Anhänge, Export | offen |
+| 2b | Gäste, Schnellzugang, Kalender-Abo, Anhänge, Export | ✅ |
 | 3 | Übungsleiterabrechnung mit neuem PDF | offen |
 | 4 | Erklärungen und Nachweise | offen |
-| 5 | Datenschutz vollständig (Auskunft, Löschjobs, Volljährigkeit, Gäste nach 90 Tagen), Abschluss von Hilfe und Betriebsdoku | offen |
+| 5 | Datenschutz vollständig (Auskunft, Löschjobs, Volljährigkeit), Abschluss von Hilfe und Betriebsdoku | offen |
 
 Danach, als eigener Schritt mit Freigabe des Maintainers: Produktions-Stack und Inbetriebnahme beim Verein.

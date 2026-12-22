@@ -140,6 +140,9 @@ Logo, Farben, Kontakt) stehen im Portal (Modell `Club`), nie im Code. `scripts/c
   Veranstalter-Rechte in `rights.py`. Keine Teilnahme an Veranstaltungen fremder Abteilungen. Benachrichtigungen hängen
   über `portal/events/hooks.py` (nach dem Commit) an. Begriffe: „Funktion“ (nie „Rolle am Termin“), „Termin“,
   „Veranstalter“, „Stunden bestätigen“, „Meine Stunden“, „Tagesplan“, „Ferien und Feiertage“, „Favorit“ (ADR 0008–0012).
+  Gäste (Personen mit der Rolle Gast, ohne Benutzer) nur über `guests.py` anlegen, ändern und löschen, Mails an Gäste
+  nur über `guest_mail.py`. Ein Schnellzugang gibt keine Rechte; das Kalender-Abo wird bei jedem Abruf geprüft.
+  Begriffe: „Gast“, „Anmeldelink“, „Gast-Seite“, „Schnellzugang“, „Kalender-Abo“ (ADR 0013, 0014).
 - **Datenschutz:** Wer personenbezogene Daten ändert, protokolliert das mit `portal.core.audit.log` (bei Feldern mit
   `snapshot`/`diff`). `AuditEntry` bezieht sich über `person_id`/`user_id` (Integer, kein Fremdschlüssel).
 - **Technische Verwaltung:** jedes neue Modell in der `admin.py` seiner App registrieren, abgeleitet von

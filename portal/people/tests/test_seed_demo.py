@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from io import StringIO
+from pathlib import Path
 
 import pytest
 from django.core.management import call_command
@@ -13,13 +14,16 @@ from portal.accounts import setup
 from portal.accounts.models import User
 from portal.accounts.services import is_set_up
 from portal.club.models import Club, Department
+from portal.events import guests, participants
 from portal.events.models import (
     Closure,
     Event,
+    EventAttachment,
     EventFavorite,
     EventFunction,
     EventQuestion,
     EventType,
+    GuestProfile,
     Occurrence,
     Participation,
     ParticipationStatus,
@@ -39,6 +43,13 @@ from portal.people.models import (
 )
 
 pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture(autouse=True)
+def media(settings, tmp_path):
+    """Der Demo-Anhang landet nicht im echten Upload-Ordner."""
+    settings.MEDIA_ROOT = tmp_path / "media"
+    return Path(settings.MEDIA_ROOT)
 
 
 def seed(**options) -> str:
@@ -66,10 +77,10 @@ def test_creates_club_departments_fields_and_persons(settings):
     assert list(Department.objects.values_list("name", flat=True)) == ["Leichtathletik", "Turnen"]
     for department in Department.objects.all():
         assert FieldDefinition.objects.filter(department=department).count() == 2
-    assert Person.objects.count() == len(PERSONS) == 12
+    assert len(PERSONS) == 12
+    assert Person.objects.count() == len(PERSONS) + 1  # dazu ein Gast
     kinds = set(RoleAssignment.objects.values_list("kind", flat=True))
-    # Die Rolle Gast entsteht nur beim Eintragen eines Gastes (``portal.events.guests``), nicht in den Personen.
-    assert kinds == {kind.value for kind in RoleKind} - {RoleKind.GUEST.value}
+    assert kinds == {kind.value for kind in RoleKind}
     assert Representation.objects.count() == 1
     assert ClubMembership.objects.count() == 11  # alle außer dem Elternteil
 
@@ -104,7 +115,12 @@ def test_creates_events_with_trainers_and_target_groups(settings):
     assert EventType.objects.count() == 5  # je Abteilung Training und Kurs, beim Verein Fest
     assert EventFunction.objects.count() == 9
     assert EventFunction.objects.filter(is_billable=True).count() == 6
-    assert list(Event.objects.values_list("title", flat=True)) == ["Kinderturnen", "Lauftraining", "Vereinsfest"]
+    assert list(Event.objects.values_list("title", flat=True)) == [
+        "Kinderturnen",
+        "Lauftraining",
+        "Schnupperturnen",
+        "Vereinsfest",
+    ]
     assert ScheduleTrainer.objects.count() == 2
     for entry in ScheduleTrainer.objects.select_related("person__user"):
         assert is_set_up(entry.person.user)
@@ -130,11 +146,51 @@ def test_creates_upcoming_and_past_occurrences_with_registrations(settings):
     assert not EventFavorite.objects.exists()
 
 
+def test_creates_guest_event_with_guest_and_public_attachment(settings, media):
+    seed(force=True)
+    assert Club.load().guest_privacy_text
+    event = Event.objects.get(guests_welcome=True)
+    assert (event.title, event.department.name) == ("Schnupperturnen", "Turnen")
+    assert event.guest_token and not guests.signup_problem(event)
+    profile = GuestProfile.objects.select_related("person").get()
+    assert profile.home_club == "SV Nachbarstadt" and profile.confirmed_at is not None
+    participation = Participation.objects.get(person=profile.person)
+    assert participation.status == ParticipationStatus.REGISTERED
+    assert participation.occurrence.event == event and participation.occurrence.starts_at > timezone.now()
+    assert RoleAssignment.objects.get(person=profile.person).kind == RoleKind.GUEST
+    paula = User.objects.get(email="paula.peters@musterstadt.example")
+    assert participants.can_lead(paula, participation.occurrence)
+    attachment = EventAttachment.objects.get()
+    assert attachment.public and attachment.event == event
+    content = (media / attachment.file.name).read_bytes()
+    assert content.startswith(b"%PDF-") and content.rstrip().endswith(b"%%EOF")
+    # Die Verweise der PDF-Datei zeigen auf die Querverweistabelle.
+    assert content[int(content.split(b"startxref")[1].split()[0]) :].startswith(b"xref")
+
+
+def test_demo_guest_gets_a_link_to_the_guest_page(settings, mailoutbox, django_capture_on_commit_callbacks):
+    with django_capture_on_commit_callbacks(execute=True):
+        seed(force=True)
+    token = GuestProfile.objects.get().token
+    mails = [mail for mail in mailoutbox if mail.to == ["jonas.jung@gast.example"]]
+    assert mails and all(f"/gast/{token}/" in mail.body for mail in mails)
+
+
 def test_second_run_changes_nothing(settings):
     seed(force=True)
 
     def counts() -> list[int]:
-        models = (Person, RoleAssignment, FieldDefinition, Event, Occurrence, Participation, Closure, TargetGroup)
+        models = (
+            Person,
+            RoleAssignment,
+            FieldDefinition,
+            Event,
+            Occurrence,
+            Participation,
+            Closure,
+            TargetGroup,
+            EventAttachment,
+        )
         return [model.objects.count() for model in models]
 
     before = counts()
@@ -158,7 +214,7 @@ def test_keeps_the_set_up_admin(settings, rf):
     admin.set_password("Sicher-12345!")
     admin.save()
     seed(force=True)
-    assert Person.objects.count() == 13
+    assert Person.objects.count() == 14
     admin.refresh_from_db()
     assert admin.is_active and is_set_up(admin) and rights.is_club_admin(admin)
 

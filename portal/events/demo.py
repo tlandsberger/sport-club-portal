@@ -2,6 +2,9 @@
 
 Alle Tage liegen relativ zu heute, die Uhrzeiten sind fest: E2E-Tests und Screenshots finden immer kommende und
 vergangene Termine.
+
+Für Gäste gibt es „Schnupperturnen“ (Turnen, „Gäste willkommen“, mit Anmeldelink und öffentlichem Anhang), dazu einen
+über den Anmeldelink angemeldeten und bestätigten Gast und den Datenschutzhinweis für Gäste am Verein.
 """
 
 from __future__ import annotations
@@ -9,12 +12,13 @@ from __future__ import annotations
 from datetime import date, time, timedelta
 from typing import Any
 
+from django.core.files.base import ContentFile
 from django.utils import timezone
 
-from portal.club.models import Department
+from portal.club.models import Club, Department
 from portal.people.models import FieldDefinition, FieldType, Person
 
-from . import closures, registration, schedules, services, trainers
+from . import attachments, closures, guests, registration, schedules, services, trainers
 from .forms import EventFunctionForm, EventTypeForm
 from .models import (
     Event,
@@ -32,6 +36,14 @@ FUNCTIONS = (("Trainer", True), ("Co-Trainer", True), ("Betreuer", False))
 TYPES = ("Training", "Kurs")
 CLUB_TYPES = ("Fest",)
 CLOSURE = "Trainingspause"
+
+GUEST_EVENT = "Schnupperturnen"
+GUEST_EMAIL = "jonas.jung@gast.example"  # siehe e2e/helpers.ts
+GUEST_ATTACHMENT = "Infos zum Schnupperturnen"
+PRIVACY_TEXT = (
+    "Wir speichern deine Angaben, um die Teilnahme zu planen und dich oder deinen Notfallkontakt zu erreichen. "
+    "Nur die Leitung und die Übungsleiter deiner Termine sehen sie. 90 Tage nach deinem letzten Termin löschen wir sie."
+)
 
 
 def create(departments: dict[str, Department], persons: dict[str, Person]) -> None:
@@ -83,6 +95,7 @@ def create(departments: dict[str, Department], persons: dict[str, Person]) -> No
     _past_hours(training, persons, functions[athletics]["Trainer"], today)
     _register(_next(training), persons["Lena"])
     _club_event(types[None]["Fest"], persons, today)
+    _guest_event(turnen, types[turnen]["Kurs"], functions[turnen]["Trainer"], persons, today)
 
 
 def _type(department: Department | None, name: str) -> EventType:
@@ -193,3 +206,79 @@ def _club_event(event_type: EventType, persons: dict[str, Person], today: date) 
     # Zwei Plätze: die dritte Anmeldung steht auf der Warteliste.
     for name in ("Vera", "Tom", "Lena"):
         _register(occurrence, persons[name], **{f"q{question.pk}": "Kuchen"})
+
+
+def _guest_event(
+    department: Department,
+    event_type: EventType,
+    function: EventFunction,
+    persons: dict[str, Person],
+    today: date,
+) -> None:
+    """Einmaliger Termin für Gäste mit Anmeldelink, öffentlichem Anhang und einem bestätigten Gast."""
+    head = persons["Tom"].user
+    club = Club.load()
+    if not club.guest_privacy_text.strip():
+        club.guest_privacy_text = PRIVACY_TEXT
+        club.save(update_fields=["guest_privacy_text"])
+    event = services.create_event(
+        {
+            "department": department,
+            "title": GUEST_EVENT,
+            "event_type": event_type,
+            "location": "Turnhalle Musterstadt",
+            "description": "Zum Ausprobieren, auch ohne Mitgliedschaft.",
+            "guests_welcome": True,
+        },
+        dates_mode="once",
+        once={"date": today + timedelta(days=10), "start_time": time(10, 0), "end_time": time(11, 30)},
+        weekly=None,
+        by=head,
+    )
+    occurrence = _next(event)
+    trainers.set_function(occurrence, persons["Paula"], function, head)
+    guests.signup_link(event)
+    lines = [GUEST_ATTACHMENT, "Bitte bring Sportkleidung und etwas zu trinken mit."]
+    upload = ContentFile(_pdf(lines), name="infos-schnupperturnen.pdf")
+    attachments.add(event, upload, GUEST_ATTACHMENT, True, head)
+    person = guests.signup(
+        event,
+        {
+            "first_name": "Jonas",
+            "last_name": "Jung",
+            "birth_date": date(2014, 9, 15),
+            "gender": "m",
+            "email": GUEST_EMAIL,
+            "home_club": "SV Nachbarstadt",
+            "emergency_contact": "Julia Jung, 0170 7654321",
+            "guardians": "Julia Jung",
+            "consent": True,
+            "occurrences": [occurrence.pk],
+        },
+        ip=None,
+    )
+    guests.confirm(person.guest_profile)
+
+
+def _pdf(lines: list[str]) -> bytes:
+    """Kleine, gültige PDF-Datei (eine Seite, Helvetica) – so liegt keine Binärdatei im Repository."""
+    text = " ".join(f"({line}) Tj 0 -24 Td" for line in lines)
+    stream = f"BT /F1 14 Tf 56 780 Td {text} ET".encode("cp1252")
+    objects = (
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R "
+        b"/Resources << /Font << /F1 5 0 R >> >> >>",
+        b"<< /Length %d >>\nstream\n%s\nendstream" % (len(stream), stream),
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+    )
+    content = bytearray(b"%PDF-1.4\n")
+    offsets = []
+    for number, body in enumerate(objects, start=1):
+        offsets.append(len(content))
+        content += b"%d 0 obj\n%s\nendobj\n" % (number, body)
+    xref = len(content)
+    content += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1)
+    content += b"".join(b"%010d 00000 n \n" % offset for offset in offsets)
+    content += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objects) + 1, xref)
+    return bytes(content)

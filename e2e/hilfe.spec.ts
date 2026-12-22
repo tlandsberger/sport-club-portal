@@ -79,6 +79,11 @@ test("Screenshots für die Hilfe", async ({ browser }) => {
   const setupPage = await setup.newPage();
   const childPath = await personPath(setupPage, DEMO.child.name);
   const athletics = await departmentId(setupPage, "Leichtathletik");
+  // Veranstaltung mit „Gäste willkommen“ aus den Demo-Daten und ihr öffentlicher Anmeldelink.
+  await setupPage.goto("/veranstaltungen/");
+  const guestEventPath = await hrefOf(setupPage.getByRole("link", { name: "Schnupperturnen", exact: true }));
+  await setupPage.goto(guestEventPath);
+  const signupPath = new URL(await setupPage.locator("#anmeldelink").inputValue()).pathname;
   await setup.close();
 
   await shoot(browser, parent, "meine-daten", async (page) => {
@@ -116,6 +121,24 @@ test("Screenshots für die Hilfe", async ({ browser }) => {
     await page.goto("/veranstaltungen/");
     await page.getByRole("link", { name: "Lauftraining", exact: true }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Lauftraining" })).toBeVisible();
+  });
+  await shoot(browser, parent, "kalender-abo", async (page) => {
+    await page.goto("/termine/kalender/");
+    await expect(page.getByRole("heading", { level: 1, name: "Kalender abonnieren" })).toBeVisible();
+  });
+  await shoot(
+    browser,
+    ADMIN_STATE,
+    "anmeldelink",
+    async (page) => {
+      await page.goto(guestEventPath);
+      await expect(page.getByRole("heading", { level: 2, name: "Anmeldelink für Gäste" })).toBeVisible();
+    },
+    (page) => page.getByRole("region", { name: "Anmeldelink für Gäste" }),
+  );
+  await shoot(browser, undefined, "gast-anmeldung", async (page) => {
+    await page.goto(signupPath);
+    await expect(page.getByRole("heading", { level: 1, name: "Als Gast anmelden" })).toBeVisible();
   });
   await shoot(browser, ADMIN_STATE, "ferien", async (page) => {
     await page.goto("/veranstalter/verein/ferien-und-feiertage/");
