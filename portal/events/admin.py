@@ -21,6 +21,7 @@ from .models import (
     Occurrence,
     OccurrenceTargetGroup,
     Participation,
+    QuickLink,
     Schedule,
     ScheduleTrainer,
     TargetGroup,
@@ -187,6 +188,14 @@ class EventFavoriteAdmin(PortalAdmin):
     search_fields = ("person__first_name", "person__last_name", "event__title")
     list_select_related = ("person", "event")
     raw_id_fields = ("person", "event")
+
+
+@admin.register(QuickLink)
+class QuickLinkAdmin(PortalAdmin):
+    list_display = ("code", "event", "occurrence", "created_at")
+    search_fields = ("code", "event__title", "occurrence__event__title")
+    list_select_related = ("event", "occurrence__event")
+    raw_id_fields = ("event", "occurrence")
 
 
 @admin.register(EventQuestion)

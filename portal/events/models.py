@@ -11,7 +11,7 @@ from typing import Any
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.core.validators import MaxValueValidator, MinValueValidator
+from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
 from django.db import models
 from django.utils import timezone
 
@@ -538,6 +538,46 @@ class GuestSignupLog(models.Model):
 
     def __str__(self) -> str:
         return f"{timezone.localtime(self.created_at):%d.%m.%Y %H:%M}"
+
+
+# Schnellzugang (Spec 6.12): Alphabet ohne verwechselbare Zeichen (0/O, 1/I/L).
+QUICK_CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
+QUICK_CODE_LENGTH = 6
+
+
+class QuickLink(models.Model):
+    """Kurzer Code für genau eine Veranstaltung oder einen Termin. Er öffnet nichts: ``quicklinks.resolve`` führt nur
+    weiter, wenn der Benutzer das Ziel sieht."""
+
+    code = models.CharField(
+        "Code",
+        max_length=QUICK_CODE_LENGTH,
+        unique=True,
+        validators=[RegexValidator(rf"^[{QUICK_CODE_ALPHABET}]{{{QUICK_CODE_LENGTH}}}$", "Ungültiger Code.")],
+    )
+    event = models.OneToOneField(
+        Event, on_delete=models.CASCADE, null=True, blank=True, related_name="quick_link", verbose_name="Veranstaltung"
+    )
+    occurrence = models.OneToOneField(
+        Occurrence, on_delete=models.CASCADE, null=True, blank=True, related_name="quick_link", verbose_name="Termin"
+    )
+    created_at = models.DateTimeField("Angelegt", auto_now_add=True)
+
+    class Meta:
+        ordering = ["pk"]
+        verbose_name = "Schnellzugang"
+        verbose_name_plural = "Schnellzugänge"
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(event__isnull=False, occurrence__isnull=True)
+                | models.Q(event__isnull=True, occurrence__isnull=False),
+                name="events_quicklink_one_target",
+                violation_error_message="Wähle entweder eine Veranstaltung oder einen Termin.",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return self.code
 
 
 class ParticipationStatus(models.TextChoices):

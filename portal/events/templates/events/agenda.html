@@ -13,6 +13,13 @@
     <a class="btn btn-sm{% if view == 'alle' %} btn-neutral{% endif %}" href="?ansicht=alle"{% if view == 'alle' %} aria-current="page"{% endif %}>Alle</a>
   </nav>
 
+  <form method="get" action="{% url 'quick_code' %}" class="flex flex-wrap items-end gap-2" aria-label="Schnellzugang">
+    <label class="flex flex-col gap-1" for="schnellzugang-code"><span class="text-sm">Code</span>
+      <input class="input w-40 uppercase" id="schnellzugang-code" type="text" name="code" required maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false">
+    </label>
+    <button type="submit" class="btn btn-outline">Öffnen</button>
+  </form>
+
   {% if organizer_choices or agenda.events|length > 1 %}
   <form method="get" class="flex flex-wrap items-end gap-2" data-auto-submit aria-label="Termine filtern">
     {% if view %}<input type="hidden" name="ansicht" value="{{ view }}">{% endif %}
@@ -50,7 +57,7 @@
   </div></section>
 
   {% if agenda.more %}
-  <details class="collapse collapse-arrow bg-base-100 shadow-sm">
+  <details class="collapse collapse-arrow bg-base-100 shadow-sm"{% if event_pk %} open{% endif %}>
     <summary class="collapse-title font-semibold">Weitere Termine ({{ agenda.more|length }})</summary>
     <div class="collapse-content">
       <p class="text-sm text-base-content/70">Termine, die du siehst, die aber nicht zu dir oder deinen Personen passen.</p>

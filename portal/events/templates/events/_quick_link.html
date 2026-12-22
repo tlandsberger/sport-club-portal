@@ -1,0 +1,19 @@
+{# Schnellzugang zu einem Termin oder einer Veranstaltung. Erwartet quick (code, link, svg, png) und target (Text). #}
+<section class="card bg-base-100 shadow-sm" aria-labelledby="h-schnellzugang"><div class="card-body">
+  <h2 class="card-title" id="h-schnellzugang">Schnellzugang</h2>
+  <p class="text-sm text-base-content/70">Code unter „Termine“ eingeben oder QR-Code scannen: Beides führt nach der Anmeldung auf {{ target }}, aber nur, wer das ohnehin sehen darf.</p>
+  <p>Code: <span class="font-mono text-2xl font-bold tracking-widest">{{ quick.code }}</span></p>
+  <img class="h-48 w-48 rounded-box" src="{{ quick.svg }}" alt="QR-Code zum Schnellzugang mit dem Code {{ quick.code }}" width="192" height="192">
+  <div class="fieldset">
+    <label class="fieldset-legend text-sm" for="schnellzugang-link">Link</label>
+    <div class="join w-full">
+      <input class="input join-item w-full" id="schnellzugang-link" type="text" value="{{ quick.link }}" readonly>
+      <button class="btn btn-outline join-item" type="button" data-copy-target="#schnellzugang-link"><i class="bi bi-clipboard" aria-hidden="true"></i> Kopieren</button>
+    </div>
+    <p class="label text-base-content/70" role="status" data-copy-status></p>
+  </div>
+  <div class="flex flex-wrap gap-2">
+    <a class="btn btn-outline btn-sm" href="{{ quick.svg }}?download=1"><i class="bi bi-download" aria-hidden="true"></i> QR-Code als SVG</a>
+    <a class="btn btn-outline btn-sm" href="{{ quick.png }}?download=1"><i class="bi bi-download" aria-hidden="true"></i> QR-Code als PNG</a>
+  </div>
+</div></section>

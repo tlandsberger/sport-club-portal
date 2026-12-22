@@ -63,5 +63,7 @@
   <p class="text-sm text-base-content/70">Mit dem Stern merkst du dir die Veranstaltung: Ihre Termine erscheinen dann unter „Meine Termine“.</p>
 </div></section>
 {% endif %}
+
+{% if quick %}{% include "events/_quick_link.html" with target="diesen Termin" %}{% endif %}
 </div>
 {% endblock %}

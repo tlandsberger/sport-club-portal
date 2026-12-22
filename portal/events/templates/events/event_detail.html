@@ -61,6 +61,8 @@
 </div></section>
 {% endif %}
 
+{% if quick %}{% include "events/_quick_link.html" with target="die Veranstaltung" %}{% endif %}
+
 <section class="card bg-base-100 shadow-sm" aria-labelledby="h-zielgruppen"><div class="card-body">
   <div class="flex flex-wrap items-center justify-between gap-2">
     <h2 class="card-title" id="h-zielgruppen">Zielgruppen</h2>

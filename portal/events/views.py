@@ -39,6 +39,7 @@ from . import (
     guests,
     organizers,
     participants,
+    quicklinks,
     registration,
     schedules,
     services,
@@ -501,6 +502,7 @@ def event_detail(request: HttpRequest, pk: int) -> HttpResponse:
             "past": occurrences.filter(ends_at__lte=now).order_by("-starts_at")[:PAST_SHOWN],
             "confirm_event": confirm == "veranstaltung",
             "confirm": int(confirm) if confirm.isdigit() else None,
+            "quick": _quick_access(event, "event_qr") if can_manage else None,
         },
     )
 
@@ -990,6 +992,7 @@ def occurrence_detail(request: HttpRequest, pk: int) -> HttpResponse:
     """Termin-Seite für alle, die den Termin sehen; Verwaltung nur mit Recht am Veranstalter."""
     occurrence = get_visible_occurrence(request, pk)
     event = occurrence.event
+    can_lead = participants.can_lead(request.user, occurrence)
     return render(
         request,
         "events/occurrence_detail.html",
@@ -998,7 +1001,8 @@ def occurrence_detail(request: HttpRequest, pk: int) -> HttpResponse:
             "event": event,
             "rows": agenda_service.occurrence_rows(request.user, occurrence),
             "can_manage": rights.can_manage_events(request.user, event.department),
-            "can_lead": participants.can_lead(request.user, occurrence),
+            "can_lead": can_lead,
+            "quick": _quick_access(occurrence, "occurrence_qr") if can_lead else None,
             "can_add_guest": guests.can_add_guest(request.user, occurrence),
             "can_add_occurrence": trainers.can_add_occurrence(request.user, event),
             "trainers": trainers.section(request.user, occurrence),
@@ -1779,3 +1783,61 @@ def event_guest_link(request: HttpRequest, pk: int) -> HttpResponse:
     guests.renew_signup_link(event, request.user)
     messages.success(request, "Neuer Anmeldelink erzeugt. Der bisherige Link gilt nicht mehr.")
     return redirect("event_detail", event.pk)
+
+
+# Schnellzugang per Code und QR-Code
+
+
+def _quick_access(target: Event | Occurrence, qr_view: str) -> dict[str, str]:
+    """Angaben für ``_quick_link.html``; erzeugt den Code beim ersten Anzeigen."""
+    code = quicklinks.code_for(target)
+    return {
+        "code": code,
+        "link": quicklinks.link_url(code),
+        "svg": reverse(qr_view, args=[target.pk, "svg"]),
+        "png": reverse(qr_view, args=[target.pk, "png"]),
+    }
+
+
+def _follow_code(request: HttpRequest, code: str) -> HttpResponse:
+    schedules.ensure_generated()
+    url = quicklinks.resolve(request.user, code)
+    if url is None:
+        messages.error(request, "Code nicht gefunden.")
+        return redirect("agenda")
+    return redirect(url)
+
+
+@login_required
+def quick_code(request: HttpRequest) -> HttpResponse:
+    """Ziel des Eingabefelds auf „Termine“."""
+    code = request.GET.get("code", "")
+    return _follow_code(request, code) if code.strip() else redirect("agenda")
+
+
+@login_required
+def quick_link(request: HttpRequest, code: str) -> HttpResponse:
+    return _follow_code(request, code)
+
+
+def _qr_response(request: HttpRequest, target: Event | Occurrence, kind: str) -> HttpResponse:
+    if kind not in quicklinks.IMAGE_TYPES:
+        raise Http404
+    code = quicklinks.code_for(target)
+    response = HttpResponse(quicklinks.qr_image(code, kind), content_type=quicklinks.IMAGE_TYPES[kind])
+    if request.GET.get("download"):
+        response["Content-Disposition"] = f'attachment; filename="qr-{code}.{kind}"'
+    return response
+
+
+@login_required
+def occurrence_qr(request: HttpRequest, pk: int, kind: str) -> HttpResponse:
+    occurrence = get_visible_occurrence(request, pk)
+    if not participants.can_lead(request.user, occurrence):
+        raise PermissionDenied
+    return _qr_response(request, occurrence, kind)
+
+
+@login_required
+def event_qr(request: HttpRequest, pk: int, kind: str) -> HttpResponse:
+    return _qr_response(request, _event(request, pk), kind)
