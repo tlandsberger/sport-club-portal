@@ -21,7 +21,7 @@ from portal.events import organizers, trainers
 from portal.people import rights as people_rights
 from portal.people.models import Person
 
-from . import rates, review, rights, services
+from . import export, pdf, rates, review, rights, services
 from .forms import RateForm, ReturnForm
 from .models import Claim, ClaimStatus, HourlyRate
 
@@ -243,6 +243,8 @@ def review_page(request: HttpRequest, scope: str, month: str) -> HttpResponse:
             "month": first,
             "claims": [(claim, may_decide(claim), claim.pk in deciders and not deciders[claim.pk]) for claim in claims],
             "groups": review.review(department, first),
+            "has_approved": any(claim.status == ClaimStatus.APPROVED for claim in claims),
+            "all_organizers": people_rights.is_club_head(request.user),
             "url": request.get_full_path(),
         },
     )
@@ -334,3 +336,44 @@ def claim_return(request: HttpRequest, pk: int) -> HttpResponse:
             f"Abrechnung von {claim.person.display_name} für {dateformat.format(claim.month, 'F Y')} zurückgegeben.",
         )
     return redirect("billing_claim", claim.pk)
+
+
+# Downloads
+
+
+def _download(content: bytes, content_type: str, filename: str) -> HttpResponse:
+    response = HttpResponse(content, content_type=content_type)
+    response["Content-Disposition"] = f'attachment; filename="{filename}"'
+    response["Cache-Control"] = "private, no-store"
+    return response
+
+
+@login_required
+def claim_pdf(request: HttpRequest, pk: int) -> HttpResponse:
+    """PDF: nur für freigegebene Abrechnungen und wer sie sieht; sonst 404."""
+    claim = _claim(request, pk)
+    if claim.status != ClaimStatus.APPROVED:
+        raise Http404
+    content = pdf.claim_pdf(claim)
+    pdf.log_download(claim, request.user)
+    return _download(content, pdf.CONTENT_TYPE, pdf.filename(claim))
+
+
+@login_required
+def claims_csv(request: HttpRequest, scope: str, month: str) -> HttpResponse:
+    department = _review_organizer(request, scope)
+    first = _month_param(month)
+    content = export.claims_csv(department, first).encode()
+    export.log_download(department, first, request.user)
+    return _download(content, export.CONTENT_TYPE, export.filename(department, first))
+
+
+@login_required
+def all_claims_csv(request: HttpRequest, month: str) -> HttpResponse:
+    """CSV über alle Veranstalter: nur Vereinsleiter, sonst 404."""
+    if not people_rights.is_club_head(request.user):
+        raise Http404
+    first = _month_param(month)
+    content = export.all_claims_csv(first).encode()
+    export.log_all_download(first, request.user)
+    return _download(content, export.CONTENT_TYPE, export.all_filename(first))

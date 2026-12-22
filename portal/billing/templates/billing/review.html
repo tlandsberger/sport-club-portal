@@ -6,6 +6,11 @@
 {% block back_label %}Abrechnungen{% endblock %}
 {% block heading %}Prüfansicht {{ month|date:"F Y" }}{% endblock %}
 {% block intro %}{{ department|organizer_name }} · Eingereichte und freigegebene Einsätze aller Übungsleiter nach Termin. Markiert ist, was du vor der Freigabe prüfen solltest.{% endblock %}
+{% block more %}{% if has_approved %}
+<li><a href="{% url 'billing_csv' scope month|date:'Y-m' %}" download><i class="bi bi-filetype-csv" aria-hidden="true"></i> CSV</a></li>
+{% endif %}{% if all_organizers %}
+<li><a href="{% url 'billing_csv_all' month|date:'Y-m' %}" download><i class="bi bi-filetype-csv" aria-hidden="true"></i> CSV aller Veranstalter</a></li>
+{% endif %}{% endblock %}
 {% block page %}
 <div class="flex flex-col gap-6">
 <section class="card bg-base-100 shadow-sm" aria-labelledby="h-abrechnungen"><div class="card-body">

@@ -27,6 +27,7 @@
             {% if row.open %}<span class="badge badge-ghost">{{ row.open }} offen</span>{% endif %}
           </div>
         </div>
+        {% if row.approved %}<a class="btn btn-ghost btn-sm" href="{% url 'billing_csv' scope row.month|date:'Y-m' %}" download><i class="bi bi-filetype-csv" aria-hidden="true"></i> CSV<span class="sr-only"> für {{ row.month|date:"F Y" }}</span></a>{% endif %}
         <a class="btn btn-ghost btn-sm" href="{% url 'billing_review' scope row.month|date:'Y-m' %}" aria-label="Prüfansicht {{ row.month|date:'F Y' }}"><i class="bi bi-chevron-right" aria-hidden="true"></i></a>
       </li>
       {% endfor %}

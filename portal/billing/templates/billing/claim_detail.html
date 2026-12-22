@@ -9,7 +9,9 @@
 {% if claim.is_late %}<span class="badge badge-soft badge-error">verspätet</span>{% endif %}
 {% endblock %}
 {% block primary %}{% if can_approve %}<button type="submit" form="freigeben" class="btn btn-primary"><i class="bi bi-check-lg" aria-hidden="true"></i> Freigeben</button>{% endif %}{% endblock %}
-{% block more %}{% if can_decide %}
+{% block more %}{% if claim.status == "approved" %}
+<li><a href="{% url 'billing_claim_pdf' claim.pk %}" download><i class="bi bi-file-earmark-pdf" aria-hidden="true"></i> PDF</a></li>
+{% endif %}{% if can_decide %}
 <li><button type="submit" form="zurueckgeben-oeffnen"><i class="bi bi-arrow-return-left" aria-hidden="true"></i> Zurückgeben</button></li>
 {% endif %}{% endblock %}
 {% block more_forms %}{% if can_decide %}
