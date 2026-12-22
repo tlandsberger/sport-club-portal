@@ -12,6 +12,7 @@
 <li><a href="{% url 'schedule_create' event.pk %}"><i class="bi bi-arrow-repeat" aria-hidden="true"></i> Zeitplan anlegen</a></li>
 <li><a href="{% url 'event_questions' event.pk %}"><i class="bi bi-ui-checks" aria-hidden="true"></i> Angaben bei der Anmeldung</a></li>
 <li><a href="{% url 'event_cancel_range' event.pk %}"><i class="bi bi-calendar-x" aria-hidden="true"></i> Zeitraum absagen</a></li>
+<li><a href="{% url 'event_export' event.pk %}"><i class="bi bi-file-earmark-spreadsheet" aria-hidden="true"></i> Excel-Export</a></li>
 <li><button type="submit" form="veranstaltung-loeschen" class="text-error"><i class="bi bi-trash" aria-hidden="true"></i> Löschen</button></li>
 {% endif %}{% endblock %}
 {% block more_forms %}{% if can_manage %}
@@ -36,9 +37,32 @@
     <dt class="text-base-content/70">Ort</dt><dd>{% if event.location_url %}<a class="link" href="{{ event.location_url }}">{{ event.location|default:"Ort ansehen" }}</a>{% else %}{{ event.location|default:"–" }}{% endif %}</dd>
     <dt class="text-base-content/70">Höchstzahl</dt><dd>{{ event.capacity|default:"unbegrenzt" }}{% if event.capacity and event.trainers_count %} (mit Übungsleitern){% endif %}</dd>
     <dt class="text-base-content/70">Zielgruppen</dt><dd>gelten als {{ event.get_target_mode_display }}</dd>
+    <dt class="text-base-content/70">Gäste willkommen</dt><dd>{{ event.guests_welcome|yesno:"ja,nein" }}</dd>
   </dl>
   {% if event.description %}<p class="whitespace-pre-line">{{ event.description }}</p>{% endif %}
 </div></section>
+
+{% if signup_url %}
+<section class="card bg-base-100 shadow-sm" aria-labelledby="h-anmeldelink"><div class="card-body">
+  <h2 class="card-title" id="h-anmeldelink">Anmeldelink für Gäste</h2>
+  <p class="text-sm text-base-content/70">Wer den Link hat, kann sich ohne Zugang als Gast anmelden und bestätigt die Anmeldung per Mail. Gib ihn nur gezielt weiter.</p>
+  {% if signup_problem %}<div role="alert" class="alert alert-soft alert-error"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i><span>Der Anmeldelink lässt sich gerade nicht nutzen: {{ signup_problem }}</span></div>{% endif %}
+  <div class="fieldset">
+    <label class="fieldset-legend text-sm" for="anmeldelink">Anmeldelink</label>
+    <div class="join w-full">
+      <input class="input join-item w-full" id="anmeldelink" type="text" value="{{ signup_url }}" readonly>
+      <button class="btn btn-outline join-item" type="button" data-copy-target="#anmeldelink"><i class="bi bi-clipboard" aria-hidden="true"></i> Kopieren</button>
+    </div>
+    <p class="label text-base-content/70" role="status" data-copy-status></p>
+  </div>
+  <form method="post" action="{% url 'event_guest_link' event.pk %}">{% csrf_token %}
+    <button type="submit" class="btn btn-outline btn-sm"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i> Neuen Link erzeugen</button>
+    <span class="ml-2 text-sm text-base-content/70">Der bisherige Link gilt dann nicht mehr.</span>
+  </form>
+</div></section>
+{% endif %}
+
+{% if quick %}{% include "events/_quick_link.html" with target="die Veranstaltung" %}{% endif %}
 
 <section class="card bg-base-100 shadow-sm" aria-labelledby="h-zielgruppen"><div class="card-body">
   <div class="flex flex-wrap items-center justify-between gap-2">
@@ -66,6 +90,17 @@
   </form>
   {% endif %}
 </div></section>
+
+{% if can_manage or attachments %}
+<section class="card bg-base-100 shadow-sm" aria-labelledby="h-anhaenge"><div class="card-body">
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <h2 class="card-title" id="h-anhaenge">Anhänge</h2>
+    {% if can_manage %}<a class="btn btn-outline btn-sm" href="{% url 'attachment_create' event.pk %}"><i class="bi bi-upload" aria-hidden="true"></i> Anhang hochladen</a>{% endif %}
+  </div>
+  {% if attachments %}{% include "events/_attachments.html" with items=attachments manage=can_manage %}
+  {% else %}<p class="text-base-content/70">Noch keine Anhänge.</p>{% endif %}
+</div></section>
+{% endif %}
 
 {% if schedules %}
 <section class="card bg-base-100 shadow-sm" aria-labelledby="h-zeitplaene"><div class="card-body">

@@ -283,6 +283,8 @@ def assign_role(
     allows_self_approval: bool = False,
 ) -> RoleAssignment:
     kind = RoleKind(kind)
+    if kind == RoleKind.GUEST:
+        raise MembershipError("Die Rolle Gast entsteht nur beim Eintragen eines Gastes.")
     if kind in CLUB_KINDS and department is not None:
         raise MembershipError(f"Die Rolle {kind.label} gilt für den ganzen Verein, nicht für eine Abteilung.")
     if kind in DEPARTMENT_KINDS and department is None:
@@ -298,6 +300,21 @@ def assign_role(
         if kind == RoleKind.CLUB_ADMIN:
             _sync_staff(person, grant=True)
         _log("role_assign", f"{person}: Rolle {_label(kind, department)} vergeben", person, by)
+    return role
+
+
+def assign_guest_role(
+    person: Person, department: Department | None, by: User | None, *, how: str = ""
+) -> RoleAssignment:
+    """Rolle Gast beim Veranstalter (Abteilung, leer = Verein); nur für ``portal.events.guests``. Besteht sie schon,
+    bleibt sie."""
+    existing = RoleAssignment.objects.filter(person=person, kind=RoleKind.GUEST, department=department).first()
+    if existing is not None:
+        return existing
+    with transaction.atomic():
+        role = RoleAssignment.objects.create(person=person, kind=RoleKind.GUEST, department=department)
+        label = _label(RoleKind.GUEST, department)
+        _log("role_assign", f"{person}: Rolle {label} vergeben{_how(how)}", person, by)
     return role
 
 

@@ -105,6 +105,8 @@ class RoleKind(models.TextChoices):
     DEPARTMENT_ADMIN = "department_admin", "Abteilungsadministrator"
     CLUB_HEAD = "club_head", "Vereinsleiter"
     CLUB_ADMIN = "club_admin", "Vereinsadministrator"
+    # Entsteht nur über ``portal.events.guests`` (Abteilung = Veranstalter, leer = Verein), wird nie vergeben.
+    GUEST = "guest", "Gast"
 
 
 DEPARTMENT_KINDS = {RoleKind.DEPARTMENT_HEAD, RoleKind.DEPARTMENT_ADMIN}

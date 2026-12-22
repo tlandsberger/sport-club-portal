@@ -23,7 +23,14 @@ from portal.club.models import Department
 from portal.people.models import Person
 
 from . import registration, visibility
-from .models import Event, EventFavorite, EventQuestion, Occurrence, Participation, ParticipationStatus
+from .models import (
+    INACTIVE_STATUSES,
+    Event,
+    EventFavorite,
+    EventQuestion,
+    Occurrence,
+    Participation,
+)
 from .targeting import MISSING_OTHER, MISSING_SELF, Match, MatchContext, match, self_fixable
 
 CLUB = 0  # ``AgendaFilter.department`` für den Verein als Veranstalter
@@ -149,7 +156,7 @@ def _rows(
     Übungsleiter des Veranstalters. Ein Favorit wirkt nur dort. Status und Knopf je Person."""
     rows = []
     now = timezone.now()
-    active = {key for key, found in participations.items() if found.status != ParticipationStatus.CANCELLED}
+    active = {key for key, found in participations.items() if found.status not in INACTIVE_STATUSES}
     for person in persons:
         if not visibility.person_sees(occurrence, person, ctx, trainers, active):
             continue
@@ -159,7 +166,7 @@ def _rows(
         if row.match == Match.MAYBE:
             row.missing = MISSING_SELF if self_fixable(occurrence, person, ctx) else MISSING_OTHER
         found = participations.get((person.pk, occurrence.pk))
-        if found is not None and found.status != ParticipationStatus.CANCELLED:
+        if found is not None and found.status not in INACTIVE_STATUSES:
             row.status = found.get_status_display()
             row.function = found.function.name if found.function else ""
             if found.function_id is None and registration.can_self_unregister(occurrence, now):

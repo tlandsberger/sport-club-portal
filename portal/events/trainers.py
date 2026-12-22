@@ -37,7 +37,16 @@ from portal.people.models import Person
 
 from . import hooks, organizers, registration, schedules, visibility
 from .locks import locked_reason, register_lock
-from .models import Event, EventFunction, Occurrence, Participation, ParticipationStatus, Schedule, ScheduleTrainer
+from .models import (
+    INACTIVE_STATUSES,
+    Event,
+    EventFunction,
+    Occurrence,
+    Participation,
+    ParticipationStatus,
+    Schedule,
+    ScheduleTrainer,
+)
 from .participants import can_lead
 
 __all__ = [
@@ -223,7 +232,7 @@ def _reload(occurrence: Occurrence) -> Occurrence:
 
 
 def _active_rows(occurrence: Occurrence) -> QuerySet[Participation]:
-    return Participation.objects.filter(occurrence_id=occurrence.pk).exclude(status=CANCELLED)
+    return Participation.objects.filter(occurrence_id=occurrence.pk).exclude(status__in=INACTIVE_STATUSES)
 
 
 def _has_billable(occurrence: Occurrence) -> bool:

@@ -19,3 +19,5 @@ als Nachtrag am Ende des ADRs.
 | [0010](0010-funktionen-der-uebungsleiter.md) | Funktionen statt Rollen am Termin, Zugang Pflicht, Stunden durch die Person | angenommen |
 | [0011](0011-angaben-bei-der-anmeldung.md) | Angaben bei der Anmeldung | angenommen |
 | [0012](0012-favoriten.md) | Favoriten je Person | angenommen |
+| [0013](0013-gaeste-als-personen.md) | Gäste als Personen mit Anmeldelink und Gast-Seite | angenommen |
+| [0014](0014-schnellzugang-kalender-anhaenge-export.md) | Schnellzugang, Kalender-Abo, Anhänge und Excel-Export | angenommen |

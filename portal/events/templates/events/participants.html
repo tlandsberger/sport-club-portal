@@ -8,6 +8,7 @@
 {% block heading_extra %}{% help_link "uebungsleiter" %}{% endblock %}
 {% block intro %}{{ event.title }}, {{ occurrence.starts_at|date:"l, d.m.Y, H:i" }}–{{ occurrence.ends_at|date:"H:i" }} · {{ registered }} angemeldet{% if event.capacity %} von {{ event.capacity }}{% endif %}{% if waiting %} · {{ waiting }} auf der Warteliste{% endif %}{% endblock %}
 {% block primary %}{% if can_lead and not occurrence.is_cancelled %}<a class="btn btn-primary" href="{% url 'occurrence_participant_add' occurrence.pk %}"><i class="bi bi-person-plus" aria-hidden="true"></i> Ausnahme eintragen</a>{% endif %}{% endblock %}
+{% block more %}{% if can_add_guest %}<li><a href="{% url 'occurrence_guest_add' occurrence.pk %}"><i class="bi bi-person-plus" aria-hidden="true"></i> Gast eintragen</a></li>{% endif %}{% endblock %}
 {% block page %}
 <section class="card bg-base-100 shadow-sm" aria-labelledby="h-teilnehmer"><div class="card-body">
   <h2 class="card-title" id="h-teilnehmer">{{ participants|length }} {% if participants|length == 1 %}Eintrag{% else %}Einträge{% endif %}</h2>

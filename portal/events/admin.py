@@ -7,18 +7,24 @@ from django.http import HttpRequest
 
 from portal.core.admin import PortalAdmin, ReadOnlyAdmin
 
-from . import closures, registration, services, trainers
+from . import attachments, closures, registration, services, trainers
 from .models import (
+    CalendarFeed,
+    CalendarHint,
     Closure,
     ClosurePeriod,
     Event,
+    EventAttachment,
     EventFavorite,
     EventFunction,
     EventQuestion,
     EventType,
+    GuestProfile,
+    GuestSignupLog,
     Occurrence,
     OccurrenceTargetGroup,
     Participation,
+    QuickLink,
     Schedule,
     ScheduleTrainer,
     TargetGroup,
@@ -71,9 +77,10 @@ class EventFunctionAdmin(CatalogAdmin):
 
 @admin.register(Event)
 class EventAdmin(PortalAdmin):
-    list_display = ("title", "department", "event_type")
+    list_display = ("title", "department", "event_type", "guests_welcome")
     list_filter = ("department",)
     search_fields = ("title",)
+    secret_fields = ("guest_token",)
 
     def get_readonly_fields(self, request: HttpRequest, obj: Any = None) -> Any:
         """Veranstalter steht fest; abgefragte Abteilungsfelder pflegt die Seite „Angaben“ (nur Felder des
@@ -97,6 +104,22 @@ class EventAdmin(PortalAdmin):
             services.delete_event(obj, request.user)
         except ValidationError as error:  # Sammellöschung aus der Liste
             messages.error(request, " ".join(error.messages))
+
+
+@admin.register(EventAttachment)
+class EventAttachmentAdmin(PortalAdmin):
+    """Hochladen nur im Portal (Prüfung von Endung und Größe); Löschen läuft über ``attachments.delete``."""
+
+    list_display = ("title", "event", "filename", "public", "uploaded_at")
+    list_filter = ("event__department", "public")
+    search_fields = ("title", "filename", "event__title")
+    list_select_related = ("event",)
+    allow_add = False
+    exclude = ("file",)
+    readonly_fields = ("event", "filename", "size", "uploaded_by", "uploaded_at")
+
+    def remove(self, request: HttpRequest, obj: Any) -> None:
+        attachments.delete(obj, request.user)
 
 
 @admin.register(Schedule)
@@ -186,6 +209,35 @@ class EventFavoriteAdmin(PortalAdmin):
     raw_id_fields = ("person", "event")
 
 
+@admin.register(QuickLink)
+class QuickLinkAdmin(PortalAdmin):
+    list_display = ("code", "event", "occurrence", "created_at")
+    search_fields = ("code", "event__title", "occurrence__event__title")
+    list_select_related = ("event", "occurrence__event")
+    raw_id_fields = ("event", "occurrence")
+
+
+@admin.register(CalendarFeed)
+class CalendarFeedAdmin(ReadOnlyAdmin):
+    """Abos entstehen auf der Seite „Kalender abonnieren“; hier nur ansehen und löschen (der Link gilt dann nicht
+    mehr)."""
+
+    list_display = ("person", "user", "created_at", "last_fetched_at")
+    search_fields = ("person__first_name", "person__last_name", "user__email")
+    list_select_related = ("person", "user")
+    secret_fields = ("token",)
+
+
+@admin.register(CalendarHint)
+class CalendarHintAdmin(PortalAdmin):
+    """Erledigter Hinweis aufs Kalender-Abo; Löschen zeigt ihn wieder."""
+
+    list_display = ("user", "dismissed_at")
+    search_fields = ("user__email",)
+    list_select_related = ("user",)
+    raw_id_fields = ("user",)
+
+
 @admin.register(EventQuestion)
 class EventQuestionAdmin(PortalAdmin):
     list_display = ("label", "event", "type", "required", "position")
@@ -193,6 +245,26 @@ class EventQuestionAdmin(PortalAdmin):
     search_fields = ("label", "event__title")
     list_select_related = ("event",)
     raw_id_fields = ("event",)
+
+
+@admin.register(GuestProfile)
+class GuestProfileAdmin(PortalAdmin):
+    """Gastdaten entstehen beim Eintragen eines Gastes im Portal (mit Rolle und Teilnahme); hier nur korrigieren."""
+
+    list_display = ("person", "home_club", "consent_at", "confirmed_at", "created_at")
+    search_fields = ("person__first_name", "person__last_name", "home_club")
+    list_select_related = ("person",)
+    raw_id_fields = ("person",)
+    secret_fields = ("token",)
+    allow_add = False
+
+
+@admin.register(GuestSignupLog)
+class GuestSignupLogAdmin(ReadOnlyAdmin):
+    """Anmeldungen über den Anmeldelink je IP-Adresse (nur als Hash), für die Begrenzung; nach einem Tag gelöscht."""
+
+    list_display = ("created_at", "ip_hash")
+    date_hierarchy = "created_at"
 
 
 @admin.register(Participation)

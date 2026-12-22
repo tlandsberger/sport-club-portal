@@ -60,6 +60,7 @@ class Club(Branding):
     website_url = models.URLField("Website", blank=True)
     privacy_url = models.URLField("Datenschutzerklärung", blank=True)
     imprint_url = models.URLField("Impressum", blank=True)
+    guest_privacy_text = models.TextField("Datenschutzhinweis für Gäste", blank=True)
     app_icon = models.FileField("App-Icon", upload_to="branding/", null=True, blank=True)
     branding_version = models.PositiveIntegerField("Branding-Version", default=1)
 

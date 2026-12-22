@@ -23,6 +23,8 @@ from portal.people.models import FieldDefinition
 from . import closures as closure_service
 from . import hooks, registration, schedules, targeting, trainers
 from .models import (
+    INACTIVE_STATUSES,
+    CalendarFeed,
     CatalogEntry,
     Closure,
     ClosurePeriod,
@@ -32,10 +34,10 @@ from .models import (
     EventFunction,
     EventQuestion,
     EventType,
+    GuestProfile,
     Occurrence,
     OccurrenceTargetGroup,
     Participation,
-    ParticipationStatus,
     Schedule,
     TargetGroup,
     TargetGroupTemplate,
@@ -140,6 +142,7 @@ EVENT_FIELDS = (
     "capacity",
     "trainers_count",
     "target_mode",
+    "guests_welcome",
 )
 SCHEDULE_FIELDS = (
     "weekday",
@@ -283,7 +286,7 @@ def has_registrations(event: Event) -> bool:
     """Gibt es Anmeldungen (nicht abgemeldet) oder bestätigte Stunden an Terminen der Veranstaltung? Eingeteilte
     Übungsleiter ohne bestätigte Stunden zählen nicht (Ruling R16), sonst ließen sich Veranstaltungen mit festen
     Übungsleitern nicht löschen."""
-    registered = Q(function__isnull=True) & ~Q(status=ParticipationStatus.CANCELLED)
+    registered = Q(function__isnull=True) & ~Q(status__in=INACTIVE_STATUSES)
     return Participation.objects.filter(registered | Q(confirmed_at__isnull=False), occurrence__event=event).exists()
 
 
@@ -751,7 +754,8 @@ def _moment(value: datetime | None) -> str | None:
 
 def export_person(person: Any) -> dict[str, Any]:
     """Daten der Person aus den Veranstaltungen für die Auskunft: Teilnahmen (Termin, Veranstaltung, Status, Funktion,
-    Angaben, Hinweis, bestätigte Stunden) und Favoriten; feste Zahl Abfragen."""
+    Angaben, Hinweis, bestätigte Stunden), Favoriten, Kalender-Abos (ohne Schlüssel; eigene und die für diese Person)
+    und Gastdaten (ohne den Schlüssel der Gast-Seite, ``None`` ohne Gastdaten); feste Zahl Abfragen."""
     rows = list(
         Participation.objects.filter(person=person)
         .select_related("occurrence__event__department", "function")
@@ -759,6 +763,10 @@ def export_person(person: Any) -> dict[str, Any]:
     )
     sources = registration.answer_sources(rows)
     favorites = EventFavorite.objects.filter(person=person).select_related("event__department").order_by("pk")
+    profile = GuestProfile.objects.filter(person=person).first()
+    feeds = (
+        CalendarFeed.objects.filter(Q(person=person) | Q(user__person=person)).select_related("person").order_by("pk")
+    )
     return {
         "Teilnahmen": [
             {
@@ -785,4 +793,25 @@ def export_person(person: Any) -> dict[str, Any]:
             }
             for favorite in favorites
         ],
+        "Kalender-Abos": [
+            {
+                "Für": str(feed.person),
+                "Erzeugt am": _moment(feed.created_at),
+                "Zuletzt abgerufen": _moment(feed.last_fetched_at),
+            }
+            for feed in feeds
+        ],
+        "Gastdaten": _guest_export(profile) if profile else None,
+    }
+
+
+def _guest_export(profile: GuestProfile) -> dict[str, Any]:
+    return {
+        "Heimatverein": profile.home_club,
+        "Notfallkontakt": profile.emergency_contact,
+        "Erziehungsberechtigte": profile.guardians,
+        "Datenschutzhinweis zugestimmt am": _moment(profile.consent_at),
+        "Bestätigt am": _moment(profile.confirmed_at),
+        "Über den Anmeldelink": profile.via_link,
+        "Angelegt": _moment(profile.created_at),
     }

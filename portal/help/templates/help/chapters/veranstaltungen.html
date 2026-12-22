@@ -11,7 +11,7 @@
 </ul>
 
 <h2 id="anlegen">Veranstaltung anlegen</h2>
-<p><strong>Veranstaltung anlegen</strong> fragt den Veranstalter (wenn du mehrere verwaltest), <strong>Name</strong>, <strong>Art</strong>, <strong>Ort</strong>, <strong>Link zum Ort</strong>, <strong>Beschreibung</strong>, <strong>Höchstzahl</strong>, <strong>Übungsleiter zählen zur Höchstzahl</strong> und <strong>Zielgruppen gelten als</strong>. Bei <strong>Termine</strong> wählst du:</p>
+<p><strong>Veranstaltung anlegen</strong> fragt den Veranstalter (wenn du mehrere verwaltest), <strong>Name</strong>, <strong>Art</strong>, <strong>Ort</strong>, <strong>Link zum Ort</strong>, <strong>Beschreibung</strong>, <strong>Höchstzahl</strong>, <strong>Übungsleiter zählen zur Höchstzahl</strong>, <strong>Zielgruppen gelten als</strong> und <strong>Gäste willkommen</strong>. Bei <strong>Termine</strong> wählst du:</p>
 <ul>
   <li><strong>Einmalig:</strong> ein <strong>Datum</strong> mit <strong>Von</strong> und <strong>Bis</strong>.</li>
   <li><strong>Wiederkehrend:</strong> <strong>Wochentage</strong>, Uhrzeit, <strong>Rhythmus</strong> und <strong>Gültig ab</strong>. Je Wochentag entsteht ein Zeitplan.</li>
@@ -38,7 +38,7 @@
 <p>Angemeldete, Warteliste und eingeteilte Übungsleiter erfahren von Absagen und von Änderungen an Zeit und Ort.</p>
 
 <h2 id="zielgruppen">Zielgruppen</h2>
-<p>Zum Grundkreis gehören bei Abteilungen die aktiven Mitglieder der Abteilung am Tag des Termins, beim Verein alle aktiven Vereinsmitglieder. Ohne Zielgruppe passen alle davon.</p>
+<p>Zum Grundkreis gehören bei Abteilungen die aktiven Mitglieder der Abteilung am Tag des Termins, beim Verein alle aktiven Vereinsmitglieder. Ohne Zielgruppe passen alle davon. Für <a href="#gaeste">Gäste</a> gilt der Grundkreis nicht.</p>
 <p>Mit <strong>Zielgruppe anlegen</strong> schränkst du ein: <strong>Alter von</strong> und <strong>Alter bis</strong> (nach Jahrgang), <strong>Geschlecht</strong>, bei Abteilungen die Felder der Abteilung (Zahl, Auswahl, Mehrfachauswahl, Ja/Nein), beim Verein Abteilungen. Innerhalb einer Zielgruppe gelten alle Kriterien zusammen, zwischen Zielgruppen genügt eine.</p>
 <ul>
   <li><strong>Vorgabe:</strong> Wer nicht passt, kann sich nicht selbst anmelden.</li>
@@ -55,6 +55,57 @@
   <li><strong>Abteilungsfelder:</strong> Wähle Felder deiner Abteilung und tippe auf <strong>Felder speichern</strong>. Selbst änderbare Felder übernimmt das Portal ins Profil.</li>
   <li><strong>Eigene Fragen:</strong> mit <strong>Frage anlegen</strong>, als Text, Zahl, Auswahl, Mehrfachauswahl oder Ja/Nein, auf Wunsch als <strong>Pflichtangabe</strong>. Änderungen gelten nur für neue Antworten.</li>
 </ul>
+
+<h2 id="gaeste">Gäste</h2>
+<p>Ein Gast ist eine Person ohne Mitgliedschaft und ohne Zugang, die an deinen Terminen teilnimmt. Schalte dafür bei der Veranstaltung <strong>Gäste willkommen</strong> ein. Dann dürfen Übungsleiter und Leitung Gäste eintragen (siehe <a href="{% url 'help_chapter' 'uebungsleiter' %}">Übungsleiter</a>), und es gibt einen Anmeldelink.</p>
+<ul>
+  <li>Zielgruppen gelten für Gäste nach Alter, Geschlecht und den abgefragten Feldern. Der Grundkreis gilt für sie nicht.</li>
+  <li>Gäste zählen zur Höchstzahl.</li>
+  <li>Die Gäste deiner Veranstaltungen stehen auch in den Personen deiner Abteilung.</li>
+</ul>
+
+<h3 id="anmeldelink">Anmeldelink</h3>
+<p>Auf der Seite der Veranstaltung steht der Kasten <strong>Anmeldelink für Gäste</strong>. <strong>Kopieren</strong> übernimmt den Link. Gib ihn nur gezielt weiter.</p>
+{% screenshot 'anmeldelink' 'Die Seite einer Veranstaltung mit dem Kasten „Anmeldelink für Gäste“.' %}
+<p>Der Link lässt sich nur nutzen, wenn <strong>Gäste willkommen</strong> eingeschaltet ist, die Abteilung aktiv ist und der Verein unter <strong>Verein</strong> einen Datenschutzhinweis für Gäste hinterlegt hat. Fehlt der Datenschutzhinweis, nennt der Kasten das. Ohne <strong>Gäste willkommen</strong> und bei deaktivierter Abteilung fehlt der Kasten. <strong>Neuen Link erzeugen</strong> macht den bisherigen Link ungültig. Gast-Seiten bleiben gültig.</p>
+<p>So meldet sich ein Gast an:</p>
+<ol>
+  <li>Auf <strong>Als Gast anmelden</strong> wählt er die Termine mit offener Anmeldung, gibt seine Daten ein und stimmt dem Datenschutzhinweis zu.</li>
+  <li>Er bekommt eine Mail mit dem Link zu seiner Gast-Seite.</li>
+  <li>Erst mit <strong>Anmeldung bestätigen</strong> auf dieser Seite gilt die Anmeldung. Bis dahin zählt sie nirgends mit und steht in keiner Teilnehmerliste.</li>
+</ol>
+{% screenshot 'gast-anmeldung' 'Die öffentliche Seite „Als Gast anmelden“ mit Terminen und Angaben.' %}
+<p>Jede Anmeldung über den Link legt eine neue Person an, auch bei bekannter E-Mail-Adresse. Zum Schutz vor Spam sind höchstens 10 Anmeldungen je Anschluss und Stunde möglich.</p>
+
+<h3 id="gast-seite">Gast-Seite</h3>
+<p>Gäste haben keine Hilfe und keinen Zugang. Ihre Gast-Seite erklärt sich selbst. Unter <strong>Deine Termine</strong> kann der Gast bis zum Anmeldeschluss <strong>Absagen</strong>, unter <strong>Weitere Termine</strong> sich zu weiteren offenen Terminen anmelden, mit <strong>Meine Daten ändern</strong> seine Daten pflegen und freigegebene Anhänge öffnen. Nachrichten bekommt er per Mail.</p>
+<p>Ist die Person inzwischen zum Beispiel Mitglied oder hat einen Zugang, zeigt die Seite nur noch „Bitte melde dich im Portal an.“</p>
+
+<h3 id="gaeste-loeschen">Wann Gäste gelöscht werden</h3>
+<ul>
+  <li>Eine nicht bestätigte Anmeldung über den Link wird nach 24 Stunden gelöscht.</li>
+  <li>90 Tage nach dem letzten Termin löscht das Portal den Gast.</li>
+  <li>Ist die Person inzwischen anders mit dem Verein verbunden, zum Beispiel als Mitglied, bleibt sie. Dann entfallen nur die Rolle Gast und die Gastdaten wie Heimatverein und Notfallkontakt.</li>
+</ul>
+
+<h2 id="anhaenge">Anhänge</h2>
+<p>Auf der Seite der Veranstaltung legst du unter <strong>Anhänge</strong> mit <strong>Anhang hochladen</strong> eine Datei ab: PDF, JPG, PNG, DOCX, XLSX oder ODT, höchstens 10 MB. Die <strong>Bezeichnung</strong> ist freiwillig, sonst gilt der Dateiname.</p>
+<ul>
+  <li>Alle, die einen Termin der Veranstaltung sehen, können die Datei öffnen.</li>
+  <li><strong>Für Gäste sichtbar:</strong> Auch Gäste sehen die Datei, ohne Anmeldung, auf der Seite „Als Gast anmelden“ und auf ihrer Gast-Seite. Später änderst du das mit <strong>Für Gäste freigeben</strong> bzw. <strong>Nicht mehr für Gäste</strong>.</li>
+  <li>Du kannst Anhänge löschen. Das Portal protokolliert Hochladen, Freigeben und Löschen.</li>
+</ul>
+
+<h2 id="export">Excel-Export</h2>
+<p><strong>Excel-Export</strong> unter „Weitere Aktionen“ fragt nach <strong>Von</strong> und <strong>Bis</strong>. Ohne Zeitraum zählen alle Termine, abgesagte fehlen. <strong>Herunterladen</strong> liefert eine Datei mit zwei Blättern:</p>
+<ul>
+  <li><strong>Teilnahmen:</strong> je Termin und Person eine Zeile mit Status, Funktion, Angaben und den Feldern deiner Abteilung.</li>
+  <li><strong>Anwesenheit:</strong> je Person eine Zeile, je Termin eine Spalte. „x“ heißt angemeldet, „W“ Warteliste. <strong>Anzahl Teilnehmer</strong> zählt Angemeldete ohne Funktion.</li>
+</ul>
+<p>Die Datei enthält personenbezogene Daten. Gib sie nicht weiter und lösche sie, wenn du sie nicht mehr brauchst. Das Portal protokolliert den Export.</p>
+
+<h2 id="schnellzugang">Schnellzugang für Aushänge</h2>
+<p>Die Seite der Veranstaltung zeigt ab dem ersten Termin den Kasten <strong>Schnellzugang</strong> mit Code, QR-Code und <strong>Link</strong>, die Seite eines Termins ebenso. Lade den QR-Code mit <strong>QR-Code als SVG</strong> oder <strong>QR-Code als PNG</strong> herunter und hänge ihn aus. Er führt nur Benutzer weiter, die das Ziel sehen dürfen. Für Gäste nimm den Anmeldelink.</p>
 
 <h2 id="ferien">Ferien und Feiertage</h2>
 <p><strong>Ferien und Feiertage</strong> unter „Weitere Aktionen“ führt je Veranstalter Zeiträume. Ein Zeitplan wählt unter <strong>Fällt aus in</strong> Einträge des Vereins und seiner Abteilung.</p>

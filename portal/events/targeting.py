@@ -8,6 +8,10 @@ Feldwert), passt die Person „vielleicht“.
 Abteilungsfelder zählen nur bei Abteilungsveranstaltungen und nur, solange das Feld aktiv ist, zur veranstaltenden
 Abteilung gehört und eine Art hat, die sich als Kriterium eignet. Gelöschte Auswahlwerte zählen nicht.
 
+Gäste (Spec 6.11): Bei „Gäste willkommen“ passen Personen mit der Rolle Gast beim Veranstalter auch ohne
+Mitgliedschaft; für sie gelten nur Alter, Geschlecht und Abteilungsfelder, nicht der Grundkreis und nicht das Kriterium
+„Abteilungen“ von Vereinsveranstaltungen.
+
 Für Listen lädt ``MatchContext.build`` alles Nötige mit einer festen Zahl Abfragen; ``match`` braucht dann keine.
 """
 
@@ -31,6 +35,8 @@ from portal.people.models import (
     FieldType,
     Gender,
     Person,
+    RoleAssignment,
+    RoleKind,
 )
 from portal.people.services import active_members
 
@@ -79,6 +85,8 @@ class MatchContext:
     options: dict[int, set[int]] = field(default_factory=dict)
     event_groups: dict[int, list[Group]] = field(default_factory=dict)
     occurrence_groups: dict[int, list[Group]] = field(default_factory=dict)
+    # Veranstalter (Abteilungs-ID, ``None`` = Verein), bei denen die Person die Rolle Gast hat.
+    guests: dict[int, set[int | None]] = field(default_factory=dict)
 
     @classmethod
     def build(cls, persons: Iterable[Person], occurrences: Iterable[Occurrence]) -> MatchContext:
@@ -90,6 +98,11 @@ class MatchContext:
         ctx = cls()
         ctx.events = {event.pk: event for event in Event.objects.filter(pk__in=event_ids)}
         departments = {event.department_id for event in ctx.events.values() if event.department_id}
+        if any(event.guests_welcome for event in ctx.events.values()):
+            for person_id, department_id in RoleAssignment.objects.filter(
+                person_id__in=person_ids, kind=RoleKind.GUEST
+            ).values_list("person_id", "department_id"):
+                ctx.guests.setdefault(person_id, set()).add(department_id)
         for person_id, joined, left in ClubMembership.objects.filter(person_id__in=person_ids).values_list(
             "person_id", "joined_on", "left_on"
         ):
@@ -154,6 +167,12 @@ def in_base_circle(occurrence: Occurrence, person: Person, ctx: MatchContext) ->
     return _in_department(ctx, person, [department_id], day)
 
 
+def is_welcome_guest(occurrence: Occurrence, person: Person, ctx: MatchContext) -> bool:
+    """Gast des Veranstalters bei einer Veranstaltung mit „Gäste willkommen“?"""
+    event = ctx.events[occurrence.event_id]
+    return event.guests_welcome and event.department_id in ctx.guests.get(person.pk, set())
+
+
 def _number(raw: Any) -> Decimal | None:
     if raw is None or isinstance(raw, bool):
         return None
@@ -196,7 +215,9 @@ def _field_match(definition: FieldDefinition, rule: Any, value: Any, options: se
     return None
 
 
-def _group_match(group: Group, occurrence: Occurrence, person: Person, ctx: MatchContext) -> Match:
+def _group_match(
+    group: Group, occurrence: Occurrence, person: Person, ctx: MatchContext, *, guest: bool = False
+) -> Match:
     criteria = group.criteria
     day = occurrence_day(occurrence)
     department_id = ctx.events[occurrence.event_id].department_id
@@ -216,7 +237,7 @@ def _group_match(group: Group, occurrence: Occurrence, person: Person, ctx: Matc
         elif person.gender not in criteria.genders:
             return Match.NO
     if department_id is None:
-        if group.departments and not _in_department(ctx, person, group.departments, day):
+        if group.departments and not guest and not _in_department(ctx, person, group.departments, day):
             return Match.NO
         return result
     profile = ctx.profiles.get((person.pk, department_id), {})
@@ -236,12 +257,15 @@ def match(occurrence: Occurrence, person: Person, ctx: MatchContext | None = Non
     """Passt die Person zum Termin? Ohne ``ctx`` wird ein Kontext nur für diese beiden gebaut."""
     if ctx is None:
         ctx = MatchContext.build([person], [occurrence])
+    guest = False
     if not in_base_circle(occurrence, person, ctx):
-        return Match.NO
+        if not is_welcome_guest(occurrence, person, ctx):
+            return Match.NO
+        guest = True
     groups = ctx.groups(occurrence)
     if not groups:
         return Match.YES
-    return max(_group_match(group, occurrence, person, ctx) for group in groups)
+    return max(_group_match(group, occurrence, person, ctx, guest=guest) for group in groups)
 
 
 def self_fixable(occurrence: Occurrence, person: Person, ctx: MatchContext) -> bool:
@@ -252,8 +276,9 @@ def self_fixable(occurrence: Occurrence, person: Person, ctx: MatchContext) -> b
     if department_id is None:
         return False
     profile = ctx.profiles.get((person.pk, department_id), {})
+    guest = not in_base_circle(occurrence, person, ctx) and is_welcome_guest(occurrence, person, ctx)
     for group in ctx.groups(occurrence):
-        if _group_match(group, occurrence, person, ctx) != Match.MAYBE:
+        if _group_match(group, occurrence, person, ctx, guest=guest) != Match.MAYBE:
             continue
         for key, rule in (group.criteria.field_criteria or {}).items():
             definition = ctx.fields.get(int(key)) if str(key).isdigit() else None

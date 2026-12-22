@@ -1,0 +1,30 @@
+{% extends "events/guest_base.html" %}
+{% block title %}Meine Daten ändern{% endblock %}
+{% block content %}
+<div>
+  <a href="{% url 'guest_page' profile.token %}" class="link link-hover mb-3 inline-flex items-center gap-1 text-sm"><i class="bi bi-arrow-left" aria-hidden="true"></i> Gast-Seite</a>
+  <h1 class="text-2xl font-bold">Meine Daten ändern</h1>
+</div>
+<form method="post" class="flex flex-col gap-4" novalidate>{% csrf_token %}
+  {% if form.non_field_errors %}<div role="alert" class="alert alert-soft alert-error"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i><div>{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div></div>{% endif %}
+  <fieldset class="flex flex-col gap-2">
+    <legend class="font-semibold">Person</legend>
+    <div class="grid gap-x-4 sm:grid-cols-2">{{ form.first_name.as_field_group }}{{ form.last_name.as_field_group }}</div>
+    <div class="grid gap-x-4 sm:grid-cols-2">{{ form.birth_date.as_field_group }}{{ form.gender.as_field_group }}</div>
+    <div class="grid gap-x-4 sm:grid-cols-2">{{ form.email.as_field_group }}{{ form.phone.as_field_group }}</div>
+  </fieldset>
+  <fieldset class="flex flex-col gap-2">
+    <legend class="font-semibold">Gastdaten</legend>
+    {{ form.home_club.as_field_group }}
+    {{ form.emergency_contact.as_field_group }}
+    {{ form.guardians.as_field_group }}
+  </fieldset>
+  {% if extra_fields %}
+  <fieldset class="flex flex-col gap-2">
+    <legend class="font-semibold">Weitere Angaben</legend>
+    {% for field in extra_fields %}{{ field.as_field_group }}{% endfor %}
+  </fieldset>
+  {% endif %}
+  <div class="flex flex-wrap gap-2"><button type="submit" class="btn btn-primary">Speichern</button><a class="btn" href="{% url 'guest_page' profile.token %}">Abbrechen</a></div>
+</form>
+{% endblock %}

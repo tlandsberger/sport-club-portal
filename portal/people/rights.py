@@ -9,6 +9,7 @@ Ansichten nutzen das so: Objekt außerhalb von ``visible_persons`` → 404, sich
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterable
 from typing import TYPE_CHECKING, Any
 
 from django.db.models import Q, QuerySet
@@ -100,9 +101,36 @@ def managed_departments(user: AnyUser) -> QuerySet[Department]:
     return active.filter(roles__person=person, roles__kind__in=kinds).distinct()
 
 
-def _persons_of(departments: Any) -> QuerySet[Person]:
+# Weitere Personen der Abteilung, die andere Apps beisteuern (z. B. Gäste ihrer Veranstaltungen); ``people`` kennt
+# diese Apps nicht.
+DepartmentPersons = Callable[[Department], "QuerySet[Person] | Iterable[int]"]
+_department_person_providers: list[DepartmentPersons] = []
+
+
+def register_department_persons(provider: DepartmentPersons) -> None:
+    """Weitere Personen der Abteilung anmelden (in ``AppConfig.ready``); doppeltes Anmelden zählt einmal."""
+    if provider not in _department_person_providers:
+        _department_person_providers.append(provider)
+
+
+def _provided(departments: Any) -> list[Q]:
+    if not _department_person_providers:
+        return []
+    items = list(departments) if isinstance(departments, QuerySet) else [departments]
+    found: list[Q] = []
+    for provider in _department_person_providers:
+        for department in items:
+            persons = provider(department)
+            found.append(Q(pk__in=persons.values("pk") if isinstance(persons, QuerySet) else list(persons)))
+    return found
+
+
+def _persons_of(departments: Any, *, provided: bool = True) -> QuerySet[Person]:
     """Personen der Abteilungen (eine Abteilung oder ein Queryset): aktive Abteilungsmitglieder (heute),
-    Rolleninhaber der Abteilung und die Vertreter der aktiven Mitglieder. Vereinsrollen zählen nicht."""
+    Rolleninhaber der Abteilung, die Vertreter der aktiven Mitglieder und – mit ``provided`` – was andere Apps anmelden
+    (``register_department_persons``, z. B. Gäste). Vereinsrollen zählen nicht, die Rolle Gast nur über die
+    angemeldeten Mengen. Die angemeldeten Mengen zählen nur für die Sicht, nicht für Rechte an der Person (Einladen,
+    Rollen, Vertreter): dort ``provided=False`` (Ruling R3)."""
     today = timezone.localdate()
     lookup = "department__in" if isinstance(departments, QuerySet) else "department"
     members = (
@@ -110,18 +138,23 @@ def _persons_of(departments: Any) -> QuerySet[Person]:
         .filter(Q(left_on__isnull=True) | Q(left_on__gte=today))
         .values("person_id")
     )
-    role_holders = RoleAssignment.objects.filter(**{lookup: departments}).values("person_id")
+    role_holders = RoleAssignment.objects.filter(**{lookup: departments}).exclude(kind=RoleKind.GUEST)
     representatives = Representation.objects.filter(represented_id__in=members).values("representative_id")
-    return Person.objects.filter(Q(pk__in=members) | Q(pk__in=role_holders) | Q(pk__in=representatives)).distinct()
+    wanted = Q(pk__in=members) | Q(pk__in=role_holders.values("person_id")) | Q(pk__in=representatives)
+    for extra in _provided(departments) if provided else []:
+        wanted |= extra
+    return Person.objects.filter(wanted).distinct()
 
 
 def department_persons(department: Department) -> QuerySet[Person]:
+    """Personen der Abteilung für die Sicht, mit Gästen ihrer Veranstaltungen."""
     return _persons_of(department)
 
 
-def _managed_persons(user: AnyUser) -> QuerySet[Person]:
-    """Personen der Abteilungen, die der Benutzer verwaltet."""
-    return _persons_of(managed_departments(user))
+def _managed_persons(user: AnyUser, *, provided: bool = True) -> QuerySet[Person]:
+    """Personen der Abteilungen, die der Benutzer verwaltet; ``provided=False`` ohne die angemeldeten Mengen (für
+    Rechte an der Person)."""
+    return _persons_of(managed_departments(user), provided=provided)
 
 
 def _in(persons: QuerySet[Person], person: Person) -> bool:
@@ -180,7 +213,8 @@ def is_within_scope(user: AnyUser, person: Person) -> bool:
     if is_club_manager(user):
         return True
     managed = managed_departments(user)
-    inside = _managed_persons(user)
+    # Nur über die Rolle Gast zur Abteilung gehörende Personen zählen nicht (Gäste haben kein Login, Ruling R3).
+    inside = _managed_persons(user, provided=False)
     if not _in(inside, person):
         return False
     roles = RoleAssignment.objects.filter(person=person)
@@ -230,19 +264,21 @@ def assignable_roles(user: AnyUser, person: Person) -> list[tuple[RoleKind, Depa
         club.append((RoleKind.TRAINER, None))
         return club + [(kind, department) for department in departments for kind in DEPARTMENT_ASSIGNABLE]
     # Je verwalteter Abteilung (wenige), in der die Person zu den Personen der Abteilung gehört.
+    # Personen, die nur als Gast zur Abteilung gehören, bekommen Abteilungsrollen nur vom Verein (Ruling R3).
     return [
         (kind, department)
         for department in managed_departments(user)
-        if _in(department_persons(department), person)
+        if _in(_persons_of(department, provided=False), person)
         for kind in DEPARTMENT_ASSIGNABLE
     ]
 
 
 def can_remove_role(user: AnyUser, assignment: RoleAssignment) -> bool:
     """Eine Rolle entziehen: wie ``assignable_roles`` (keine eigenen Rollen, Vereinsadministrator nur durch einen
-    Vereinsadministrator). Der Verein entzieht auch Rollen in inaktiven Abteilungen."""
+    Vereinsadministrator). Der Verein entzieht auch Rollen in inaktiven Abteilungen. Die Rolle Gast endet nur über
+    ihre Frist (Spec 6.11)."""
     person = assignment.person
-    if person_of(user) is None or _is_own(user, person):
+    if person_of(user) is None or _is_own(user, person) or assignment.kind == RoleKind.GUEST:
         return False
     if is_club_manager(user):
         return assignment.kind != RoleKind.CLUB_ADMIN or is_club_admin(user)
@@ -320,7 +356,7 @@ def linkable_representatives(user: AnyUser, represented: Person) -> QuerySet[Per
     if is_club_manager(user):
         return Person.objects.exclude(pk__in=excluded)
     managed = managed_departments(user)
-    inside = _managed_persons(user)
+    inside = _managed_persons(user, provided=False)
     others = Department.objects.filter(is_active=True).exclude(pk__in=managed.values("pk"))
     foreign_roles = RoleAssignment.objects.filter(Q(department__isnull=True) | ~Q(department__in=managed))
     foreign_represented = Representation.objects.exclude(represented__in=inside.values("pk"))

@@ -11,7 +11,7 @@ from django.utils import timezone
 from portal.club.models import Department
 from portal.people.models import FieldDefinition, FieldType, Gender, Person
 
-from . import closures, organizers, schedules, services, targeting, trainers
+from . import attachments, closures, organizers, schedules, services, targeting, trainers
 from .models import (
     MAX_HOURS_BEFORE,
     Closure,
@@ -328,6 +328,21 @@ class ClosureImportForm(forms.Form):
         return upload
 
 
+class AttachmentForm(forms.Form):
+    """Datei an einer Veranstaltung; Endung und Größe prüft ``attachments.add``."""
+
+    file = forms.FileField(
+        label="Datei (PDF, JPG, PNG, DOCX, XLSX oder ODT, höchstens 10 MB)",
+        widget=forms.FileInput(attrs={"accept": ",".join(sorted(attachments.ALLOWED))}),
+    )
+    title = forms.CharField(
+        label="Bezeichnung", max_length=attachments.TITLE_LENGTH, required=False, help_text="Leer = Dateiname."
+    )
+    public = forms.BooleanField(
+        label="Für Gäste sichtbar", required=False, help_text="Gäste sehen die Datei auch ohne Anmeldung."
+    )
+
+
 class ScheduleForm(forms.ModelForm):
     layout = (
         ("start_time", "end_time"),
@@ -449,6 +464,19 @@ class CancelRangeForm(forms.Form):
     first = forms.DateField(label="Von", widget=DATE_WIDGET)
     last = forms.DateField(label="Bis", widget=DATE_WIDGET)
     reason = forms.CharField(label="Grund", max_length=200, required=False)
+
+    def clean(self) -> dict[str, Any]:
+        data: dict[str, Any] = super().clean() or {}
+        if data.get("first") and data.get("last") and data["last"] < data["first"]:
+            self.add_error("last", "Das Ende liegt vor dem Beginn.")
+        return data
+
+
+class ExportForm(forms.Form):
+    layout = (("first", "last"),)
+
+    first = forms.DateField(label="Von", widget=DATE_WIDGET, required=False)
+    last = forms.DateField(label="Bis", widget=DATE_WIDGET, required=False)
 
     def clean(self) -> dict[str, Any]:
         data: dict[str, Any] = super().clean() or {}
@@ -639,3 +667,80 @@ class EventQuestionForm(forms.ModelForm):
         lines = [line.strip() for line in (cleaned.get("options") or "").splitlines()]
         self.instance.options = list(dict.fromkeys(line for line in lines if line))
         return cleaned
+
+
+class GuestForm(forms.Form):
+    """Daten eines Gastes; beim Eintragen mit der Zustimmung zum Datenschutzhinweis (``consent``)."""
+
+    layout = (
+        ("first_name", "last_name"),
+        ("birth_date", "gender"),
+        ("email", "phone"),
+    )
+
+    first_name = forms.CharField(label="Vorname", max_length=100)
+    last_name = forms.CharField(label="Nachname", max_length=100)
+    birth_date = forms.DateField(label="Geburtsdatum", widget=DATE_WIDGET)
+    gender = forms.ChoiceField(label="Geschlecht", required=False, choices=[("", "---------"), *Gender.choices])
+    email = forms.EmailField(label="E-Mail", required=False, help_text="Für die Bestätigung und die Gast-Seite.")
+    phone = forms.CharField(label="Telefon", max_length=50, required=False)
+    home_club = forms.CharField(label="Heimatverein", max_length=200, required=False)
+    emergency_contact = forms.CharField(
+        label="Notfallkontakt", max_length=200, required=False, help_text="Name und Telefonnummer."
+    )
+    guardians = forms.CharField(
+        label="Erziehungsberechtigte",
+        required=False,
+        max_length=1000,
+        widget=forms.Textarea(attrs={"rows": 2}),
+        help_text="Bei Minderjährigen: Name und Erreichbarkeit.",
+    )
+    consent = forms.BooleanField(
+        label="Der Gast ist mit dem Datenschutzhinweis einverstanden",
+        error_messages={"required": "Ohne Einverständnis lässt sich der Gast nicht eintragen."},
+    )
+
+    def __init__(self, *args: Any, with_consent: bool = True, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        if not with_consent:
+            del self.fields["consent"]
+
+
+class GuestSignupForm(GuestForm):
+    """Öffentliche Anmeldung als Gast: Termine, eigene Daten, Zustimmung zum Datenschutzhinweis und ein verstecktes
+    Feld ``website`` als Honeypot (Menschen sehen es nicht und lassen es leer)."""
+
+    occurrences = forms.MultipleChoiceField(
+        label="Termine",
+        widget=forms.CheckboxSelectMultiple,
+        error_messages={"required": "Bitte wähle mindestens einen Termin."},
+    )
+    website = forms.CharField(
+        label="Website (bitte leer lassen)",
+        required=False,
+        widget=forms.TextInput(attrs={"autocomplete": "off", "tabindex": "-1"}),
+    )
+
+    def __init__(self, *args: Any, occurrences: list[tuple[int, str]], **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.fields["occurrences"].choices = occurrences  # type: ignore[attr-defined]
+        email = self.fields["email"]
+        email.required = True
+        email.help_text = "Hierhin schicken wir den Link zum Bestätigen und zu deiner Gast-Seite."
+        self.fields["consent"].label = "Ich habe den Datenschutzhinweis gelesen und bin einverstanden."
+        self.fields["consent"].error_messages["required"] = "Ohne dein Einverständnis geht die Anmeldung nicht."
+
+    @property
+    def is_spam(self) -> bool:
+        return bool((self.data.get("website") or "").strip())
+
+
+class GuestSelfForm(GuestForm):
+    """„Meine Daten ändern“ auf der Gast-Seite; dazu selbst änderbare Felder der Veranstalter (``f<ID>``)."""
+
+    def __init__(self, *args: Any, extra: dict[str, forms.Field], **kwargs: Any) -> None:
+        super().__init__(*args, with_consent=False, **kwargs)
+        self.fields["email"].required = True
+        self.fields["email"].help_text = "Für Mails zu deinen Terminen."
+        self.fields.update(extra)
+        self.extra_names = list(extra)

@@ -1,0 +1,45 @@
+{% extends "events/guest_base.html" %}
+{% block title %}Als Gast anmelden – {{ event.title }}{% endblock %}
+{% block content %}
+<div>
+  <h1 class="text-2xl font-bold">Als Gast anmelden</h1>
+  <p class="mt-1 text-base-content/70">{{ event.title }}{% if event.location %} · {{ event.location }}{% endif %}</p>
+</div>
+{% if event.description %}<p class="whitespace-pre-line">{{ event.description }}</p>{% endif %}
+{% if attachments %}
+<section class="flex flex-col gap-2" aria-labelledby="h-anhaenge">
+  <h2 class="font-semibold" id="h-anhaenge">Anhänge</h2>
+  {% include "events/_attachments.html" with items=attachments %}
+</section>
+{% endif %}
+{% if not occurrence_choices %}
+<p class="text-base-content/70">Gerade ist für keinen Termin eine Anmeldung offen. Schau später noch einmal vorbei.</p>
+{% else %}
+<form method="post" class="flex flex-col gap-4" novalidate>{% csrf_token %}
+  {% if form.non_field_errors %}<div role="alert" class="alert alert-soft alert-error"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i><div>{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div></div>{% endif %}
+  {{ form.occurrences.as_field_group }}
+  <fieldset class="flex flex-col gap-2">
+    <legend class="font-semibold">Deine Daten</legend>
+    <div class="grid gap-x-4 sm:grid-cols-2">{{ form.first_name.as_field_group }}{{ form.last_name.as_field_group }}</div>
+    <div class="grid gap-x-4 sm:grid-cols-2">{{ form.birth_date.as_field_group }}{{ form.gender.as_field_group }}</div>
+    <div class="grid gap-x-4 sm:grid-cols-2">{{ form.email.as_field_group }}{{ form.phone.as_field_group }}</div>
+    {{ form.home_club.as_field_group }}
+    {{ form.emergency_contact.as_field_group }}
+    {{ form.guardians.as_field_group }}
+  </fieldset>
+  {# Honeypot: für Menschen unsichtbar (CSS-Klasse), Programme füllen es oft aus. #}
+  <div class="hidden" aria-hidden="true">{{ form.website.as_field_group }}</div>
+  <fieldset class="flex flex-col gap-2">
+    <legend class="font-semibold">{% if answers.has_questions %}Angaben{% else %}Hinweis{% endif %}</legend>
+    {{ answers }}
+  </fieldset>
+  <section class="flex flex-col gap-2" aria-labelledby="h-datenschutz">
+    <h2 class="font-semibold" id="h-datenschutz">Datenschutzhinweis</h2>
+    <div class="max-h-64 overflow-y-auto whitespace-pre-line rounded-box border border-base-300 p-3 text-sm">{{ privacy_text }}</div>
+    {{ form.consent.as_field_group }}
+  </section>
+  <p class="text-sm text-base-content/70">Nach dem Absenden bekommst du eine Mail. Erst mit „Anmeldung bestätigen“ auf deiner Gast-Seite gilt die Anmeldung; ohne Bestätigung wird sie nach 24 Stunden gelöscht.</p>
+  <div><button type="submit" class="btn btn-primary">Anmelden</button></div>
+</form>
+{% endif %}
+{% endblock %}

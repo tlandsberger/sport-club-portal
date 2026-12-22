@@ -6,12 +6,16 @@ import {
   departmentId,
   expectNoA11yViolations,
   freshNotificationPermission,
+  guestPagePath,
+  GUESTS,
+  guestSignupPath,
   hrefOf,
   isoDate,
   loginWithPassword,
   openMoreActions,
   personPath,
   signedIn,
+  signUpAsGuest,
   uploadPersonsCsv,
 } from "./helpers";
 
@@ -94,6 +98,7 @@ async function eventAdminPages(page: Page): Promise<Entry[]> {
     { path: event, heading: "Lauftraining" },
     { path: `${event}bearbeiten/`, heading: "Veranstaltung „Lauftraining“" },
     { path: `${event}absagen/`, heading: /absagen/i },
+    { path: `${event}export/`, heading: "Excel-Export" },
     { path: `${event}zeitplaene/neu/`, heading: "Zeitplan anlegen" },
     { path: scheduleTrainers.replace(/uebungsleiter\/$/, ""), heading: "Zeitplan bearbeiten" },
     { path: scheduleTrainers, heading: "Fest eingeteilte Übungsleiter" },
@@ -146,6 +151,7 @@ async function memberPages(page: Page): Promise<Entry[]> {
   return [
     { path: "/", heading: "Hallo Ben" },
     { path: "/termine/?ansicht=alle", heading: "Termine" },
+    { path: "/termine/kalender/", heading: "Kalender abonnieren" },
     { path: register, heading: "Anmelden" },
     { path: "/hilfe/termine/", heading: "Termine" },
   ];
@@ -160,6 +166,31 @@ async function clubPages(page: Page): Promise<Entry[]> {
   return [
     { path: question, heading: "Frage „Was bringst du mit?“" },
     { path: "/veranstalter/verein/ferien-und-feiertage/", heading: /^Ferien und Feiertage/ },
+  ];
+}
+
+/** Verwaltung rund um Gäste: Anmeldelink, Schnellzugang und Anhänge der Veranstaltung, Anhang-Formular, Export. */
+async function guestAdminPages(page: Page): Promise<Entry[]> {
+  await page.goto("/veranstaltungen/");
+  const event = await hrefOf(page.getByRole("link", { name: GUESTS.event, exact: true }));
+  return [
+    { path: event, heading: GUESTS.event },
+    { path: `${event}anhaenge/neu/`, heading: "Anhang hochladen" },
+    { path: `${event}export/`, heading: "Excel-Export" },
+  ];
+}
+
+/** Übungsleiterin: Termin mit Schnellzugang, Teilnehmer mit Gast, Gast eintragen und bearbeiten. */
+async function guestTrainerPages(page: Page): Promise<Entry[]> {
+  await page.goto("/termine/");
+  const occurrence = await hrefOf(page.getByRole("link", { name: GUESTS.event, exact: true }));
+  await page.goto(`${occurrence}teilnehmer/`);
+  const edit = await hrefOf(page.getByRole("link", { name: `Daten von ${GUESTS.guest.name} ändern` }));
+  return [
+    { path: occurrence, heading: GUESTS.event },
+    { path: `${occurrence}teilnehmer/`, heading: "Teilnehmer" },
+    { path: `${occurrence}gaeste/neu/`, heading: "Gast eintragen" },
+    { path: edit, heading: "Daten des Gastes" },
   ];
 }
 
@@ -235,6 +266,69 @@ for (const scheme of ["light", "dark"] as const) {
         await checkPages(page, await pages(page));
         await context.close();
       }
+    });
+
+    test("Gäste: Verwaltung und Übungsleiter", async ({ browser }) => {
+      const cases = [
+        { user: DEMO.turnenHead, pages: guestAdminPages },
+        { user: DEMO.turnenTrainer, pages: guestTrainerPages },
+      ];
+      for (const { user, pages } of cases) {
+        const { context, page } = await signedIn(browser, user, { colorScheme: scheme });
+        await checkPages(page, await pages(page));
+        await context.close();
+      }
+    });
+
+    test("Gäste: öffentliche Anmeldung und Gast-Seite", async ({ browser, page }) => {
+      const signup = await guestSignupPath(browser);
+      const guest = { firstName: "Greta", lastName: `Axetest${Date.now()}`, email: `gast-axe-${Date.now()}@gast.example` };
+      await checkPages(page, [
+        { path: signup, heading: "Als Gast anmelden" },
+        { path: "/gaeste/anmelden/unbekannt/", heading: "Dieser Anmeldelink ist nicht mehr gültig." },
+        { path: "/gast/unbekannt/", heading: "Diese Seite gibt es nicht (mehr)" },
+      ]);
+      await page.goto(signup);
+      await page.getByRole("button", { name: "Anmelden", exact: true }).click();
+      await expect(page.getByText("Bitte wähle mindestens einen Termin.")).toBeVisible();
+      await expectNoA11yViolations(page);
+
+      await signUpAsGuest(page, signup, guest);
+      await expectNoA11yViolations(page);
+      const own = guestPagePath(guest.email);
+      await checkPages(page, [{ path: own, heading: `Hallo ${guest.firstName}` }]);
+      await page.getByRole("button", { name: "Anmeldung bestätigen" }).click();
+      await expect(page.getByText(/^Danke, deine Anmeldung ist bestätigt\./)).toBeVisible();
+      await expectNoA11yViolations(page);
+      await checkPages(page, [{ path: `${own}daten/`, heading: "Meine Daten ändern" }]);
+      // Absagen: Nur angemeldete Gäste stehen in der Personenliste von Turnen (visual.spec.ts)
+      await page.goto(own);
+      await page.getByRole("button", { name: new RegExp(`^Absagen: ${GUESTS.event}`) }).click();
+      await expect(page.getByText(/^Du hast für .* abgesagt\.$/)).toBeVisible();
+      await expectNoA11yViolations(page);
+    });
+
+    test("Gäste: Anmeldung derzeit nicht möglich und unbekannter Schnellzugang-Code", async ({ browser, page }) => {
+      const signup = await guestSignupPath(browser);
+      const head = await signedIn(browser, DEMO.turnenHead, { colorScheme: scheme });
+      const welcome = async (on: boolean) => {
+        await head.page.goto("/veranstaltungen/");
+        await head.page.getByRole("link", { name: GUESTS.event, exact: true }).click();
+        await head.page.getByRole("link", { name: "Bearbeiten", exact: true }).click();
+        await head.page.getByLabel("Gäste willkommen").setChecked(on);
+        await head.page.getByRole("button", { name: "Speichern" }).click();
+        await expect(head.page.getByRole("heading", { level: 1, name: GUESTS.event })).toBeVisible();
+      };
+      await welcome(false);
+      try {
+        await checkPages(page, [{ path: signup, heading: "Anmeldung derzeit nicht möglich" }]);
+      } finally {
+        await welcome(true);
+      }
+      await head.page.goto("/q/ZZZZZZ/");
+      await expect(head.page.getByText("Code nicht gefunden.")).toBeVisible();
+      await expectNoA11yViolations(head.page);
+      await head.context.close();
     });
 
     test("Eigene Zielgruppen eines Termins", async ({ browser }) => {

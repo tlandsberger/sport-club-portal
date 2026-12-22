@@ -6,11 +6,13 @@ Formulare), weil SQLite ``nulls_distinct`` nicht kennt. Die Kataloge haben keine
 
 from __future__ import annotations
 
+import secrets
+from pathlib import Path
 from typing import Any
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.core.validators import MaxValueValidator, MinValueValidator
+from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
 from django.db import models
 from django.utils import timezone
 
@@ -97,6 +99,15 @@ class Event(models.Model):
     capacity = models.PositiveIntegerField("Höchstzahl", null=True, blank=True, validators=[MinValueValidator(1)])
     trainers_count = models.BooleanField("Übungsleiter zählen zur Höchstzahl", default=False)
     target_mode = models.CharField("Zielgruppen gelten als", max_length=20, choices=TargetMode, default="required")
+    guests_welcome = models.BooleanField(
+        "Gäste willkommen",
+        default=False,
+        help_text="Übungsleiter und Leitung können Gäste eintragen, die keine Mitglieder sind.",
+    )
+    # Schlüssel des öffentlichen Anmeldelinks für Gäste; leer, bis er erzeugt wird.
+    guest_token = models.CharField(
+        "Schlüssel des Anmeldelinks", max_length=64, blank=True, db_index=True, editable=False
+    )
     registration_fields = models.ManyToManyField(
         "people.FieldDefinition",
         blank=True,
@@ -438,6 +449,43 @@ class EventFavorite(models.Model):
         return f"{self.person} – {self.event}"
 
 
+# Anhänge (Spec 6.12)
+
+
+def attachment_path(instance: Any, filename: str) -> str:
+    """Zufälliger Name je Veranstaltung; vom hochgeladenen Namen bleibt nur die Endung des bereinigten Namens."""
+    return f"anhaenge/{instance.event_id}/{secrets.token_hex(16)}{Path(instance.filename).suffix.lower()}"
+
+
+class EventAttachment(models.Model):
+    """Datei an einer Veranstaltung. Ausgeliefert wird nur über Views mit Rechteprüfung; Prüfung und Pflege in
+    ``attachments``. ``filename`` ist der bereinigte Name für Anzeige und Download, nie der Speichername."""
+
+    event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name="attachments", verbose_name="Veranstaltung")
+    title = models.CharField("Bezeichnung", max_length=200)
+    file = models.FileField("Datei", upload_to=attachment_path, max_length=200)
+    filename = models.CharField("Dateiname", max_length=150)
+    size = models.PositiveIntegerField("Größe in Byte")
+    public = models.BooleanField("Für Gäste sichtbar", default=False)
+    uploaded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        verbose_name="Hochgeladen von",
+    )
+    uploaded_at = models.DateTimeField("Hochgeladen am", auto_now_add=True)
+
+    class Meta:
+        ordering = ["title", "pk"]
+        verbose_name = "Anhang"
+        verbose_name_plural = "Anhänge"
+
+    def __str__(self) -> str:
+        return self.title
+
+
 # Teilnahme und Angaben bei der Anmeldung
 
 # Arten eigener Fragen (wie bei Abteilungsfeldern, ohne Datum).
@@ -481,10 +529,150 @@ class EventQuestion(models.Model):
             self.options = []
 
 
+def new_guest_token() -> str:
+    return secrets.token_urlsafe(24)
+
+
+class GuestProfile(models.Model):
+    """Gastdaten einer Person mit der Rolle Gast (Spec 6.11). Rumpf- und Kontaktdaten stehen an der Person,
+    abgefragte Abteilungsfelder im Abteilungsprofil des Veranstalters. ``token`` öffnet die persönliche Gast-Seite."""
+
+    person = models.OneToOneField(
+        "people.Person", on_delete=models.CASCADE, related_name="guest_profile", verbose_name="Person"
+    )
+    home_club = models.CharField("Heimatverein", max_length=200, blank=True)
+    emergency_contact = models.CharField("Notfallkontakt", max_length=200, blank=True)
+    guardians = models.TextField(
+        "Erziehungsberechtigte", blank=True, help_text="Bei Minderjährigen: Name und Erreichbarkeit."
+    )
+    consent_at = models.DateTimeField("Datenschutzhinweis zugestimmt am", null=True, blank=True)
+    token = models.CharField("Schlüssel der Gast-Seite", max_length=64, unique=True, default=new_guest_token)
+    confirmed_at = models.DateTimeField("Bestätigt am", null=True, blank=True)
+    # Über den öffentlichen Anmeldelink entstanden (Double-Opt-in); ohne Bestätigung nach 24 Stunden gelöscht.
+    via_link = models.BooleanField("Über den Anmeldelink", default=False, editable=False)
+    created_at = models.DateTimeField("Angelegt", auto_now_add=True)
+
+    class Meta:
+        ordering = ["pk"]
+        verbose_name = "Gastdaten"
+        verbose_name_plural = "Gastdaten"
+
+    def __str__(self) -> str:
+        return str(self.person)
+
+
+class GuestSignupLog(models.Model):
+    """Anmeldung über den öffentlichen Anmeldelink, für die Begrenzung je IP-Adresse. ``ip_hash`` ist ein SHA-256 der
+    Adresse mit dem geheimen Schlüssel des Portals; die Adresse selbst wird nicht gespeichert. Nach einem Tag
+    gelöscht."""
+
+    ip_hash = models.CharField("IP-Adresse (Hash)", max_length=64, db_index=True)
+    created_at = models.DateTimeField("Angelegt", default=timezone.now, db_index=True)
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]
+        verbose_name = "Anmeldung über den Anmeldelink"
+        verbose_name_plural = "Anmeldungen über den Anmeldelink"
+
+    def __str__(self) -> str:
+        return f"{timezone.localtime(self.created_at):%d.%m.%Y %H:%M}"
+
+
+# Schnellzugang (Spec 6.12): Alphabet ohne verwechselbare Zeichen (0/O, 1/I/L).
+QUICK_CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
+QUICK_CODE_LENGTH = 6
+
+
+class QuickLink(models.Model):
+    """Kurzer Code für genau eine Veranstaltung oder einen Termin. Er öffnet nichts: ``quicklinks.resolve`` führt nur
+    weiter, wenn der Benutzer das Ziel sieht."""
+
+    code = models.CharField(
+        "Code",
+        max_length=QUICK_CODE_LENGTH,
+        unique=True,
+        validators=[RegexValidator(rf"^[{QUICK_CODE_ALPHABET}]{{{QUICK_CODE_LENGTH}}}$", "Ungültiger Code.")],
+    )
+    event = models.OneToOneField(
+        Event, on_delete=models.CASCADE, null=True, blank=True, related_name="quick_link", verbose_name="Veranstaltung"
+    )
+    occurrence = models.OneToOneField(
+        Occurrence, on_delete=models.CASCADE, null=True, blank=True, related_name="quick_link", verbose_name="Termin"
+    )
+    created_at = models.DateTimeField("Angelegt", auto_now_add=True)
+
+    class Meta:
+        ordering = ["pk"]
+        verbose_name = "Schnellzugang"
+        verbose_name_plural = "Schnellzugänge"
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(event__isnull=False, occurrence__isnull=True)
+                | models.Q(event__isnull=True, occurrence__isnull=False),
+                name="events_quicklink_one_target",
+                violation_error_message="Wähle entweder eine Veranstaltung oder einen Termin.",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return self.code
+
+
+def new_feed_token() -> str:
+    return secrets.token_urlsafe(32)
+
+
+class CalendarFeed(models.Model):
+    """Kalender-Abo eines Benutzers für eine eigene oder vertretene Person. Der Schlüssel öffnet den Feed ohne
+    Anmeldung; ob der Benutzer die Person noch vertritt, prüft ``calendar`` bei jedem Abruf."""
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="calendar_feeds", verbose_name="Benutzer"
+    )
+    person = models.ForeignKey(
+        "people.Person", on_delete=models.CASCADE, related_name="calendar_feeds", verbose_name="Person"
+    )
+    token = models.CharField("Schlüssel", max_length=64, unique=True, default=new_feed_token, editable=False)
+    created_at = models.DateTimeField("Erzeugt am", default=timezone.now, editable=False)
+    last_fetched_at = models.DateTimeField("Zuletzt abgerufen", null=True, blank=True, editable=False)
+
+    class Meta:
+        ordering = ["pk"]
+        verbose_name = "Kalender-Abo"
+        verbose_name_plural = "Kalender-Abos"
+        constraints = [models.UniqueConstraint(fields=["user", "person"], name="events_one_calendar_feed")]
+
+    def __str__(self) -> str:
+        return f"{self.person} für {self.user}"
+
+
+class CalendarHint(models.Model):
+    """Der Hinweis aufs Kalender-Abo unter „Termine“ ist erledigt: ausgeblendet oder ein Abo wurde abgerufen."""
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="calendar_hint", verbose_name="Benutzer"
+    )
+    dismissed_at = models.DateTimeField("Erledigt am", default=timezone.now)
+
+    class Meta:
+        ordering = ["pk"]
+        verbose_name = "Kalender-Hinweis"
+        verbose_name_plural = "Kalender-Hinweise"
+
+    def __str__(self) -> str:
+        return str(self.user)
+
+
 class ParticipationStatus(models.TextChoices):
     REGISTERED = "registered", "angemeldet"
     WAITLIST = "waitlist", "Warteliste"
     CANCELLED = "cancelled", "abgemeldet"
+    # Gast über den Anmeldelink, noch nicht bestätigt: zählt nirgends mit, nur die Gast-Seite zeigt sie (Ruling R1).
+    PENDING = "pending", "unbestätigt"
+
+
+# Status, die wie „abgemeldet“ nirgends mitzählen (Plätze, Warteliste, Sichtbarkeit, Listen, Benachrichtigungen).
+INACTIVE_STATUSES = (ParticipationStatus.CANCELLED, ParticipationStatus.PENDING)
 
 
 class Participation(models.Model):
@@ -556,4 +744,4 @@ class Participation(models.Model):
 
     @property
     def is_active(self) -> bool:
-        return self.status != ParticipationStatus.CANCELLED
+        return self.status not in INACTIVE_STATUSES

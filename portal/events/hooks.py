@@ -9,7 +9,8 @@ jemand anderes die Person einteilt oder austrägt), ``location_changed`` (``even
 der Veranstaltung, mit den kommenden Terminen ohne eigenen Ort), ``closures_changed`` (``cancelled`` und
 ``restored`` als Listen aus (Termin, Name des Eintrags, Name des Zeitraums), ``by``: ein gebündelter Haken je
 Abgleich mit Ferien und
-Feiertagen statt ``cancelled``/``uncancelled``).
+Feiertagen statt ``cancelled``/``uncancelled``), ``guest_added`` (``participation``, ``by``: ein Gast wurde angelegt
+und eingetragen).
 
 Alle Haken feuern erst nach dem Commit (``transaction.on_commit``): Bricht eine Transaktion ab, passiert nichts. Ohne
 Registrierung passiert nichts; ein Fehler in einem Callback wird nicht abgefangen.
