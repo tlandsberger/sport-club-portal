@@ -6,12 +6,13 @@ Rechte prüfen die Views (``rights.py``). ``by`` ist der handelnde Benutzer.
 from __future__ import annotations
 
 import copy
+from collections.abc import Callable
 from datetime import UTC, date, datetime, time
 from typing import Any, Literal
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Count, Q, QuerySet
+from django.db.models import Count, ProtectedError, Q, QuerySet
 from django.forms import ModelForm
 from django.utils import timezone
 
@@ -58,19 +59,44 @@ def type_usage_map(types: QuerySet[EventType]) -> dict[int, int]:
     return dict(types.annotate(used=Count("events")).values_list("pk", "used"))
 
 
+# Weitere Verwendungen von Funktionen, die andere Apps anmelden (Etappe 3: Stundensätze); ``events`` kennt sie nicht.
+# Bekommt Funktions-IDs, liefert die Zahl der Verwendungen je ID (fehlende = 0).
+FunctionUsage = Callable[[list[int]], dict[int, int]]
+_function_usages: list[FunctionUsage] = []
+
+
+def register_function_usage(func: FunctionUsage) -> None:
+    """Weitere Verwendungen von Funktionen anmelden (in ``AppConfig.ready``); doppeltes Anmelden zählt einmal.
+    Verwendete Funktionen lassen sich nur deaktivieren."""
+    if func not in _function_usages:
+        _function_usages.append(func)
+
+
+def _registered_usage(ids: list[int]) -> dict[int, int]:
+    total: dict[int, int] = {}
+    for func in list(_function_usages):
+        for pk, count in func(ids).items():
+            total[pk] = total.get(pk, 0) + count
+    return total
+
+
 def function_usage(function: EventFunction) -> int:
-    """Zahl der Verwendungen einer Funktion: Teilnahmen mit dieser Funktion (jeder Status) und fest eingeteilte
-    Übungsleiter von Zeitplänen."""
-    return function.participations.count() + function.schedule_trainers.count()
+    """Zahl der Verwendungen einer Funktion: Teilnahmen mit dieser Funktion (jeder Status), fest eingeteilte
+    Übungsleiter von Zeitplänen und die angemeldeten Verwendungen (``register_function_usage``)."""
+    registered = _registered_usage([function.pk]).get(function.pk, 0)
+    return function.participations.count() + function.schedule_trainers.count() + registered
 
 
 def function_usage_map(functions: QuerySet[EventFunction]) -> dict[int, int]:
-    """``function_usage`` für viele Funktionen in einer Abfrage."""
-    used = functions.annotate(
-        in_participations=Count("participations", distinct=True),
-        in_schedules=Count("schedule_trainers", distinct=True),
-    ).values_list("pk", "in_participations", "in_schedules")
-    return {pk: participations + fixed for pk, participations, fixed in used}
+    """``function_usage`` für viele Funktionen, ohne Abfrage je Funktion."""
+    used = list(
+        functions.annotate(
+            in_participations=Count("participations", distinct=True),
+            in_schedules=Count("schedule_trainers", distinct=True),
+        ).values_list("pk", "in_participations", "in_schedules")
+    )
+    registered = _registered_usage([pk for pk, _, _ in used]) if _function_usages else {}
+    return {pk: participations + fixed + registered.get(pk, 0) for pk, participations, fixed in used}
 
 
 def usage_map(model: type[CatalogEntry], entries: QuerySet[Any]) -> dict[int, int]:
@@ -124,10 +150,15 @@ def save_entry(form: ModelForm, before: dict[str, Any], *, actor: Any) -> Catalo
 @transaction.atomic
 def delete_entry(entry: CatalogEntry, *, actor: Any) -> None:
     """Nur unbenutzte Einträge löschen, sonst ``InUseError``."""
+    in_use = InUseError(f"„{entry}“ wird verwendet. Du kannst den Eintrag nur deaktivieren.")
     if usage(entry):
-        raise InUseError(f"„{entry}“ wird verwendet. Du kannst den Eintrag nur deaktivieren.")
+        raise in_use
     action, text = f"{_key(entry)}_delete", f"{_describe(entry)} gelöscht"
-    entry.delete()
+    try:
+        with transaction.atomic():
+            entry.delete()
+    except ProtectedError:  # Sicherheitsnetz für Verweise, die keine Verwendung angemeldet haben
+        raise in_use from None
     audit.log(Area.EVENTS, action, text, actor=actor)
 
 
@@ -752,10 +783,22 @@ def _moment(value: datetime | None) -> str | None:
     return timezone.localtime(value).isoformat() if value else None
 
 
+# Weitere Teile der Auskunft, die andere Apps anmelden (Etappe 3: Stundensätze, Abrechnungen); ``events`` kennt sie
+# nicht. Name → Funktion, die die Daten der Person liefert.
+_exports: dict[str, Callable[[Any], Any]] = {}
+
+
+def register_export(name: str, func: Callable[[Any], Any]) -> None:
+    """Teil der Auskunft anmelden (in ``AppConfig.ready``); ``export_person`` hängt ihn unter ``name`` an. Erneutes
+    Anmelden unter demselben Namen ersetzt den Teil."""
+    _exports[name] = func
+
+
 def export_person(person: Any) -> dict[str, Any]:
     """Daten der Person aus den Veranstaltungen für die Auskunft: Teilnahmen (Termin, Veranstaltung, Status, Funktion,
     Angaben, Hinweis, bestätigte Stunden), Favoriten, Kalender-Abos (ohne Schlüssel; eigene und die für diese Person)
-    und Gastdaten (ohne den Schlüssel der Gast-Seite, ``None`` ohne Gastdaten); feste Zahl Abfragen."""
+    und Gastdaten (ohne den Schlüssel der Gast-Seite, ``None`` ohne Gastdaten); feste Zahl Abfragen. Dazu die
+    angemeldeten Teile (``register_export``) unter ihrem Namen."""
     rows = list(
         Participation.objects.filter(person=person)
         .select_related("occurrence__event__department", "function")
@@ -802,6 +845,7 @@ def export_person(person: Any) -> dict[str, Any]:
             for feed in feeds
         ],
         "Gastdaten": _guest_export(profile) if profile else None,
+        **{name: func(person) for name, func in list(_exports.items())},
     }
 
 

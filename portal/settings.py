@@ -51,6 +51,7 @@ INSTALLED_APPS = [
     "portal.people",
     "portal.notifications",
     "portal.events",
+    "portal.billing",
     "portal.help",
     "django.contrib.admin",
     "django.contrib.auth",
@@ -106,6 +107,7 @@ TEMPLATES = [
                 "portal.club.context_processors.club",
                 "portal.people.context_processors.people",
                 "portal.events.context_processors.events",
+                "portal.billing.context_processors.billing",
             ],
         },
     }

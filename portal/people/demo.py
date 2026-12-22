@@ -11,15 +11,16 @@ from .models import Person
 # Bekommt die Abteilungen nach Namen und die Personen nach Vornamen, in der Transaktion von ``seed_demo``.
 Seeder = Callable[[dict[str, Department], dict[str, Person]], None]
 
-_seeders: list[Seeder] = []
+_seeders: list[tuple[int, Seeder]] = []
 
 
-def register(seeder: Seeder) -> None:
-    """Anmelden in ``AppConfig.ready``; doppeltes Anmelden zählt einmal."""
-    if seeder not in _seeders:
-        _seeders.append(seeder)
+def register(seeder: Seeder, *, phase: int = 0) -> None:
+    """Anmelden in ``AppConfig.ready``; doppeltes Anmelden zählt einmal. Die Seeder laufen nach ``phase`` aufsteigend,
+    innerhalb einer Phase in Anmeldereihenfolge (z. B. Kataloge vor Stundensätzen vor Veranstaltungen)."""
+    if all(item is not seeder for _, item in _seeders):
+        _seeders.append((phase, seeder))
 
 
 def run(departments: dict[str, Department], persons: dict[str, Person]) -> None:
-    for seeder in _seeders:
+    for _, seeder in sorted(_seeders, key=lambda entry: entry[0]):
         seeder(departments, persons)

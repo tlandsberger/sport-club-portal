@@ -157,6 +157,11 @@ async function memberPages(page: Page): Promise<Entry[]> {
   ];
 }
 
+/** Stundensätze aus Sicht der Abteilungsleiterin Leichtathletik (Menüpunkt führt zur eigenen Abteilung). */
+async function ratePages(): Promise<Entry[]> {
+  return [{ path: "/stundensaetze/", heading: "Stundensätze – Leichtathletik" }];
+}
+
 /** Verein als Veranstalter: eine Frage bearbeiten und die Ferien des Vereins. */
 async function clubPages(page: Page): Promise<Entry[]> {
   await page.goto("/veranstaltungen/");
@@ -166,6 +171,7 @@ async function clubPages(page: Page): Promise<Entry[]> {
   return [
     { path: question, heading: "Frage „Was bringst du mit?“" },
     { path: "/veranstalter/verein/ferien-und-feiertage/", heading: /^Ferien und Feiertage/ },
+    { path: "/stundensaetze/verein/", heading: /^Stundensätze – / },
   ];
 }
 
@@ -259,6 +265,7 @@ for (const scheme of ["light", "dark"] as const) {
         { user: DEMO.athleticsAdmin, pages: eventAdminPages },
         { user: DEMO.athleticsTrainer, pages: trainerPages },
         { user: DEMO.athlete, pages: memberPages },
+        { user: DEMO.athleticsHead, pages: ratePages },
         { user: DEMO.clubHead, pages: clubPages },
       ];
       for (const { user, pages } of cases) {

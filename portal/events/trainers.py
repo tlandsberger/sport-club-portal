@@ -18,6 +18,7 @@ Jede Änderung wird mit Bezug auf die betroffene Person protokolliert.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date, time, timedelta
 from typing import Any, cast
@@ -61,6 +62,7 @@ __all__ = [
     "can_take_function",
     "cancel_after",
     "check_hours_right",
+    "clear_function_checks",
     "confirm",
     "confirmable",
     "day_plan",
@@ -76,14 +78,19 @@ __all__ = [
     "leaves_without_billable",
     "locked_reason",
     "month_range",
+    "occurrence_day",
     "occurrence_locked",
     "open_confirmations",
+    "register_function_check",
     "register_lock",
     "remove_function",
     "remove_schedule_trainer",
+    "restore_function_checks",
     "save_schedule_trainer",
+    "schedule_trainers_by_day",
     "section",
     "set_function",
+    "snapshot_function_checks",
     "substitute",
     "trainers_without_access",
     "unconfirm",
@@ -133,8 +140,49 @@ def _function_unavailable(function: EventFunction, event: Event) -> str | None:
     return None
 
 
-def function_unavailable(person: Person, function: EventFunction, event: Event) -> str | None:
-    """Warum die Person die Funktion an der Veranstaltung nicht übernehmen darf (für die Oberfläche), sonst ``None``."""
+# Weitere Prüfungen, die andere Apps anmelden (Etappe 3: „Funktion nur mit Satz“); ``events`` kennt sie nicht.
+# Eine Prüfung bekommt Person, Funktion, Veranstaltung und den Termintag und liefert den Grund oder ``None``.
+FunctionCheck = Callable[[Person, EventFunction, Event, date], str | None]
+_function_checks: list[FunctionCheck] = []
+
+
+def register_function_check(check: FunctionCheck) -> None:
+    """Prüfung anmelden (in ``AppConfig.ready``); doppeltes Anmelden zählt einmal."""
+    if check not in _function_checks:
+        _function_checks.append(check)
+
+
+def snapshot_function_checks() -> list[FunctionCheck]:
+    """Stand der Anmeldungen, für Tests."""
+    return list(_function_checks)
+
+
+def clear_function_checks() -> None:
+    _function_checks.clear()
+
+
+def restore_function_checks(saved: list[FunctionCheck]) -> None:
+    _function_checks.clear()
+    _function_checks.extend(saved)
+
+
+def _registered_reason(person: Person, function: EventFunction, event: Event, day: date) -> str | None:
+    for check in list(_function_checks):
+        reason = check(person, function, event, day)
+        if reason:
+            return reason
+    return None
+
+
+def occurrence_day(occurrence: Occurrence) -> date:
+    """Termintag: lokales Datum des Beginns."""
+    return timezone.localdate(occurrence.starts_at)
+
+
+def function_unavailable(person: Person, function: EventFunction, event: Event, day: date | None = None) -> str | None:
+    """Warum die Person die Funktion an der Veranstaltung nicht übernehmen darf (für die Oberfläche), sonst ``None``.
+    ``day`` ist der Termintag für die angemeldeten Prüfungen (``register_function_check``); leer = heute (Zeitpläne,
+    neue Veranstaltungen)."""
     reason = _function_unavailable(function, event)
     if reason:
         return reason
@@ -142,11 +190,11 @@ def function_unavailable(person: Person, function: EventFunction, event: Event) 
         return f"{person} ist kein Übungsleiter des Veranstalters."
     if not has_access(person):
         return f"{person} hat keinen eingerichteten, aktiven Zugang."
-    return None
+    return _registered_reason(person, function, event, day or timezone.localdate())
 
 
-def can_take_function(person: Person, function: EventFunction, event: Event) -> bool:
-    return function_unavailable(person, function, event) is None
+def can_take_function(person: Person, function: EventFunction, event: Event, day: date | None = None) -> bool:
+    return function_unavailable(person, function, event, day) is None
 
 
 def functions_for(event: Event) -> list[EventFunction]:
@@ -171,29 +219,45 @@ def access_ids(person_ids: Any) -> set[int]:
     return set(set_up_users(users).values_list("person_id", flat=True))
 
 
-def available_schedule_trainers(schedule: Schedule) -> tuple[list[ScheduleTrainer], list[ScheduleTrainer]]:
-    """Feste Einteilungen des Zeitplans, aufgeteilt in die, für die ``function_unavailable`` nichts meldet, und die
-    übrigen (Rolle oder Zugang weg, Funktion deaktiviert …); feste Zahl Abfragen."""
+Split = tuple[list[ScheduleTrainer], list[ScheduleTrainer]]
+
+
+def schedule_trainers_by_day(schedule: Schedule, days: list[date]) -> dict[date, Split]:
+    """Feste Einteilungen des Zeitplans je Termintag, aufgeteilt in die, für die ``function_unavailable`` nichts
+    meldet, und die übrigen (Rolle oder Zugang weg, Funktion deaktiviert, angemeldete Prüfung schlägt am Termintag an
+    …). Die eingebauten Prüfungen in fester Zahl Abfragen, die angemeldeten je Eintrag und Tag (wenige)."""
     event = schedule.event
-    entries = list(schedule.trainers.select_related("function").prefetch_related("function__event_types"))
+    entries = list(schedule.trainers.select_related("function", "person").prefetch_related("function__event_types"))
     if not entries:
-        return [], []
+        return {day: ([], []) for day in days}
     person_ids = [entry.person_id for entry in entries]
     roles = visibility.trainer_roles().filter(person_id__in=person_ids)
     if event.department_id is not None:
         roles = roles.filter(department_id=event.department_id)
     trainer_ids = set(roles.values_list("person_id", flat=True))
     allowed = access_ids(person_ids)
-    available: list[ScheduleTrainer] = []
-    unavailable: list[ScheduleTrainer] = []
-    for entry in entries:
-        ok = (
-            _function_unavailable(entry.function, event) is None
-            and entry.person_id in trainer_ids
-            and entry.person_id in allowed
-        )
-        (available if ok else unavailable).append(entry)
-    return available, unavailable
+    usable = [
+        entry
+        for entry in entries
+        if _function_unavailable(entry.function, event) is None
+        and entry.person_id in trainer_ids
+        and entry.person_id in allowed
+    ]
+    result: dict[date, Split] = {}
+    for day in days:
+        available = [
+            entry
+            for entry in usable
+            if not _function_checks or _registered_reason(entry.person, entry.function, event, day) is None
+        ]
+        result[day] = (available, [entry for entry in entries if entry not in available])
+    return result
+
+
+def available_schedule_trainers(schedule: Schedule, day: date | None = None) -> Split:
+    """``schedule_trainers_by_day`` für einen Tag (leer = heute)."""
+    day = day or timezone.localdate()
+    return schedule_trainers_by_day(schedule, [day])[day]
 
 
 def eligible_for(department: Any) -> list[Person]:
@@ -318,7 +382,7 @@ def set_function(occurrence: Occurrence, person: Person, function: EventFunction
             raise TrainerError(OVER)
     if occurrence.is_cancelled:
         raise TrainerError("Der Termin ist abgesagt.")
-    reason = function_unavailable(person, function, occurrence.event)
+    reason = function_unavailable(person, function, occurrence.event, occurrence_day(occurrence))
     if reason:
         raise TrainerError(reason)
     with transaction.atomic():
@@ -409,7 +473,7 @@ def _transfer(participation: Participation, to_person: Person, by: Any, *, actio
     occurrence = _reload(participation.occurrence)
     if occurrence.is_cancelled:
         raise TrainerError("Der Termin ist abgesagt.")
-    reason = function_unavailable(to_person, function, occurrence.event)
+    reason = function_unavailable(to_person, function, occurrence.event, occurrence_day(occurrence))
     if reason:
         raise TrainerError(reason)
     _check_lock(participation)
@@ -737,6 +801,11 @@ def section(user: Any, occurrence: Occurrence) -> TrainerSection:
     not_over = occurrence.ends_at > now
     allowed = access_ids([row.person_id for row in rows] + ([own.pk] if own is not None else []))
     own_access = own is not None and own.pk in allowed
+    # Funktionen, die die eigene Person an diesem Termin übernehmen darf (angemeldete Prüfungen mit dem Termintag)
+    offered: list[EventFunction] = []
+    if own is not None and is_trainer_here and own_access:
+        day = occurrence_day(occurrence)
+        offered = [function for function in functions if _registered_reason(own, function, event, day) is None]
     for row in rows:
         own_row = own is not None and row.person_id == own.pk
         lock = locked_reason(row) or ""
@@ -752,7 +821,7 @@ def section(user: Any, occurrence: Occurrence) -> TrainerSection:
             and own_access
             and is_trainer_here
             and function.is_active
-            and function in functions
+            and function in offered
         )
         result.rows.append(
             TrainerRow(
@@ -765,7 +834,7 @@ def section(user: Any, occurrence: Occurrence) -> TrainerSection:
             )
         )
     if own is not None and is_trainer_here and own_access and not has_function and open_ and not_over:
-        result.own_functions = functions
+        result.own_functions = offered
     if leads and open_:
         assigned = {row.person_id for row in rows}
         result.candidates = [person for person in eligible_trainers(event) if person.pk not in assigned]

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from decimal import Decimal
 from io import StringIO
 from pathlib import Path
 
@@ -13,6 +14,8 @@ from django.utils import timezone
 from portal.accounts import setup
 from portal.accounts.models import User
 from portal.accounts.services import is_set_up
+from portal.billing import rates
+from portal.billing.models import HourlyRate
 from portal.club.models import Club, Department
 from portal.events import guests, participants
 from portal.events.models import (
@@ -190,6 +193,7 @@ def test_second_run_changes_nothing(settings):
             Closure,
             TargetGroup,
             EventAttachment,
+            HourlyRate,
         )
         return [model.objects.count() for model in models]
 
@@ -230,3 +234,23 @@ def test_child_has_phone_number(settings):
     settings.DEBUG = True
     seed()
     assert Person.objects.get(first_name="Mia", last_name="Meyer").phone == "0170 1234567"
+
+
+def test_creates_rates_for_the_demo_trainers_before_their_first_occurrence(settings):
+    seed(force=True)
+    trainers = {
+        (rate.person.first_name, rate.function.department.name, rate.function.name): rate.amount
+        for rate in HourlyRate.objects.select_related("person", "function__department")
+    }
+    assert trainers == {
+        ("Ulf", "Leichtathletik", "Trainer"): Decimal("15.00"),
+        ("Ulf", "Leichtathletik", "Co-Trainer"): Decimal("10.00"),
+        ("Paula", "Turnen", "Trainer"): Decimal("15.00"),
+        ("Paula", "Turnen", "Co-Trainer"): Decimal("10.00"),
+    }
+    # Jede abrechnungsrelevante Einteilung der Demo hat am Termintag einen Satz.
+    rows = Participation.objects.filter(function__is_billable=True).select_related("occurrence")
+    assert rows.exists()
+    for row in rows:
+        day = timezone.localdate(row.occurrence.starts_at)
+        assert rates.rate_for(row.person_id, row.function_id, day) is not None

@@ -100,6 +100,16 @@ def groups(context: Any) -> list[Group]:
                 ),
             )
         )
+    if can("can_manage_rates"):
+        manage.items.append(
+            Item(
+                "Stundensätze",
+                "bi-cash-coin",
+                "billing_rates_start",
+                "Stundensätze der Übungsleiter je Funktion.",
+                active=("billing_rates",),
+            )
+        )
     club_pages = (
         "club_appearance",
         "club_departments",
