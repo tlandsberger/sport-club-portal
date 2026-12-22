@@ -7,7 +7,7 @@ from django.http import HttpRequest
 from portal.core.admin import PortalAdmin, ReadOnlyAdmin
 
 from . import catalog
-from .models import Declaration, Template, TemplateVersion, TrainerActivity
+from .models import Declaration, Proof, ProofReview, Template, TemplateVersion, TrainerActivity
 
 
 class TemplateAdminForm(forms.ModelForm):
@@ -95,3 +95,65 @@ class DeclarationAdmin(ReadOnlyAdmin):
         if match is None or (match.url_name or "").startswith("compliance_declaration_"):
             return False
         return super().has_delete_permission(request, obj)
+
+
+def _deletable_by_cascade_only(request: HttpRequest, prefix: str) -> bool:
+    """Nie auf den eigenen Seiten des Modells. Beim Löschen einer Person fragt Django dieselbe Methode; dort bleibt es
+    erlaubt, sonst ließe sich die Person nicht mehr löschen (Antworten hängen per CASCADE an ihr)."""
+    match = request.resolver_match
+    return not (match is None or (match.url_name or "").startswith(prefix))
+
+
+class ProofReviewInline(admin.TabularInline):
+    model = ProofReview
+    extra = 0
+    can_delete = False
+    fields = ("reviewer_name", "reviewed_at", "self_review")
+    readonly_fields = fields
+
+    def has_add_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        return False
+
+    def has_change_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        return False
+
+
+@admin.register(Proof)
+class ProofAdmin(ReadOnlyAdmin):
+    """Nur ansehen: Nachweise entstehen und ändern sich nur im Portal (``proofs``). Die Datei steht hier nicht, sie
+    gibt es nur über die Seite des Nachweises mit Rechteprüfung."""
+
+    list_display = ("person", "version", "status", "issued_on", "valid_until", "submitted_at")
+    list_filter = ("status",)
+    search_fields = ("person__first_name", "person__last_name", "version__template__name")
+    fields = (
+        "person",
+        "version",
+        "issued_on",
+        "valid_until",
+        "filename",
+        "status",
+        "submitted_at",
+        "submitted_by_name",
+        "reject_reason",
+        "police_seen_on",
+    )
+    readonly_fields = fields
+    inlines = [ProofReviewInline]
+
+    def has_delete_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        return _deletable_by_cascade_only(request, "compliance_proof") and super().has_delete_permission(request, obj)
+
+
+@admin.register(ProofReview)
+class ProofReviewAdmin(ReadOnlyAdmin):
+    """Nur ansehen: Prüfungen entstehen nur im Portal (``proofs``)."""
+
+    list_display = ("proof", "reviewer_name", "reviewed_at", "self_review")
+    search_fields = ("proof__person__first_name", "proof__person__last_name", "reviewer_name")
+    readonly_fields = ("proof", "reviewer", "reviewer_name", "reviewed_at", "self_review")
+
+    def has_delete_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        return _deletable_by_cascade_only(request, "compliance_proofreview") and super().has_delete_permission(
+            request, obj
+        )

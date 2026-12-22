@@ -243,21 +243,24 @@ def _confirm(declaration: Declaration) -> None:
 @dataclass(frozen=True)
 class PersonRecords:
     person: Person
-    declarations: list[tuple[status.Entry, bool]]  # Stand und „darf antworten“
+    declarations: list[status.Entry]
+    proofs: list[status.Entry]
+    allowed: bool  # darf für die Person antworten
 
 
 def my_records(user: Any, today: date | None = None) -> list[PersonRecords]:
-    """Je eigener und vertretener Person die verlangten Erklärungen; Personen ohne fallen weg. Feste Zahl
-    Abfragen."""
+    """Je eigener und vertretener Person die verlangten Erklärungen und Nachweise; Personen ohne fallen weg. Feste
+    Zahl Abfragen."""
     persons = visibility.own_persons(user)
     entries = status.for_persons(persons, today)
     users = _answerers([person.pk for person in persons])
     result = []
     for person in persons:
-        wanted = [e for e in entries.get(person.pk, []) if e.template.kind == Kind.DECLARATION]
-        if wanted:
-            allowed = user in users.get(person.pk, [])
-            result.append(PersonRecords(person, [(entry, allowed) for entry in wanted]))
+        wanted = entries.get(person.pk, [])
+        given = [e for e in wanted if e.template.kind == Kind.DECLARATION]
+        proofs = [e for e in wanted if e.template.kind == Kind.PROOF]
+        if given or proofs:
+            result.append(PersonRecords(person, given, proofs, user in users.get(person.pk, [])))
     return result
 
 
@@ -266,7 +269,9 @@ def has_records(user: Any) -> bool:
     Abfragen."""
     if people_rights.person_of(user) is None:
         return False
-    return status.demands_from(lambda: [person.pk for person in visibility.own_persons(user)], [Kind.DECLARATION])
+    return status.demands_from(
+        lambda: [person.pk for person in visibility.own_persons(user)], [Kind.DECLARATION, Kind.PROOF]
+    )
 
 
 # Auskunft

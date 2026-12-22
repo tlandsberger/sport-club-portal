@@ -1,0 +1,45 @@
+{% extends "layouts/page.html" %}
+{% load events %}
+{% block title %}{{ template.name }} – {{ person.display_name }}{% endblock %}
+{% block width %}narrow{% endblock %}
+{% block back_url %}{% if back_to_review %}{% url 'compliance_review' %}{% else %}{% url 'compliance_my_records' %}{% endif %}{% endblock %}
+{% block back_label %}{% if back_to_review %}Nachweise prüfen{% else %}Meine Nachweise{% endif %}{% endblock %}
+{% block heading %}{{ template.name }}{% endblock %}
+{% block heading_extra %}{% if entry %}{% include "compliance/_proof_state.html" with state=entry.state %}{% endif %}{% endblock %}
+{% block intro %}Nachweis für {{ person.display_name }} · {{ template.department|organizer_name }}{% if template.validity_months %} · gültig {{ template.validity_months }} Monate ab Ausstellung{% else %} · unbefristet{% endif %}{% if template.four_eyes %} · zwei Personen prüfen{% endif %}{% endblock %}
+{% block primary %}{% if form %}<button type="submit" form="proof-form" class="btn btn-primary"><i class="bi bi-upload" aria-hidden="true"></i> {% if recording %}Erfassen{% elif police %}Vorlage melden{% else %}Einreichen{% endif %}</button>{% endif %}{% endblock %}
+{% block page %}
+<div class="flex flex-col gap-6">
+  {% if form %}
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-einreichen"><div class="card-body">
+    <h2 class="card-title" id="h-einreichen">{% if recording %}Direkt erfassen{% elif police %}Zur Einsicht vorgelegt{% else %}Einreichen{% endif %}</h2>
+    {% if police %}
+    <p class="text-sm text-base-content/70">{% if recording %}Trage ein, wann du das Führungszeugnis eingesehen hast. Gespeichert wird nur dieser Vermerk, nie eine Datei.{% else %}Lege das Führungszeugnis der Leitung zur Einsicht vor und melde hier das Ausstellungsdatum. Gespeichert wird nur der Vermerk der Leitung, nie eine Datei.{% endif %}</p>
+    {% elif recording %}
+    <p class="text-sm text-base-content/70">Deine Erfassung zählt als deine Prüfung{% if template.four_eyes %}; eine zweite Person muss den Nachweis noch prüfen{% endif %}.</p>
+    {% endif %}
+    <form id="proof-form" method="post" class="flex flex-col gap-4" novalidate{% if form.attachment %} enctype="multipart/form-data"{% endif %}>{% csrf_token %}
+      {{ form }}
+    </form>
+  </div></section>
+  {% elif pending %}
+  <p>Ein eingereichter Nachweis wird gerade geprüft.</p>
+  {% endif %}
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-bisher"><div class="card-body">
+    <h2 class="card-title" id="h-bisher">Bisherige Nachweise</h2>
+    {% if rows %}
+    <ul class="list">
+      {% for row in rows %}
+      <li class="list-row items-center px-0 max-sm:flex max-sm:flex-wrap">
+        <div class="list-col-grow">
+          <a class="link link-hover font-semibold" href="{% url 'compliance_proof_detail' row.pk %}">Ausgestellt am {{ row.issued_on|date:"d.m.Y" }}</a>
+          <span class="badge badge-ghost badge-sm">{{ row.get_status_display }}</span>
+          <div class="text-sm text-base-content/70">Eingereicht am {{ row.submitted_at|date:"d.m.Y" }} von {{ row.submitted_by_name }}{% if row.valid_until %} · gültig bis {{ row.valid_until|date:"d.m.Y" }}{% endif %}</div>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}<p class="text-base-content/70">Noch kein Nachweis.</p>{% endif %}
+  </div></section>
+</div>
+{% endblock %}

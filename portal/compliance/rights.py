@@ -3,17 +3,20 @@ Verein als Veranstalter."""
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass
 from typing import Any
 
-from django.db.models import Q
+from django.contrib.auth import get_user_model
+from django.db.models import Exists, OuterRef, Q, QuerySet
 from django.utils import timezone
 
 from portal.club.models import Department
 from portal.people import rights
-from portal.people.models import Person, RoleAssignment, RoleKind
+from portal.people.models import Person, Representation, RoleAssignment, RoleKind
 
 from . import audience
-from .models import Template
+from .models import Kind, Proof, Template
 
 
 def can_manage_templates(user: Any, department: Department | None) -> bool:
@@ -33,28 +36,142 @@ def sees_organizer(user: Any, department: Department | None) -> bool:
     return audience.is_among(organizers, department.pk if department else None)
 
 
+@dataclass(frozen=True)
+class ReviewScope:
+    """Was ein Benutzer prüfen und auf Papier erfassen darf, einmal geladen für viele Personen (Prüfliste). Die Regel
+    entspricht ``people.rights.can_approve``: Vereinsleiter oder Leiter der Abteilung, Administratoren nie; eigene
+    und vertretene Personen nur mit einer Abteilungsleiter-Rolle, die eigene Freigaben erlaubt, beim Verein nie."""
+
+    club_head: bool
+    led: frozenset[int]  # eigene Abteilungsleitungen aktiver Abteilungen (Vereinsleiter dürfen ohnehin alles)
+    self_allowed: frozenset[int]
+    own_ids: frozenset[int]
+
+    ROLE_FIELDS = ("person_id", "kind", "department_id", "department__is_active", "allows_self_approval")
+
+    @classmethod
+    def build(cls, own_id: int, roles: Iterable[tuple[Any, ...]], represented: Iterable[int]) -> ReviewScope:
+        """Aus geladenen Rollen (Zeilen wie ``ROLE_FIELDS``) und vertretenen Personen, ohne Abfrage."""
+        rows = [row[1:] for row in roles]
+        heads = [(dep, active, allowed) for kind, dep, active, allowed in rows if kind == RoleKind.DEPARTMENT_HEAD]
+        return cls(
+            club_head=any(kind == RoleKind.CLUB_HEAD for kind, *_ in rows),
+            led=frozenset(dep for dep, active, _ in heads if active),
+            self_allowed=frozenset(dep for dep, _, allowed in heads if allowed),
+            own_ids=frozenset({own_id, *represented}),
+        )
+
+    @staticmethod
+    def _roles(persons: Q) -> QuerySet[Any]:
+        kinds = [RoleKind.CLUB_HEAD, RoleKind.DEPARTMENT_HEAD]
+        return RoleAssignment.objects.filter(persons, kind__in=kinds).values_list(*ReviewScope.ROLE_FIELDS)
+
+    @classmethod
+    def of(cls, user: Any) -> ReviewScope | None:
+        own = rights.person_of(user)
+        if own is None:
+            return None
+        represented = Representation.objects.filter(representative=own).values_list("represented_id", flat=True)
+        return cls.build(own.pk, cls._roles(Q(person=own)), represented)
+
+    @classmethod
+    def of_leaders(cls) -> dict[int, ReviewScope]:
+        """Je Person mit aktivem Benutzer und Leiterrolle ihr Umfang, in zwei Abfragen (``reviewers_for``)."""
+        roles: dict[int, list[tuple[Any, ...]]] = {}
+        for row in cls._roles(Q(person__user__is_active=True)):
+            roles.setdefault(row[0], []).append(row)
+        represented: dict[int, list[int]] = {}
+        links = Representation.objects.filter(representative_id__in=roles).values_list(
+            "representative_id", "represented_id"
+        )
+        for representative, person in links:
+            represented.setdefault(representative, []).append(person)
+        return {pk: cls.build(pk, rows, represented.get(pk, [])) for pk, rows in roles.items()}
+
+    @property
+    def any(self) -> bool:
+        return self.club_head or bool(self.led)
+
+    def allows(self, template: Template, person_id: int, organizers: Callable[[], set[int | None]]) -> bool:
+        """``organizers`` liefert die Veranstalter, bei denen die Person Übungsleiter ist (nur bei Bedarf)."""
+        own = person_id in self.own_ids
+        department = template.department_id
+        if department is not None:
+            if not (self.club_head or department in self.led):
+                return False
+            return not own or department in self.self_allowed
+        if own:
+            return False
+        return self.club_head or bool(self.led & {pk for pk in organizers() if pk is not None})
+
+
 def can_record(user: Any, template: Template, person: Person) -> bool:
-    """Antworten der Person zur Vorlage auf Papier erfassen und löschen: wie Prüfen (Spec 5.5) nur Leiter, nie
-    Administratoren. Vereinsvorlagen: Vereinsleiter oder Leiter einer Abteilung, in der die Person Übungsleiter ist.
-    Eigene und vertretene Personen nach ``people.rights.can_approve`` (Vereinsvorlagen damit nie)."""
-    if template.department is not None:
-        return rights.can_approve(user, template.department, person)
-    if rights.can_approve(user, None, person):
-        return True
-    if rights.is_self_approval(user, person):
+    """Antworten der Person zur Vorlage auf Papier erfassen und löschen, Nachweise prüfen: nur Leiter, nie
+    Administratoren (Spec 5.5). Vereinsvorlagen: Vereinsleiter oder Leiter einer Abteilung, in der die Person
+    Übungsleiter ist. Eigene und vertretene Personen nach der Regel von ``people.rights.can_approve`` (Vereinsvorlagen
+    damit nie)."""
+    scope = ReviewScope.of(user)
+    if scope is None:
         return False
-    organizers = audience.organizers_of(timezone.localdate(), [person.pk]).get(person.pk, set())
-    return rights.led_departments(user).filter(pk__in=[pk for pk in organizers if pk is not None]).exists()
+    return scope.allows(
+        template,
+        person.pk,
+        lambda: audience.organizers_of(timezone.localdate(), [person.pk]).get(person.pk, set()),
+    )
+
+
+def can_review(user: Any, proof: Proof) -> bool:
+    """Nachweis prüfen: dieselbe Regel wie ``can_record``."""
+    return can_record(user, proof.version.template, proof.person)
+
+
+def reviewers_for(template: Template, person: Person) -> QuerySet[Any]:
+    """Aktive Benutzer, die Nachweise der Person zur Vorlage prüfen (für Benachrichtigungen); feste Zahl Abfragen."""
+    found: set[int | None] | None = None
+
+    def organizers() -> set[int | None]:
+        nonlocal found
+        if found is None:
+            found = audience.organizers_of(timezone.localdate(), [person.pk]).get(person.pk, set())
+        return found
+
+    allowed = [pk for pk, scope in ReviewScope.of_leaders().items() if scope.allows(template, person.pk, organizers)]
+    return get_user_model().objects.filter(person_id__in=allowed, is_active=True)
+
+
+def reviews_any(user: Any) -> bool:
+    """Menüpunkt „Nachweise prüfen“: Leiter (Verein oder aktive Abteilung), sobald es in ihrem Prüfbereich eine aktive
+    Nachweis-Vorlage gibt."""
+    return menu_flags(user)["reviews"]
+
+
+def menu_flags(user: Any) -> dict[str, bool]:
+    """Menüpunkte „Vorlagen“ (``templates``) und „Nachweise prüfen“ (``reviews``) in einer Abfrage."""
+    person = rights.person_of(user)
+    if person is None:
+        return {"templates": False, "reviews": False}
+    club = Q(kind__in=[RoleKind.CLUB_HEAD, RoleKind.CLUB_ADMIN])
+    department = Q(kind__in=[RoleKind.DEPARTMENT_HEAD, RoleKind.DEPARTMENT_ADMIN], department__is_active=True)
+    # Nachweis-Vorlagen im eigenen Prüfbereich: Vereinsvorlagen immer, Abteilungsvorlagen der eigenen Abteilung
+    # (Vereinsleiter: jeder aktiven Abteilung).
+    proofs = Template.objects.filter(kind=Kind.PROOF, is_active=True)
+    club_proofs = proofs.filter(Q(department__isnull=True) | Q(department__is_active=True))
+    own_proofs = proofs.filter(Q(department__isnull=True) | Q(department=OuterRef("department")))
+    rows = list(
+        RoleAssignment.objects.filter(club | department, person=person)
+        .annotate(any_proofs=Exists(club_proofs), own_proofs=Exists(own_proofs))
+        .values_list("kind", "any_proofs", "own_proofs")
+    )
+    reviews = any(
+        (kind == RoleKind.CLUB_HEAD and any_proofs) or (kind == RoleKind.DEPARTMENT_HEAD and own)
+        for kind, any_proofs, own in rows
+    )
+    return {"templates": bool(rows), "reviews": reviews}
 
 
 def manages_any_templates(user: Any) -> bool:
-    """Menüpunkt „Vorlagen“; in einer Abfrage."""
-    person = rights.person_of(user)
-    if person is None:
-        return False
-    club = Q(kind__in=[RoleKind.CLUB_HEAD, RoleKind.CLUB_ADMIN])
-    department = Q(kind__in=[RoleKind.DEPARTMENT_HEAD, RoleKind.DEPARTMENT_ADMIN], department__is_active=True)
-    return RoleAssignment.objects.filter(club | department, person=person).exists()
+    """Menüpunkt „Vorlagen“."""
+    return menu_flags(user)["templates"]
 
 
 def template_organizers(user: Any) -> list[Department | None]:

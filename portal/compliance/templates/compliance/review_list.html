@@ -1,0 +1,23 @@
+{% extends "layouts/page.html" %}
+{% load events %}
+{% block title %}Nachweise prüfen{% endblock %}
+{% block heading %}Nachweise prüfen{% endblock %}
+{% block intro %}Eingereichte Nachweise der Übungsleiter, die du prüfst.{% endblock %}
+{% block page %}
+{% if items %}
+<ul class="list rounded-box bg-base-100 shadow-sm">
+  {% for item in items %}
+  <li class="list-row items-center max-sm:flex max-sm:flex-wrap">
+    <div class="list-col-grow">
+      <a class="link link-hover font-semibold" href="{% url 'compliance_proof_detail' item.proof.pk %}">{{ item.proof.person.display_name }}: {{ item.proof.version.template.name }}</a>
+      {% if item.needed > 1 %}<span class="badge badge-ghost badge-sm">{{ item.reviews }} von {{ item.needed }} Prüfungen</span>{% endif %}
+      <div class="text-sm text-base-content/70">{{ item.proof.version.template.department|organizer_name }} · ausgestellt am {{ item.proof.issued_on|date:"d.m.Y" }} · eingereicht am {{ item.proof.submitted_at|date:"d.m.Y" }}{% if item.reviewed_by_me %} · Du hast schon geprüft. {{ second_person }}{% endif %}</div>
+    </div>
+    {% if not item.reviewed_by_me %}<a class="btn btn-sm" href="{% url 'compliance_proof_detail' item.proof.pk %}">Prüfen<span class="sr-only">: {{ item.proof.version.template.name }} ({{ item.proof.person.display_name }})</span></a>{% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="text-base-content/70">Zurzeit gibt es nichts zu prüfen.</p>
+{% endif %}
+{% endblock %}

@@ -1,5 +1,6 @@
-"""Seiten „Vorlagen“ je Veranstalter (Spec 5.1), „Meine Nachweise“ und Erklärungen (Spec 5.3, 5.6). Rechte über
-``rights`` und ``declarations``, Änderungen über ``catalog`` und ``declarations``."""
+"""Seiten „Vorlagen“ je Veranstalter (Spec 5.1), „Meine Nachweise“, Erklärungen und Nachweise (Spec 5.3, 5.5, 5.6).
+Rechte über ``rights``, ``declarations`` und ``proofs``, Änderungen über ``catalog``, ``declarations`` und
+``proofs``."""
 
 from __future__ import annotations
 
@@ -9,7 +10,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.db.models import Max
-from django.http import Http404, HttpRequest, HttpResponse
+from django.http import Http404, HttpRequest, HttpResponse, HttpResponseBase
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -21,9 +22,9 @@ from portal.events import organizers, visibility
 from portal.people import rights as people_rights
 from portal.people.models import Person
 
-from . import catalog, declarations, rights, status
-from .forms import PaperForm, TemplateForm, VersionForm
-from .models import Declaration, Feature, Kind, Template, TemplateVersion
+from . import catalog, declarations, proofs, rights, status
+from .forms import AcceptForm, PaperForm, ProofForm, RejectForm, TemplateForm, VersionForm
+from .models import Declaration, Feature, Kind, Proof, ProofStatus, Template, TemplateVersion
 
 
 def _require(request: HttpRequest, department: Department | None) -> None:
@@ -322,3 +323,188 @@ def declaration_delete(request: HttpRequest, pk: int) -> HttpResponse:
     if declarations.entry_for(person, template) is None and not person.declarations.filter(version__template=template):
         return redirect("home")
     return redirect(url)
+
+
+# Nachweise
+
+
+def _proof_target(request: HttpRequest, template_pk: int, person_pk: int) -> tuple[Template, Person]:
+    template = get_object_or_404(Template.objects.select_related("department"), pk=template_pk, kind=Kind.PROOF)
+    person = get_object_or_404(Person, pk=person_pk)
+    _visible_person(request, template, person)
+    return template, person
+
+
+@login_required
+def proof(request: HttpRequest, template_pk: int, person_pk: int) -> HttpResponse:
+    """Nachweis einreichen (Person bzw. Vertreter) oder direkt erfassen (Prüfer); darunter die bisherigen."""
+    template, person = _proof_target(request, template_pk, person_pk)
+    recording = rights.can_record(request.user, template, person)
+    if not (recording or declarations.can_answer(request.user, person)):
+        raise PermissionDenied
+    entry = proofs.entry_for(person, template)
+    rows = proofs.proofs_of(person, template)
+    if entry is None and (not rows or request.method == "POST"):
+        raise Http404
+    pending = any(row.status == ProofStatus.SUBMITTED for row in rows)
+    form = ProofForm(request.POST or None, request.FILES or None, template=template, record=recording)
+    if request.method == "POST" and form.is_valid():
+        data = form.cleaned_data
+        upload = request.FILES.get("attachment")
+        try:
+            if recording:
+                proofs.record(
+                    person,
+                    template,
+                    data["issued_on"],
+                    upload,
+                    request.user,
+                    seen_on=data.get("seen_on"),
+                    no_entry=bool(data.get("no_entry")),
+                )
+            else:
+                proofs.submit(person, template, data["issued_on"], upload, request.user)
+        except proofs.ProofError as problem:
+            form.add_error(None, str(problem))
+        else:
+            done = "erfasst" if recording else "eingereicht"
+            messages.success(request, f"Nachweis „{template}“ für {person} {done}.")
+            return redirect("compliance_proof", template_pk, person_pk)
+    return render(
+        request,
+        "compliance/proof_form.html",
+        {
+            "template": template,
+            "person": person,
+            "entry": entry,
+            "rows": rows,
+            "form": form if entry is not None and not pending else None,
+            "pending": pending,
+            "recording": recording,
+            "police": proofs.is_police(template),
+            "back_to_review": recording,
+        },
+    )
+
+
+@login_required
+def review_list(request: HttpRequest) -> HttpResponse:
+    """Prüfliste: eingereichte Nachweise, die der Benutzer prüft."""
+    if not rights.reviews_any(request.user):
+        raise Http404
+    items = proofs.review_list(request.user)
+    return render(request, "compliance/review_list.html", {"items": items, "second_person": proofs.SECOND_PERSON})
+
+
+def _proof(request: HttpRequest, pk: int) -> Proof:
+    """404 für alle, die den Nachweis nicht sehen."""
+    row = get_object_or_404(
+        Proof.objects.select_related("person", "version__template__department").prefetch_related("reviews"), pk=pk
+    )
+    if not proofs.can_see(request.user, row):
+        raise Http404
+    return row
+
+
+@login_required
+def proof_detail(request: HttpRequest, pk: int) -> HttpResponse:
+    row = _proof(request, pk)
+    template = row.version.template
+    reviewer = rights.can_review(request.user, row)
+    reviews, needed = proofs.review_state(row)
+    mine = any(review.reviewer_id == request.user.pk for review in row.reviews.all())
+    police = proofs.is_police(template)
+    can_act = reviewer and row.status == ProofStatus.SUBMITTED and not mine
+    return render(
+        request,
+        "compliance/proof_detail.html",
+        {
+            "proof": row,
+            "template": template,
+            "person": row.person,
+            "police": police,
+            "reviewer": reviewer,
+            "reviews": reviews,
+            "needed": needed,
+            "mine": mine,
+            "can_act": can_act,
+            "accept_form": AcceptForm(police=police, initial={"seen_on": timezone.localdate()}) if can_act else None,
+            "reject_form": RejectForm() if can_act and not police else None,
+            "second_person": proofs.SECOND_PERSON,
+        },
+    )
+
+
+@login_required
+def proof_file(request: HttpRequest, pk: int) -> HttpResponseBase:
+    return proofs.response(_proof(request, pk))
+
+
+def _reviewed(request: HttpRequest, pk: int) -> Proof:
+    row = _proof(request, pk)
+    if not rights.can_review(request.user, row):
+        raise PermissionDenied
+    return row
+
+
+def _accept_errors(form: AcceptForm) -> list[str]:
+    """Alle Fehler des Formulars als Meldungen; für die beiden Felder des Vermerks mit eigenem Text."""
+    texts = {
+        "no_entry": "Bestätige, dass kein einschlägiger Eintrag vorliegt.",
+        "seen_on": "Gib an, wann du das Führungszeugnis eingesehen hast.",
+    }
+    found = []
+    for name, errors in form.errors.items():
+        if name in texts and "required" in {error.code for error in errors.as_data()}:
+            found.append(texts[name])
+        else:
+            label = form.fields[name].label if name in form.fields else ""
+            found += [f"{label}: {error}" if label else str(error) for error in errors]
+    return found
+
+
+@login_required
+@require_POST
+def proof_accept(request: HttpRequest, pk: int) -> HttpResponse:
+    row = _reviewed(request, pk)
+    police = proofs.is_police(row.version.template)
+    form = AcceptForm(request.POST, police=police)
+    if not form.is_valid():
+        for problem in _accept_errors(form):
+            messages.error(request, problem)
+        return redirect("compliance_proof_detail", pk)
+    data = form.cleaned_data
+    try:
+        proofs.accept(row, request.user, seen_on=data.get("seen_on"), no_entry=bool(data.get("no_entry")))
+    except proofs.ProofError as problem:
+        messages.error(request, str(problem))
+        return redirect("compliance_proof_detail", pk)
+    if row.status == ProofStatus.ACCEPTED:
+        verb = "bestätigt" if police else "angenommen"
+        messages.success(request, f"Nachweis „{row.version.template}“ von {row.person} {verb}.")
+    else:
+        messages.success(request, f"Deine Prüfung ist vermerkt (1 von 2 Prüfungen). {proofs.SECOND_PERSON}")
+    return redirect("compliance_review")
+
+
+@login_required
+@require_POST
+def proof_reject(request: HttpRequest, pk: int) -> HttpResponse:
+    """Ablehnen mit Begründung, beim Führungszeugnis „nicht bestätigen“ ohne Grund."""
+    row = _reviewed(request, pk)
+    template, person = row.version.template, row.person
+    try:
+        if proofs.is_police(template):
+            proofs.police_decline(row, request.user)
+            messages.success(request, f"Führungszeugnis von {person} nicht bestätigt. Die Meldung ist gelöscht.")
+        else:
+            form = RejectForm(request.POST)
+            if not form.is_valid():
+                messages.error(request, "Gib eine Begründung an.")
+                return redirect("compliance_proof_detail", pk)
+            proofs.reject(row, request.user, form.cleaned_data["reason"])
+            messages.success(request, f"Nachweis „{template}“ von {person} abgelehnt.")
+    except proofs.ProofError as problem:
+        messages.error(request, str(problem))
+        return redirect("compliance_proof_detail", pk)
+    return redirect("compliance_review")

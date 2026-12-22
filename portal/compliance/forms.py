@@ -79,3 +79,46 @@ class VersionForm(forms.Form):
         super().__init__(*args, **kwargs)
         if not ask_change:
             del self.fields["content_changed"]
+
+
+def _date_field(label: str) -> forms.DateField:
+    return forms.DateField(label=label, widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"))
+
+
+class ProofForm(forms.Form):
+    """Nachweis einreichen oder direkt erfassen. Die Datei prüft ``proofs`` (auch wenn keine erlaubt ist); beim
+    Führungszeugnis gibt es kein Dateifeld."""
+
+    issued_on = _date_field("Ausgestellt am")
+    attachment = forms.FileField(
+        label="Datei",
+        required=False,
+        help_text="PDF, JPG oder PNG, höchstens 10 MB.",
+        widget=forms.ClearableFileInput(),
+    )
+    seen_on = _date_field("Eingesehen am")
+    no_entry = forms.BooleanField(label="Kein einschlägiger Eintrag")
+
+    def __init__(self, *args: Any, template: Template, record: bool, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        police = template.feature == Feature.POLICE_CERTIFICATE
+        if police or not template.allows_attachment:
+            del self.fields["attachment"]
+        if not (police and record):
+            del self.fields["seen_on"], self.fields["no_entry"]
+
+
+class AcceptForm(forms.Form):
+    """Annahme; beim Führungszeugnis mit dem Vermerk."""
+
+    seen_on = _date_field("Eingesehen am")
+    no_entry = forms.BooleanField(label="Kein einschlägiger Eintrag")
+
+    def __init__(self, *args: Any, police: bool, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        if not police:
+            del self.fields["seen_on"], self.fields["no_entry"]
+
+
+class RejectForm(forms.Form):
+    reason = forms.CharField(label="Begründung", max_length=1000, widget=forms.Textarea(attrs={"rows": 3}))

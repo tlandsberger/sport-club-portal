@@ -123,12 +123,15 @@ async function eventAdminPages(page: Page): Promise<Entry[]> {
   ];
 }
 
-/** „Meine Nachweise“ und, sofern eine Erklärung der Abteilung angelegt ist, ihre Abgabeseite. */
+/** „Meine Nachweise“ und, sofern eine Erklärung bzw. ein Nachweis der Abteilung angelegt ist, Abgabe- und
+ * Einreichseite. */
 async function recordPages(page: Page): Promise<Entry[]> {
   await page.goto("/nachweise/");
   const link = page.getByRole("link", { name: /^Lesen und abgeben: Ehrenkodex/ });
   const open = (await link.count()) > 0 ? [{ path: await hrefOf(link.first()), heading: "Ehrenkodex" }] : [];
-  return [{ path: "/nachweise/", heading: "Meine Nachweise" }, ...open];
+  const proof = page.getByRole("link", { name: /^(Einreichen|Ansehen): Erste-Hilfe-Kurs/ });
+  const submit = (await proof.count()) > 0 ? [{ path: await hrefOf(proof.first()), heading: "Erste-Hilfe-Kurs" }] : [];
+  return [{ path: "/nachweise/", heading: "Meine Nachweise" }, ...open, ...submit];
 }
 
 /** Termine aus Sicht eines Übungsleiters: Übertragen, Austragen-Rückfrage, Meine Abrechnung, Tagesplan. */
@@ -209,6 +212,23 @@ async function templatePages(page: Page): Promise<Entry[]> {
     { path: `${template}version/`, heading: "Neue Version" },
     { path: `${template}version/1/`, heading: "Version 1 bearbeiten" },
   ];
+}
+
+/** Prüfliste der Nachweise. Die Demodaten enthalten keine Vorlagen, deshalb legt der erste Lauf einen Nachweis der
+ * Abteilung an (danach sieht ihn auch der Übungsleiter unter „Meine Nachweise“). */
+async function proofPages(page: Page): Promise<Entry[]> {
+  await page.goto("/vorlagen/");
+  const list = new URL(page.url()).pathname;
+  if ((await page.getByRole("link", { name: "Erste-Hilfe-Kurs", exact: true }).count()) === 0) {
+    await page.goto(`${list}neu/`);
+    await page.getByLabel("Art").selectOption("proof");
+    await page.getByLabel("Name").fill("Erste-Hilfe-Kurs");
+    await page.getByRole("button", { name: "Anlegen", exact: true }).click();
+    await page.getByRole("link", { name: "Neue Version" }).click();
+    await page.getByLabel("Text").fill("Kurs über mindestens neun Unterrichtseinheiten.");
+    await page.getByRole("button", { name: "Anlegen", exact: true }).click();
+  }
+  return [{ path: "/nachweise/pruefen/", heading: "Nachweise prüfen" }];
 }
 
 /** Verein als Veranstalter: eine Frage bearbeiten und die Ferien des Vereins. */
@@ -319,6 +339,7 @@ for (const scheme of ["light", "dark"] as const) {
         { user: DEMO.athleticsHead, pages: ratePages },
         { user: DEMO.clubHead, pages: clubPages },
         { user: DEMO.athleticsHead, pages: templatePages },
+        { user: DEMO.athleticsHead, pages: proofPages },
       ];
       for (const { user, pages } of cases) {
         const { context, page } = await signedIn(browser, user, { colorScheme: scheme });

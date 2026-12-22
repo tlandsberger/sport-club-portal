@@ -16,6 +16,7 @@ eigener, enger Content-Security-Policy.
 from __future__ import annotations
 
 import unicodedata
+from collections.abc import Mapping
 from pathlib import PurePosixPath
 from typing import Any
 
@@ -175,21 +176,32 @@ def guest_attachment(token: str, pk: int) -> EventAttachment | None:
     return signup_attachments(event).filter(pk=pk).first() if event is not None else None
 
 
-def response(attachment: EventAttachment) -> FileResponse:
-    """Datei ausliefern: PDF und Bilder im Browser, sonst als Download. Fehlt die Datei, 404."""
-    suffix = PurePosixPath(attachment.filename).suffix.lower()
+def file_response(field_file: Any, filename: str, *, extra_headers: Mapping[str, str] | None = None) -> FileResponse:
+    """Hochgeladene Datei ausliefern (auch für andere Apps): Content-Type aus der Endung von ``filename``, PDF und
+    Bilder im Browser mit eigener, enger Richtlinie, alles andere als Download; ``nosniff``, nicht zwischenspeichern.
+    Fehlt die Datei, 404."""
+    if not field_file:
+        raise Http404
+    suffix = PurePosixPath(filename).suffix.lower()
     try:
-        handle = attachment.file.open("rb")
+        handle = field_file.open("rb")
     except FileNotFoundError:
         raise Http404 from None
     policy = _POLICIES.get(suffix)
     result = FileResponse(
         handle,
         as_attachment=policy is None,
-        filename=attachment.filename,
+        filename=filename,
         content_type=CONTENT_TYPES.get(suffix, "application/octet-stream"),
     )
     result["Content-Security-Policy"] = policy or f"{_CLOSED}; sandbox"
     result["X-Content-Type-Options"] = "nosniff"
     result["Cache-Control"] = "private, no-store"
+    for name, value in (extra_headers or {}).items():
+        result[name] = value
     return result
+
+
+def response(attachment: EventAttachment) -> FileResponse:
+    """Datei ausliefern: PDF und Bilder im Browser, sonst als Download. Fehlt die Datei, 404."""
+    return file_response(attachment.file, attachment.filename)

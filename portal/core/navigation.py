@@ -80,8 +80,8 @@ def groups(context: Any) -> list[Group]:
                 "Meine Nachweise",
                 "bi-patch-check",
                 "compliance_my_records",
-                "Erklärungen abgeben, für dich und vertretene Personen.",
-                active=("compliance_declaration",),
+                "Erklärungen abgeben und Nachweise einreichen, für dich und vertretene Personen.",
+                active=("compliance_declaration", "compliance_proof"),
             )
         )
     manage = Group("Verwaltung")
@@ -128,6 +128,16 @@ def groups(context: Any) -> list[Group]:
                 "billing_claims_start",
                 "Abrechnungen der Übungsleiter prüfen und freigeben.",
                 active=("billing_claims", "billing_review", "billing_claim", "billing_claim_return"),
+            )
+        )
+    if can("reviews_proofs"):
+        manage.items.append(
+            Item(
+                "Nachweise prüfen",
+                "bi-clipboard2-check",
+                "compliance_review",
+                "Eingereichte Nachweise der Übungsleiter annehmen oder ablehnen.",
+                active=("compliance_proof_detail", "compliance_proof"),
             )
         )
     if can("can_manage_templates"):

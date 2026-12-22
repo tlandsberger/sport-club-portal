@@ -2,27 +2,45 @@
 {% load events %}
 {% block title %}Meine Nachweise{% endblock %}
 {% block heading %}Meine Nachweise{% endblock %}
-{% block intro %}Erklärungen, die von Übungsleitern verlangt werden – für dich und für Personen, die du vertrittst.{% endblock %}
+{% block intro %}Erklärungen und Nachweise, die von Übungsleitern verlangt werden – für dich und für Personen, die du vertrittst.{% endblock %}
 {% block page %}
 <div class="flex flex-col gap-6">
   {% for item in persons %}
   <section class="card bg-base-100 shadow-sm" aria-labelledby="h-person-{{ item.person.pk }}"><div class="card-body">
     <h2 class="card-title" id="h-person-{{ item.person.pk }}">{{ item.person.display_name }}</h2>
+    {% if item.declarations %}
     <h3 class="font-semibold">Erklärungen</h3>
     <ul class="list">
-      {% for entry, allowed in item.declarations %}
+      {% for entry in item.declarations %}
       <li class="list-row items-center px-0 max-sm:flex max-sm:flex-wrap">
         <div class="list-col-grow">
           <span class="font-semibold">{{ entry.template.name }}</span>
           {% if entry.state == "valid" %}<span class="badge badge-ghost badge-sm">gültig</span>{% else %}<span class="badge badge-soft badge-error badge-sm">offen</span>{% endif %}
           <div class="text-sm text-base-content/70">{{ entry.template.department|organizer_name }}{% if entry.answer %} · Version {{ entry.answer.version.number }} am {{ entry.answer.given_at|date:"d.m.Y" }} abgegeben{% if entry.answer.year %} für {{ entry.answer.year }}{% endif %}{% endif %}</div>
         </div>
-        {% if allowed %}<a class="btn btn-sm" href="{% url 'compliance_declaration' entry.template.pk item.person.pk %}">{% if entry.state == "valid" %}Ansehen{% else %}Lesen und abgeben{% endif %}<span class="sr-only">: {{ entry.template.name }} ({{ item.person.display_name }})</span></a>{% endif %}
+        {% if item.allowed %}<a class="btn btn-sm" href="{% url 'compliance_declaration' entry.template.pk item.person.pk %}">{% if entry.state == "valid" %}Ansehen{% else %}Lesen und abgeben{% endif %}<span class="sr-only">: {{ entry.template.name }} ({{ item.person.display_name }})</span></a>{% endif %}
       </li>
       {% endfor %}
     </ul>
-    {% if not item.declarations.0.1 %}
-    <p class="text-sm text-base-content/70">{% if item.person == own %}Für dich gibt eine Person, die dich vertritt, die Erklärungen ab. Das gilt, solange du minderjährig bist.{% else %}{{ item.person.display_name }} gibt die Erklärungen selbst ab.{% endif %}</p>
+    {% endif %}
+    {% if item.proofs %}
+    <h3 class="font-semibold">Nachweise</h3>
+    <ul class="list">
+      {% for entry in item.proofs %}
+      <li class="list-row items-center px-0 max-sm:flex max-sm:flex-wrap">
+        <div class="list-col-grow">
+          <span class="font-semibold">{{ entry.template.name }}</span>
+          {% include "compliance/_proof_state.html" with state=entry.state %}
+          <div class="text-sm text-base-content/70">{{ entry.template.department|organizer_name }}{% if entry.valid_until %} · gültig bis {{ entry.valid_until|date:"d.m.Y" }}{% elif entry.state == "valid" %} · unbefristet{% endif %}</div>
+          {% if entry.state == "rejected" and entry.answer.reject_reason %}<div class="text-sm">Begründung: {{ entry.answer.reject_reason }}</div>{% endif %}
+        </div>
+        {% if item.allowed %}<a class="btn btn-sm" href="{% url 'compliance_proof' entry.template.pk item.person.pk %}">{% if entry.state == "open" or entry.state == "rejected" or entry.state == "expiring" %}{% if entry.template.feature == "police_certificate" %}Vorlage melden{% else %}Einreichen{% endif %}{% else %}Ansehen{% endif %}<span class="sr-only">: {{ entry.template.name }} ({{ item.person.display_name }})</span></a>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    {% if not item.allowed %}
+    <p class="text-sm text-base-content/70">{% if item.person == own %}Für dich gibt eine Person, die dich vertritt, die Erklärungen und Nachweise ab. Das gilt, solange du minderjährig bist.{% else %}{{ item.person.display_name }} gibt die Erklärungen und Nachweise selbst ab.{% endif %}</p>
     {% endif %}
   </div></section>
   {% empty %}

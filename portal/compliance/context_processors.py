@@ -9,9 +9,12 @@ from . import declarations, rights
 
 
 def compliance(request: HttpRequest) -> dict[str, Any]:
-    """Menüpunkte „Vorlagen“ und „Meine Nachweise“ (``portal.core.navigation``); erst bei Bedarf berechnet."""
+    """Menüpunkte „Vorlagen“, „Meine Nachweise“ und „Nachweise prüfen“ (``portal.core.navigation``); erst bei Bedarf
+    berechnet."""
     user: Any = getattr(request, "user", None)
+    flags: Any = SimpleLazyObject(lambda: rights.menu_flags(user))
     return {
-        "can_manage_templates": SimpleLazyObject(lambda: rights.manages_any_templates(user)),
+        "can_manage_templates": SimpleLazyObject(lambda: flags["templates"]),
         "has_records": SimpleLazyObject(lambda: declarations.has_records(user)),
+        "reviews_proofs": SimpleLazyObject(lambda: flags["reviews"]),
     }

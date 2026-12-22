@@ -3,6 +3,10 @@
 
 from __future__ import annotations
 
+import secrets
+from pathlib import PurePosixPath
+from typing import Any
+
 from django.conf import settings
 from django.db import models
 from django.db.models import Q
@@ -172,3 +176,68 @@ class Declaration(models.Model):
 
     def __str__(self) -> str:
         return f"{self.person} – {self.version}"
+
+
+class ProofStatus(models.TextChoices):
+    SUBMITTED = "submitted", "eingereicht"
+    ACCEPTED = "accepted", "angenommen"
+    REJECTED = "rejected", "abgelehnt"
+
+
+def proof_path(instance: Any, filename: str) -> str:
+    """Zufälliger Speichername; der Originalname steht nur in ``filename``."""
+    return f"nachweise/{instance.person_id}/{secrets.token_hex(16)}{PurePosixPath(instance.filename).suffix.lower()}"
+
+
+class Proof(models.Model):
+    """Eingereichter oder direkt erfasster Nachweis zu einer Version (``proofs``). Beim Führungszeugnis nur der
+    Vermerk (``police_seen_on``), nie eine Datei. Die Datei verschwindet mit dem Datensatz."""
+
+    person = models.ForeignKey("people.Person", on_delete=models.CASCADE, related_name="proofs", verbose_name="Person")
+    version = models.ForeignKey(
+        TemplateVersion, on_delete=models.PROTECT, related_name="proofs", verbose_name="Version"
+    )
+    issued_on = models.DateField("Ausgestellt am")
+    valid_until = models.DateField("Gültig bis", null=True, blank=True)
+    attachment = models.FileField("Datei", upload_to=proof_path, max_length=200, null=True, blank=True)
+    filename = models.CharField("Dateiname", max_length=200, blank=True)
+    status = models.CharField("Stand", max_length=20, choices=ProofStatus, default=ProofStatus.SUBMITTED)
+    submitted_at = models.DateTimeField("Eingereicht am")
+    submitted_by_name = models.CharField("Eingereicht von (Name)", max_length=200, blank=True)
+    reject_reason = models.TextField("Ablehnungsgrund", blank=True)
+    police_seen_on = models.DateField("Eingesehen am", null=True, blank=True)
+
+    class Meta:
+        ordering = ["-submitted_at", "-pk"]
+        verbose_name = "Nachweis"
+        verbose_name_plural = "Nachweise"
+
+    def __str__(self) -> str:
+        return f"{self.person} – {self.version.template}"
+
+
+class ProofReview(models.Model):
+    """Eine Prüfung (Annahme) eines Nachweises; beim Vier-Augen-Prinzip zwei von verschiedenen Personen."""
+
+    proof = models.ForeignKey(Proof, on_delete=models.CASCADE, related_name="reviews", verbose_name="Nachweis")
+    reviewer = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        verbose_name="Geprüft von",
+    )
+    reviewer_name = models.CharField("Geprüft von (Name)", max_length=200, blank=True)
+    reviewed_at = models.DateTimeField("Geprüft am")
+    self_review = models.BooleanField("Eigene Prüfung", default=False)
+
+    class Meta:
+        ordering = ["reviewed_at", "pk"]
+        verbose_name = "Prüfung"
+        verbose_name_plural = "Prüfungen"
+        # Dieselbe Person prüft einen Nachweis nur einmal (auch bei einem doppelten Klick).
+        constraints = [models.UniqueConstraint(fields=["proof", "reviewer"], name="unique_proof_reviewer")]
+
+    def __str__(self) -> str:
+        return f"{self.proof} – {self.reviewer_name}"
