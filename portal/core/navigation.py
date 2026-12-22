@@ -110,6 +110,16 @@ def groups(context: Any) -> list[Group]:
                 active=("billing_rates",),
             )
         )
+    if can("can_review_claims"):
+        manage.items.append(
+            Item(
+                "Abrechnungen",
+                "bi-clipboard-check",
+                "billing_claims_start",
+                "Abrechnungen der Übungsleiter prüfen und freigeben.",
+                active=("billing_claims", "billing_review", "billing_claim", "billing_claim_return"),
+            )
+        )
     club_pages = (
         "club_appearance",
         "club_departments",

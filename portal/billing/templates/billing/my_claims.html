@@ -60,7 +60,9 @@
       <div><dt class="text-base-content/70">Betrag</dt><dd class="font-semibold">{{ view.total_amount|euro }}</dd></div>
       {% if view.deadline %}<div><dt class="text-base-content/70">Frist</dt><dd>{{ view.deadline|date:"d.m.Y" }}</dd></div>{% endif %}
       {% if view.claim %}<div><dt class="text-base-content/70">Eingereicht</dt><dd>{{ view.claim.submitted_at|date:"d.m.Y" }}{% if view.claim.submitted_by_name %} von {{ view.claim.submitted_by_name }}{% endif %}</dd></div>{% endif %}
+      {% if view.claim.status == "approved" %}<div><dt class="text-base-content/70">Freigegeben</dt><dd>{{ view.claim.decided_at|date:"d.m.Y" }}{% if view.claim.decided_by_name %} von {{ view.claim.decided_by_name }}{% endif %}{% if view.claim.self_approved %} · eigene Freigabe{% endif %}</dd></div>{% endif %}
     </dl>
+    {% if view.claim %}<p><a class="link" href="{% url 'billing_claim' view.claim.pk %}">Abrechnung ansehen<span class="sr-only"> ({{ view.month|date:"F Y" }}, {{ view.department|organizer_name }}{% if several %}, {{ entry.person.display_name }}{% endif %})</span></a></p>{% endif %}
 
     {% if view.overview %}
     <div class="overflow-x-auto">

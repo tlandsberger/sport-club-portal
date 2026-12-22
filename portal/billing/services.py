@@ -6,6 +6,8 @@ Frist und Freibetrag.
   lokalen Datum des Beginns (``month_of``).
 - **Einreichen** (``submit``) legt die Abrechnung mit einer Zeile je Einsatz an (Schnappschuss); eine zurückgegebene
   Abrechnung bekommt neue Zeilen und Summen, „verspätet“ bleibt.
+- **Freigeben und Zurückgeben** (``approve``, ``send_back``) nur über ``people.rights.can_approve``; eine freigegebene
+  Abrechnung zurückgeben merkt sich das Datum der ersetzten Freigabe (``corrected_from``).
 - **Sperre** (``lock_reason``, bei ``events.locks.register_lock`` angemeldet): Eingereicht oder freigegeben sperrt den
   Monat der Person beim Veranstalter für Teilnahmen mit abrechnungsrelevanter Funktion.
 """
@@ -41,12 +43,18 @@ __all__ = [
     "MonthView",
     "OverviewRow",
     "amount_for",
+    "approve",
+    "claim_queryset",
+    "claim_view",
     "deadline",
     "export_person",
     "lock_reason",
     "month_of",
     "months_for",
+    "organizer_months",
+    "send_back",
     "submit",
+    "undecidable_count",
     "year_total",
 ]
 
@@ -424,6 +432,186 @@ def submit(person: Person, department: Department | None, month: date, by: Any, 
     return claim
 
 
+# Freigeben und Zurückgeben
+
+NOT_SUBMITTED = "Die Abrechnung ist nicht mehr eingereicht. Lade die Seite neu."
+NOT_DECIDABLE = "Die Abrechnung ist weder eingereicht noch freigegeben. Lade die Seite neu."
+FEEDBACK_REQUIRED = "Gib eine Rückmeldung an, damit klar ist, was zu ändern ist."
+
+
+def _claim_text(claim: Claim) -> str:
+    return f"Abrechnung von {claim.person} für {claim.month:%m/%Y} ({_organizer_text(claim.department)})"
+
+
+def _decision(by: Any) -> dict[str, Any]:
+    return {
+        "decided_at": timezone.now(),
+        "decided_by": by if getattr(by, "pk", None) else None,
+        "decided_by_name": str(getattr(by, "display_name", "") or "")[:200],
+    }
+
+
+def _apply(claim: Claim, fields: dict[str, Any]) -> None:
+    for name, value in fields.items():
+        setattr(claim, name, value)
+
+
+def approve(claim: Claim, by: Any) -> None:
+    """Eingereichte Abrechnung freigeben: nur mit ``people.rights.can_approve`` (sonst ``PermissionDenied``), nur
+    solange sie eingereicht ist (sonst ``BillingError``). Eigene oder vertretene Person: Vermerk „eigene Freigabe“."""
+    if not people_rights.can_approve(by, claim.department, claim.person):
+        raise PermissionDenied
+    fields = {
+        "status": ClaimStatus.APPROVED,
+        "self_approved": people_rights.is_self_approval(by, claim.person),
+        **_decision(by),
+    }
+    with transaction.atomic():
+        # Nur, wenn sie noch eingereicht ist: zwei gleichzeitige Entscheidungen ergeben genau eine.
+        if not Claim.objects.filter(pk=claim.pk, status=ClaimStatus.SUBMITTED).update(**fields):
+            raise BillingError(NOT_SUBMITTED)
+        _apply(claim, fields)
+        notes = []
+        if claim.corrected_from:
+            notes.append(f"korrigierte Abrechnung, ersetzt die Freigabe vom {claim.corrected_from:%d.%m.%Y}")
+        if claim.self_approved:
+            notes.append("eigene Freigabe")
+        text = f"{_claim_text(claim)} freigegeben" + "".join(f" ({note})" for note in notes)
+        audit.log(Area.BILLING, "claim_approve", text, actor=by, person_id=claim.person_id)
+
+
+def send_back(claim: Claim, by: Any, feedback: str) -> None:
+    """Abrechnung mit Rückmeldung (Pflicht) zurückgeben; danach ist der Monat wieder offen. Auch freigegebene
+    (Korrektur): ``corrected_from`` wird das Datum der ersetzten Freigabe. Rechte wie ``approve``."""
+    if not people_rights.can_approve(by, claim.department, claim.person):
+        raise PermissionDenied
+    feedback = (feedback or "").strip()
+    if not feedback:
+        raise BillingError(FEEDBACK_REQUIRED)
+    with transaction.atomic():
+        current = Claim.objects.select_for_update().filter(pk=claim.pk).first()
+        if current is None or current.status not in LOCKING_STATUSES:
+            raise BillingError(NOT_DECIDABLE)
+        reopened = current.status == ClaimStatus.APPROVED
+        fields: dict[str, Any] = {
+            "status": ClaimStatus.RETURNED,
+            "self_approved": False,
+            "feedback": feedback,
+            **_decision(by),
+        }
+        if reopened and current.decided_at is not None:
+            fields["corrected_from"] = timezone.localdate(current.decided_at)
+        if not Claim.objects.filter(pk=claim.pk, status=current.status).update(**fields):
+            raise BillingError(NOT_DECIDABLE)
+        _apply(claim, fields)
+        if reopened:
+            replaced = f", ersetzt die Freigabe vom {claim.corrected_from:%d.%m.%Y}" if claim.corrected_from else ""
+            audit.log(
+                Area.BILLING,
+                "claim_reopen",
+                f"{_claim_text(claim)} nach Freigabe zur Korrektur zurückgegeben{replaced} (mit Rückmeldung)",
+                actor=by,
+                person_id=claim.person_id,
+            )
+        else:
+            audit.log(
+                Area.BILLING,
+                "claim_return",
+                f"{_claim_text(claim)} zurückgegeben (mit Rückmeldung)",
+                actor=by,
+                person_id=claim.person_id,
+            )
+
+
+def undecidable_count() -> int:
+    """Zahl der eingereichten Abrechnungen, die niemand freigeben darf (Warnung unter „Verein“)."""
+    claims = list(Claim.objects.filter(status=ClaimStatus.SUBMITTED).only("pk", "person_id", "department_id"))
+    if not claims:
+        return 0
+    found = rights.decider_persons(claims)
+    return sum(1 for claim in claims if not found[claim.pk])
+
+
+def undecidable_warnings() -> list[str]:
+    """Warnung für die Seite „Verein“ (``club.services.register_club_warning``)."""
+    count = undecidable_count()
+    if not count:
+        return []
+    noun = "eingereichte Abrechnung" if count == 1 else "eingereichte Abrechnungen"
+    return [
+        f"Für {count} {noun} gibt es niemanden, der freigeben darf. Ernenne einen Vereinsleiter, einen weiteren "
+        "Abteilungsleiter oder erlaube dem Abteilungsleiter, eigene Abrechnungen freizugeben."
+    ]
+
+
+def claim_view(claim: Claim) -> MonthView:
+    """Eine Abrechnung als Monat mit Übersicht je Funktion und Satz aus dem Schnappschuss (Seite der Abrechnung). Die
+    Zeilen am besten mit ``prefetch_related("lines__participation", "lines__rate_ref")`` laden (``claim_queryset``)."""
+    view = MonthView(person=claim.person, department=claim.department, month=claim.month, claim=claim)
+    view.lines = [_snapshot_line(line) for line in claim.lines.all()]
+    view.overview = _overview(view.lines)
+    view.total_minutes = claim.total_minutes
+    view.total_amount = claim.total_amount
+    return view
+
+
+def claim_queryset() -> Any:
+    """Abrechnungen mit allem, was ``claim_view`` braucht: feste Zahl Abfragen unabhängig von der Zahl der Zeilen."""
+    return Claim.objects.select_related("person", "department").prefetch_related(
+        "lines__participation", "lines__rate_ref"
+    )
+
+
+# Seite „Abrechnungen“
+
+
+@dataclass
+class OrganizerMonth:
+    """Ein Monat beim Veranstalter: Zahl der Abrechnungen je Status und Personen mit bestätigten Stunden ohne
+    Abrechnung (``open``)."""
+
+    month: date
+    submitted: int = 0
+    approved: int = 0
+    returned: int = 0
+    open: int = 0
+
+    @property
+    def total(self) -> int:
+        return self.submitted + self.approved + self.returned
+
+
+def organizer_months(department: Department | None) -> list[OrganizerMonth]:
+    """Monate des Veranstalters, neueste zuerst. Zwei Abfragen."""
+    rows: dict[date, OrganizerMonth] = {}
+    claimed: set[tuple[int, date]] = set()
+    counters = {
+        ClaimStatus.SUBMITTED: "submitted",
+        ClaimStatus.APPROVED: "approved",
+        ClaimStatus.RETURNED: "returned",
+    }
+    for person_id, month, status in Claim.objects.filter(department=department).values_list(
+        "person_id", "month", "status"
+    ):
+        entry = rows.setdefault(month, OrganizerMonth(month=month))
+        setattr(entry, counters[ClaimStatus(status)], getattr(entry, counters[ClaimStatus(status)]) + 1)
+        claimed.add((person_id, month))
+    pending: dict[date, set[int]] = {}
+    confirmed = Participation.objects.filter(
+        occurrence__event__department=department,
+        function__is_billable=True,
+        status=REGISTERED,
+        confirmed_at__isnull=False,
+    ).values_list("person_id", "occurrence__starts_at")
+    for person_id, starts_at in confirmed:
+        month = timezone.localdate(starts_at).replace(day=1)
+        if (person_id, month) not in claimed:
+            pending.setdefault(month, set()).add(person_id)
+    for month, persons in pending.items():
+        rows.setdefault(month, OrganizerMonth(month=month)).open = len(persons)
+    return sorted(rows.values(), key=lambda row: row.month, reverse=True)
+
+
 # Sperre
 
 
@@ -526,6 +714,10 @@ def export_person(person: Person) -> list[dict[str, Any]]:
                 "Eingereicht von": claim.submitted_by_name,
                 "Eingereicht als": claim.get_submitted_as_display(),
                 "Verspätet": claim.is_late,
+                "Entschieden am": timezone.localtime(claim.decided_at).isoformat() if claim.decided_at else None,
+                "Entschieden von": claim.decided_by_name,
+                "Eigene Freigabe": claim.self_approved,
+                "Ersetzt die Freigabe vom": claim.corrected_from.isoformat() if claim.corrected_from else None,
                 "Rückmeldung": claim.feedback,
                 "Zeilen": [
                     {

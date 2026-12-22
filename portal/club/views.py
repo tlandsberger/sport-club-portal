@@ -171,6 +171,7 @@ def settings_general(request: HttpRequest) -> HttpResponse:
             "can_edit": can_edit,
             "can_edit_billing": can_edit_billing,
             "gaps": services.approval_gaps(),
+            "club_warnings": services.club_warnings(),
             **_tabs(request, "general"),
         },
     )

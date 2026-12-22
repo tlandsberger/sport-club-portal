@@ -12,6 +12,8 @@ from portal.club.models import Department
 from portal.people import rights
 from portal.people.models import Person, Representation, RoleAssignment, RoleKind
 
+from .models import LOCKING_STATUSES, Claim
+
 
 def can_manage_rates(user: Any, department: Department | None) -> bool:
     """Stundensätze des Veranstalters pflegen: Abteilungsleiter der (aktiven) Abteilung und Vereinsleiter; beim Verein
@@ -115,3 +117,89 @@ def can_review(user: Any, department: Department | None) -> bool:
     if rights.is_club_head(user):
         return True
     return department is not None and rights.led_departments(user).filter(pk=department.pk).exists()
+
+
+def reviews_any(user: Any) -> bool:
+    """Prüft der Benutzer irgendwo Abrechnungen (Menüpunkt „Abrechnungen“)? Leiter wie bei den Sätzen."""
+    return manages_any_rates(user)
+
+
+def review_organizers(user: Any) -> list[Department | None]:
+    """Veranstalter, deren Abrechnungen der Benutzer prüft: zuerst der Verein (``None``), dann die aktiven
+    Abteilungen; Vereinsleiter zusätzlich deaktivierte Abteilungen mit Abrechnungen (aus der Zeit davor)."""
+    found = rate_organizers(user)
+    if rights.is_club_head(user):
+        found += list(Department.objects.filter(is_active=False, claims__isnull=False).distinct())
+    return found
+
+
+def _own_side(own: Person) -> set[int]:
+    """Eigene und vertretene Personen (``people.rights.is_self_approval`` für viele Personen)."""
+    return {own.pk, *Representation.objects.filter(representative=own).values_list("represented_id", flat=True)}
+
+
+def can_view_claim(user: Any, claim: Claim) -> bool:
+    """Abrechnung sehen: die Person, ihre Vertreter und alle, die sie freigeben dürfen (unabhängig vom Status)."""
+    return can_submit(user, claim.person) or rights.can_approve(user, claim.department, claim.person)
+
+
+def can_decide(user: Any, claim: Claim) -> bool:
+    """Freigeben oder zurückgeben: Die Abrechnung ist eingereicht (Freigeben, Zurückgeben) oder freigegeben (Korrektur
+    durch Zurückgeben), und ``people.rights.can_approve`` gilt für den Veranstalter und die Person."""
+    return claim.status in LOCKING_STATUSES and rights.can_approve(user, claim.department, claim.person)
+
+
+def decide_check(user: Any, department: Department | None) -> Callable[[Claim], bool]:
+    """``can_decide`` für viele Abrechnungen eines Veranstalters: Rechte einmal geladen, danach ohne Abfrage je
+    Abrechnung (Prüfansicht)."""
+    own = rights.person_of(user)
+    if own is None:
+        return lambda claim: False
+    leader = rights.is_club_head(user) or (
+        department is not None and rights.led_departments(user).filter(pk=department.pk).exists()
+    )
+    if not leader:
+        return lambda claim: False
+    own_side = _own_side(own)
+    self_ok = department is not None and _self_approving_head(own, department)
+    return lambda claim: claim.status in LOCKING_STATUSES and (claim.person_id not in own_side or self_ok)
+
+
+def decider_persons(claims: list[Claim]) -> dict[int, set[int]]:
+    """Je Abrechnung die Personen mit aktivem Benutzer, die sie freigeben dürfen (wie ``people.rights.can_approve``):
+    Vereinsleiter und Abteilungsleiter der aktiven Abteilung; die eigene oder vertretene Person nur mit „Darf eigene
+    Abrechnungen freigeben“ an der Rolle Abteilungsleiter dieser Abteilung. Feste Zahl Abfragen."""
+    active = Q(person__user__is_active=True)
+    club_heads = set(RoleAssignment.objects.filter(active, kind=RoleKind.CLUB_HEAD).values_list("person_id", flat=True))
+    department_ids = {claim.department_id for claim in claims if claim.department_id is not None}
+    heads: dict[int, set[int]] = {}
+    self_ok: dict[int, set[int]] = {}
+    roles = RoleAssignment.objects.filter(active, kind=RoleKind.DEPARTMENT_HEAD, department_id__in=department_ids)
+    for person_id, department_id, allowed, is_active in roles.values_list(
+        "person_id", "department_id", "allows_self_approval", "department__is_active"
+    ):
+        if is_active:
+            heads.setdefault(department_id, set()).add(person_id)
+        if allowed:
+            self_ok.setdefault(department_id, set()).add(person_id)
+    representatives: dict[int, set[int]] = {}
+    for represented, representative in Representation.objects.filter(
+        represented_id__in={claim.person_id for claim in claims}
+    ).values_list("represented_id", "representative_id"):
+        representatives.setdefault(represented, set()).add(representative)
+    result = {}
+    for claim in claims:
+        leaders = club_heads | heads.get(claim.department_id or 0, set())
+        own_side = {claim.person_id, *representatives.get(claim.person_id, set())}
+        self_approvers = self_ok.get(claim.department_id or 0, set())
+        result[claim.pk] = {person for person in leaders if person not in own_side or person in self_approvers}
+    return result
+
+
+def deciders(claim: Claim) -> list[Any]:
+    """Aktive Benutzer, die die Abrechnung freigeben dürfen (für Benachrichtigungen und den Hinweis „niemand kann
+    freigeben“)."""
+    from portal.accounts.models import User
+
+    persons = decider_persons([claim])[claim.pk]
+    return list(User.objects.filter(person__pk__in=persons, is_active=True).order_by("pk"))

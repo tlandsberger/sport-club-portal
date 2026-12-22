@@ -7,6 +7,7 @@ class BillingConfig(AppConfig):
     verbose_name = "Abrechnung"
 
     def ready(self) -> None:
+        from portal.club import services as club_services
         from portal.events import guests, locks, trainers
         from portal.events import services as event_services
         from portal.people import demo as demo_data
@@ -22,3 +23,4 @@ class BillingConfig(AppConfig):
         guests.register_binding(rates.bound_persons)
         event_services.register_function_usage(rates.function_usage)
         demo_data.register(demo.create, phase=demo.PHASE)
+        club_services.register_club_warning(services.undecidable_warnings)

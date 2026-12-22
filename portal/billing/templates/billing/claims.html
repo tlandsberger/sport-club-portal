@@ -1,0 +1,39 @@
+{% extends "layouts/page.html" %}
+{% load events %}
+{% block title %}Abrechnungen – {{ department|organizer_name }}{% endblock %}
+{% block heading %}Abrechnungen – {{ department|organizer_name }}{% endblock %}
+{% block intro %}Monate mit eingereichten, freigegebenen und zurückgegebenen Abrechnungen. Offen zählt Übungsleiter mit bestätigten Stunden, die den Monat noch nicht eingereicht haben. In der Prüfansicht gibst du frei oder zurück.{% endblock %}
+{% block page %}
+<div class="flex flex-col gap-6">
+  {% if organizers %}
+  <nav class="flex flex-wrap gap-2" aria-label="Veranstalter wählen">
+    {% for item, item_scope in organizers %}
+    <a class="btn btn-sm{% if item_scope == scope %} btn-neutral{% endif %}" href="{% url 'billing_claims' item_scope %}"{% if item_scope == scope %} aria-current="page"{% endif %}>{{ item|organizer_name }}{% if item and not item.is_active %} (deaktiviert){% endif %}</a>
+    {% endfor %}
+  </nav>
+  {% endif %}
+
+  {% if months %}
+  <div class="card bg-base-100 shadow-sm"><div class="card-body p-0 sm:p-2">
+    <ul class="list">
+      {% for row in months %}
+      <li class="list-row items-center">
+        <div class="list-col-grow">
+          <a class="link link-hover font-semibold" href="{% url 'billing_review' scope row.month|date:'Y-m' %}">{{ row.month|date:"F Y" }}</a>
+          <div class="mt-1 flex flex-wrap gap-2 text-sm">
+            {% if row.submitted %}<span class="badge badge-soft badge-error">{{ row.submitted }} eingereicht</span>{% endif %}
+            {% if row.approved %}<span class="badge badge-ghost">{{ row.approved }} freigegeben</span>{% endif %}
+            {% if row.returned %}<span class="badge badge-ghost">{{ row.returned }} zurückgegeben</span>{% endif %}
+            {% if row.open %}<span class="badge badge-ghost">{{ row.open }} offen</span>{% endif %}
+          </div>
+        </div>
+        <a class="btn btn-ghost btn-sm" href="{% url 'billing_review' scope row.month|date:'Y-m' %}" aria-label="Prüfansicht {{ row.month|date:'F Y' }}"><i class="bi bi-chevron-right" aria-hidden="true"></i></a>
+      </li>
+      {% endfor %}
+    </ul>
+  </div></div>
+  {% else %}
+  <p class="text-base-content/70">Noch keine Abrechnungen. Sobald Übungsleiter Stunden bestätigen, erscheinen die Monate hier.</p>
+  {% endif %}
+</div>
+{% endblock %}

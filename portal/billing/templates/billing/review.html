@@ -1,0 +1,77 @@
+{% extends "layouts/page.html" %}
+{% load events billing %}
+{% block title %}Prüfansicht {{ month|date:"F Y" }} – {{ department|organizer_name }}{% endblock %}
+{% block width %}wide{% endblock %}
+{% block back_url %}{% url 'billing_claims' scope %}{% endblock %}
+{% block back_label %}Abrechnungen{% endblock %}
+{% block heading %}Prüfansicht {{ month|date:"F Y" }}{% endblock %}
+{% block intro %}{{ department|organizer_name }} · Eingereichte und freigegebene Einsätze aller Übungsleiter nach Termin. Markiert ist, was du vor der Freigabe prüfen solltest.{% endblock %}
+{% block page %}
+<div class="flex flex-col gap-6">
+<section class="card bg-base-100 shadow-sm" aria-labelledby="h-abrechnungen"><div class="card-body">
+  <h2 class="card-title" id="h-abrechnungen">Abrechnungen</h2>
+  {% if claims %}
+  <ul class="list">
+    {% for claim, may_decide, nobody in claims %}
+    <li class="list-row items-center px-0">
+      <div class="list-col-grow">
+        <a class="link link-hover font-semibold" href="{% url 'billing_claim' claim.pk %}">{{ claim.person.display_name }}</a>
+        <div class="mt-1 flex flex-wrap items-center gap-2 text-sm">
+          <span>{{ claim.total_minutes|duration }} Std. · {{ claim.total_amount|euro }}</span>
+          {% if claim.status == "submitted" %}<span class="badge badge-soft badge-error badge-sm">eingereicht</span>{% else %}<span class="badge badge-ghost badge-sm">{{ claim.get_status_display }}</span>{% endif %}
+          {% if claim.is_late %}<span class="badge badge-soft badge-error badge-sm">verspätet</span>{% endif %}
+          {% if claim.corrected_from %}<span class="badge badge-ghost badge-sm">korrigiert</span>{% endif %}
+          {% if claim.self_approved %}<span class="badge badge-ghost badge-sm">eigene Freigabe</span>{% endif %}
+          {% if nobody %}<span class="badge badge-soft badge-error badge-sm">niemand darf freigeben</span>{% endif %}
+        </div>
+      </div>
+      {% if may_decide %}
+      <div class="flex flex-wrap items-center gap-2 max-sm:list-col-wrap">
+        <a class="btn btn-ghost btn-sm" href="{% url 'billing_claim_return' claim.pk %}" aria-label="Abrechnung von {{ claim.person.display_name }} zurückgeben"><i class="bi bi-arrow-return-left" aria-hidden="true"></i> Zurückgeben</a>
+        {% if claim.status == "submitted" %}
+        <form method="post" action="{% url 'billing_claim_approve' claim.pk %}">{% csrf_token %}
+          <input type="hidden" name="next" value="{{ url }}">
+          <button type="submit" class="btn btn-primary btn-sm" aria-label="Abrechnung von {{ claim.person.display_name }} freigeben"><i class="bi bi-check-lg" aria-hidden="true"></i> Freigeben</button>
+        </form>
+        {% endif %}
+      </div>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}<p class="text-base-content/70">Für diesen Monat ist keine Abrechnung eingereicht.</p>{% endif %}
+</div></section>
+
+<section class="card bg-base-100 shadow-sm" aria-labelledby="h-termine"><div class="card-body">
+  <h2 class="card-title" id="h-termine">Einsätze nach Termin</h2>
+  {% for group in groups %}
+  <div class="border-t border-base-300 pt-3 first-of-type:border-t-0 first-of-type:pt-0">
+    <div class="flex flex-wrap items-center gap-2">
+      <h3 class="font-semibold">{{ group.occurrence.event.title }}</h3>
+      <span class="text-sm text-base-content/70">{{ group.occurrence.starts_at|date:"D, d.m.Y, H:i" }}–{{ group.occurrence.ends_at|date:"H:i" }}</span>
+      {% for label in group.flag_labels %}<span class="badge badge-soft badge-error badge-sm">{{ label }}</span>{% endfor %}
+    </div>
+    <div class="overflow-x-auto">
+      <table class="table table-sm">
+        <caption class="sr-only">Einsätze am {{ group.occurrence.starts_at|date:"d.m.Y" }}, {{ group.occurrence.event.title }}</caption>
+        <thead><tr><th scope="col">Übungsleiter</th><th scope="col">Funktion</th><th scope="col" class="text-right">Stunden</th><th scope="col" class="text-right">Betrag</th><th scope="col">Status</th></tr></thead>
+        <tbody>
+          {% for item in group.lines %}
+          <tr>
+            <th scope="row" class="font-normal"><a class="link link-hover" href="{% url 'billing_claim' item.claim.pk %}">{{ item.claim.person.display_name }}</a></th>
+            <td>{{ item.line.function_name }}</td>
+            <td class="text-right">{{ item.line.minutes|duration }}{% if item.too_long %} <span class="badge badge-soft badge-error badge-sm">zu lang</span>{% endif %}</td>
+            <td class="text-right">{{ item.line.amount|euro }}</td>
+            <td>{{ item.claim.get_status_display }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% empty %}
+  <p class="text-base-content/70">Keine eingereichten oder freigegebenen Einsätze in diesem Monat.</p>
+  {% endfor %}
+</div></section>
+</div>
+{% endblock %}

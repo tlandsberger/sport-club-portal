@@ -43,3 +43,15 @@ class RateForm(forms.Form):
         )
         if not self.is_bound:
             self.fields["valid_from"].initial = timezone.localdate()
+
+
+class ReturnForm(forms.Form):
+    """„Zurückgeben“: Rückmeldung ist Pflicht, die Person sieht sie unter „Meine Abrechnung“."""
+
+    feedback = forms.CharField(
+        label="Rückmeldung",
+        max_length=2000,
+        widget=forms.Textarea(attrs={"rows": 3}),
+        help_text="Was ist zu ändern? Die Rückmeldung steht unter „Meine Abrechnung“.",
+        error_messages={"required": "Gib eine Rückmeldung an, damit klar ist, was zu ändern ist."},
+    )

@@ -157,9 +157,19 @@ async function memberPages(page: Page): Promise<Entry[]> {
   ];
 }
 
-/** Stundensätze aus Sicht der Abteilungsleiterin Leichtathletik (Menüpunkt führt zur eigenen Abteilung). */
-async function ratePages(): Promise<Entry[]> {
-  return [{ path: "/stundensaetze/", heading: "Stundensätze – Leichtathletik" }];
+/** Stundensätze, Abrechnungen und Prüfansicht (Vormonat) aus Sicht der Abteilungsleiterin Leichtathletik
+ * (Menüpunkte führen zur eigenen Abteilung). */
+async function ratePages(page: Page): Promise<Entry[]> {
+  await page.goto("/abrechnungen/");
+  const claims = new URL(page.url()).pathname;
+  const now = new Date();
+  const previous = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  const month = `${previous.getFullYear()}-${String(previous.getMonth() + 1).padStart(2, "0")}`;
+  return [
+    { path: "/stundensaetze/", heading: "Stundensätze – Leichtathletik" },
+    { path: claims, heading: "Abrechnungen – Leichtathletik" },
+    { path: `${claims}${month}/`, heading: /^Prüfansicht / },
+  ];
 }
 
 /** Verein als Veranstalter: eine Frage bearbeiten und die Ferien des Vereins. */
@@ -172,6 +182,7 @@ async function clubPages(page: Page): Promise<Entry[]> {
     { path: question, heading: "Frage „Was bringst du mit?“" },
     { path: "/veranstalter/verein/ferien-und-feiertage/", heading: /^Ferien und Feiertage/ },
     { path: "/stundensaetze/verein/", heading: /^Stundensätze – / },
+    { path: "/abrechnungen/verein/", heading: /^Abrechnungen – / },
   ];
 }
 

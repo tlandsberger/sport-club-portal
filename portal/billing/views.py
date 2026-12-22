@@ -1,4 +1,5 @@
-"""Seiten „Stundensätze“ je Veranstalter (Spec 5.1) und „Meine Abrechnung“ (Spec 5.5). Rechte über ``rights``,
+"""Seiten „Stundensätze“ je Veranstalter (Spec 5.1), „Meine Abrechnung“, „Abrechnungen“, Prüfansicht und Seite der
+Abrechnung (Spec 5.3, 5.5). Rechte über ``rights``,
 Änderungen über ``rates`` und ``services``."""
 
 from __future__ import annotations
@@ -12,6 +13,7 @@ from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import dateformat
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
 from portal.club.models import Department
@@ -19,9 +21,9 @@ from portal.events import organizers, trainers
 from portal.people import rights as people_rights
 from portal.people.models import Person
 
-from . import rates, rights, services
-from .forms import RateForm
-from .models import HourlyRate
+from . import rates, review, rights, services
+from .forms import RateForm, ReturnForm
+from .models import Claim, ClaimStatus, HourlyRate
 
 
 def _organizer(request: HttpRequest, scope: str) -> Department | None:
@@ -179,3 +181,156 @@ def claim_submit(request: HttpRequest) -> HttpResponse:
             request, f"Abrechnung für {dateformat.format(month, 'F Y')} von {person.display_name} eingereicht."
         )
     return redirect("my_claims")
+
+
+# Abrechnungen prüfen, freigeben, zurückgeben
+
+
+def _review_organizer(request: HttpRequest, scope: str) -> Department | None:
+    """Veranstalter der URL, wenn der Benutzer seine Abrechnungen prüft (auch deaktivierte Abteilungen für
+    Vereinsleiter); sonst 404 – Administratoren sehen Abrechnungen nicht."""
+    department = claim_organizer(scope)
+    if not rights.can_review(request.user, department):
+        raise Http404
+    return department
+
+
+@login_required
+def claims_start(request: HttpRequest) -> HttpResponse:
+    """Menüpunkt „Abrechnungen“: zum ersten Veranstalter, dessen Abrechnungen der Benutzer prüft."""
+    available = rights.review_organizers(request.user)
+    if not available:
+        raise Http404
+    return redirect("billing_claims", organizers.scope_of(available[0]))
+
+
+@login_required
+def claims_page(request: HttpRequest, scope: str) -> HttpResponse:
+    """„Abrechnungen“ eines Veranstalters: Monate mit Zahl eingereicht, freigegeben, zurückgegeben und offen."""
+    department = _review_organizer(request, scope)
+    available = rights.review_organizers(request.user)
+    return render(
+        request,
+        "billing/claims.html",
+        {
+            "department": department,
+            "scope": scope,
+            "months": services.organizer_months(department),
+            "organizers": [(item, organizers.scope_of(item)) for item in available] if len(available) > 1 else [],
+        },
+    )
+
+
+@login_required
+def review_page(request: HttpRequest, scope: str, month: str) -> HttpResponse:
+    """Prüfansicht eines Monats: Abrechnungen mit Status und alle Zeilen nach Termin gruppiert."""
+    department = _review_organizer(request, scope)
+    first = _month_param(month)
+    claims = list(
+        Claim.objects.filter(department=department, month=first)
+        .select_related("person")
+        .order_by("person__last_name", "person__first_name", "pk")
+    )
+    may_decide = rights.decide_check(request.user, department)
+    submitted = [claim for claim in claims if claim.status == ClaimStatus.SUBMITTED]
+    deciders = rights.decider_persons(submitted) if submitted else {}
+    return render(
+        request,
+        "billing/review.html",
+        {
+            "department": department,
+            "scope": scope,
+            "month": first,
+            "claims": [(claim, may_decide(claim), claim.pk in deciders and not deciders[claim.pk]) for claim in claims],
+            "groups": review.review(department, first),
+            "url": request.get_full_path(),
+        },
+    )
+
+
+def _claim(request: HttpRequest, pk: int) -> Claim:
+    """Abrechnung, wenn der Benutzer sie sieht; sonst 404."""
+    claim = get_object_or_404(services.claim_queryset(), pk=pk)
+    if not rights.can_view_claim(request.user, claim):
+        raise Http404
+    return claim
+
+
+def _claim_page(
+    request: HttpRequest, claim: Claim, *, return_form: ReturnForm | None = None, confirm: bool = False
+) -> HttpResponse:
+    can_decide = rights.can_decide(request.user, claim)
+    nobody = claim.status == ClaimStatus.SUBMITTED and not rights.decider_persons([claim])[claim.pk]
+    can_review = rights.can_review(request.user, claim.department)
+    return render(
+        request,
+        "billing/claim_detail.html",
+        {
+            "claim": claim,
+            "view": services.claim_view(claim),
+            "can_decide": can_decide,
+            "can_approve": can_decide and claim.status == ClaimStatus.SUBMITTED,
+            "nobody_can_approve": nobody,
+            "return_form": return_form or ReturnForm(),
+            "confirm_return": confirm,
+            "back_url": reverse("billing_review", args=[organizers.scope_of(claim.department), f"{claim.month:%Y-%m}"])
+            if can_review
+            else reverse("my_claims"),
+            "back_label": "Prüfansicht" if can_review else "Meine Abrechnung",
+        },
+    )
+
+
+@login_required
+def claim_detail(request: HttpRequest, pk: int) -> HttpResponse:
+    return _claim_page(request, _claim(request, pk))
+
+
+def _next_or(request: HttpRequest, fallback: str) -> str:
+    target = request.POST.get("next", "")
+    if target and url_has_allowed_host_and_scheme(target, {request.get_host()}, require_https=request.is_secure()):
+        return target
+    return fallback
+
+
+@login_required
+@require_POST
+def claim_approve(request: HttpRequest, pk: int) -> HttpResponse:
+    """Freigeben: 404 ohne Sicht, 403 für Sichtbares ohne Recht (die Person selbst, eigene ohne Einstellung)."""
+    claim = _claim(request, pk)
+    if not people_rights.can_approve(request.user, claim.department, claim.person):
+        raise PermissionDenied
+    try:
+        services.approve(claim, request.user)
+    except services.BillingError as problem:
+        messages.error(request, str(problem))
+    else:
+        messages.success(
+            request,
+            f"Abrechnung von {claim.person.display_name} für {dateformat.format(claim.month, 'F Y')} freigegeben.",
+        )
+    return redirect(_next_or(request, reverse("billing_claim", args=[claim.pk])))
+
+
+@login_required
+def claim_return(request: HttpRequest, pk: int) -> HttpResponse:
+    """Zurückgeben mit Rückmeldung. GET (ohne JavaScript) zeigt die Rückfrage; eine freigegebene Abrechnung wird erst
+    nach Bestätigung (``confirmed``) zurückgegeben, weil das PDF schon weitergegeben sein kann."""
+    claim = _claim(request, pk)
+    if not people_rights.can_approve(request.user, claim.department, claim.person):
+        raise PermissionDenied
+    if request.method != "POST":
+        return _claim_page(request, claim, confirm=True)
+    form = ReturnForm(request.POST)
+    if not form.is_valid() or (claim.status == ClaimStatus.APPROVED and not request.POST.get("confirmed")):
+        return _claim_page(request, claim, return_form=form, confirm=True)
+    try:
+        services.send_back(claim, request.user, form.cleaned_data["feedback"])
+    except services.BillingError as problem:
+        messages.error(request, str(problem))
+    else:
+        messages.success(
+            request,
+            f"Abrechnung von {claim.person.display_name} für {dateformat.format(claim.month, 'F Y')} zurückgegeben.",
+        )
+    return redirect("billing_claim", claim.pk)

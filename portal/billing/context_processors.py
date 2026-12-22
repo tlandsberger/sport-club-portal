@@ -9,6 +9,8 @@ from . import rights
 
 
 def billing(request: HttpRequest) -> dict[str, Any]:
-    """Menüpunkt „Stundensätze“ (``portal.core.navigation``) für Leiter; erst bei Bedarf berechnet."""
+    """Menüpunkte „Stundensätze“ und „Abrechnungen“ (``portal.core.navigation``) für Leiter; erst bei Bedarf
+    berechnet."""
     user: Any = getattr(request, "user", None)
-    return {"can_manage_rates": SimpleLazyObject(lambda: rights.manages_any_rates(user))}
+    leader = SimpleLazyObject(lambda: rights.manages_any_rates(user))
+    return {"can_manage_rates": leader, "can_review_claims": leader}
