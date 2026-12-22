@@ -7,7 +7,7 @@ from django.http import HttpRequest
 from portal.core.admin import PortalAdmin, ReadOnlyAdmin
 
 from . import catalog
-from .models import Template, TemplateVersion
+from .models import Template, TemplateVersion, TrainerActivity
 
 
 class TemplateAdminForm(forms.ModelForm):
@@ -59,3 +59,12 @@ class TemplateVersionAdmin(ReadOnlyAdmin):
 
     def has_delete_permission(self, request: HttpRequest, obj: Any = None) -> bool:
         return False
+
+
+@admin.register(TrainerActivity)
+class TrainerActivityAdmin(ReadOnlyAdmin):
+    """Nur lesend: Den Tag hält der Tagesjob fest (``audience``)."""
+
+    list_display = ("person", "last_active_on")
+    search_fields = ("person__first_name", "person__last_name")
+    readonly_fields = ("person", "last_active_on")

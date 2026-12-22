@@ -6,10 +6,13 @@ from __future__ import annotations
 from typing import Any
 
 from django.db.models import Q
+from django.utils import timezone
 
 from portal.club.models import Department
 from portal.people import rights
 from portal.people.models import RoleAssignment, RoleKind
+
+from . import audience
 
 
 def can_manage_templates(user: Any, department: Department | None) -> bool:
@@ -21,11 +24,12 @@ def can_manage_templates(user: Any, department: Department | None) -> bool:
 
 
 def sees_organizer(user: Any, department: Department | None) -> bool:
-    """Sieht den Veranstalter, ohne Vorlagen zu pflegen (Übungsleiter): 403 statt 404."""
+    """Sieht den Veranstalter, ohne Vorlagen zu pflegen (Übungsleiter nach Spec 5.2): 403 statt 404."""
     person = rights.person_of(user)
     if person is None or (department is not None and not department.is_active):
         return False
-    return rights.is_trainer_for(person, department)
+    organizers = audience.organizers_of(timezone.localdate(), [person.pk]).get(person.pk, set())
+    return audience.is_among(organizers, department.pk if department else None)
 
 
 def manages_any_templates(user: Any) -> bool:

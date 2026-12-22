@@ -34,6 +34,23 @@ class Audience(models.TextChoices):
     GUESTS = "guests", "Gäste"
 
 
+class TrainerActivity(models.Model):
+    """Zuletzt Übungsleiter am (``audience.record_activity``); Rollen werden beim Entziehen gelöscht."""
+
+    person = models.OneToOneField(
+        "people.Person", on_delete=models.CASCADE, related_name="trainer_activity", verbose_name="Person"
+    )
+    last_active_on = models.DateField("Zuletzt Übungsleiter am")
+
+    class Meta:
+        ordering = ["-last_active_on", "pk"]
+        verbose_name = "Tätigkeit als Übungsleiter"
+        verbose_name_plural = "Tätigkeiten als Übungsleiter"
+
+    def __str__(self) -> str:
+        return f"{self.person} – {self.last_active_on:%d.%m.%Y}"
+
+
 class Template(models.Model):
     """Vorlage eines Veranstalters (Abteilung, leer = Verein). Regeln und Änderungen nur über ``catalog``."""
 
