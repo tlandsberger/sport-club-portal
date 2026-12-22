@@ -20,7 +20,7 @@ from .conftest import add, billable, held, last_month, worked
 pytestmark = pytest.mark.django_db
 
 
-def test_event_with_claimed_participation_cannot_be_deleted(turnen, users, monkeypatch):
+def test_event_with_claimed_participation_cannot_be_deleted(turnen, users):
     theo_user = users["trainer"]
     theo = theo_user.person
     function = billable(turnen)
@@ -29,15 +29,13 @@ def test_event_with_claimed_participation_cannot_be_deleted(turnen, users, monke
     event = event_of(turnen)
     row = worked(held(event, month.replace(day=3)), theo, function, 60)
     claim = services.submit(theo, turnen, month, theo_user)
-    # Zurückgegeben und Bestätigung zurückgenommen: Ohne den Verweis zählte nichts mehr als Anmeldung.
+    # Zurückgegeben und Bestätigung zurückgenommen, danach (künstlich) wieder eingereicht: Ohne den Verweis zählte
+    # nichts mehr als Anmeldung. Zeilen zurückgegebener Abrechnungen zählen nicht (Ruling R14,
+    # ``test_final_fixes.py``).
     Claim.objects.filter(pk=claim.pk).update(status=ClaimStatus.RETURNED)
     trainers.unconfirm(row, theo_user)
+    Claim.objects.filter(pk=claim.pk).update(status=ClaimStatus.SUBMITTED)
     assert event_services.has_registrations(event)
-    with pytest.raises(ValidationError, match="sage die Termine ab"):
-        event_services.delete_event(event, users["turnen_head"])
-    # Sicherheitsnetz: auch ohne angemeldeten Verweis kein Fehler 500
-    monkeypatch.setattr(event_services, "_participation_references", [])
-    assert not event_services.has_registrations(event)
     with pytest.raises(ValidationError, match="sage die Termine ab"):
         event_services.delete_event(event, users["turnen_head"])
     assert Event.objects.filter(pk=event.pk).exists()

@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime
 
 from portal.club.models import Department
 from portal.events.models import Occurrence
@@ -33,7 +33,13 @@ class ReviewLine:
 
 @dataclass
 class ReviewGroup:
-    occurrence: Occurrence
+    """Ein Termin. ``occurrence`` ist leer, wenn die Teilnahme der Zeile nicht mehr besteht (Sicherheitsnetz, Ruling
+    R14); Titel und Zeit stammen dann aus dem Schnappschuss."""
+
+    occurrence: Occurrence | None
+    title: str
+    starts_at: datetime
+    ends_at: datetime
     lines: list[ReviewLine] = field(default_factory=list)
     flags: set[str] = field(default_factory=set)
 
@@ -49,7 +55,7 @@ def _minutes(line: ClaimLine) -> int:
 
 def _flags(group: ReviewGroup) -> set[str]:
     flags: set[str] = set()
-    if group.occurrence.cancelled_at is not None:
+    if group.occurrence is not None and group.occurrence.cancelled_at is not None:
         flags.add(CANCELLED)
     if any(item.too_long for item in group.lines):
         flags.add(TOO_LONG)
@@ -69,12 +75,19 @@ def review(department: Department | None, month: date) -> list[ReviewGroup]:
             claim__department=department, claim__month=month.replace(day=1), claim__status__in=LOCKING_STATUSES
         )
         .select_related("claim__person", "participation__occurrence__event")
-        .order_by("participation__occurrence__starts_at", "participation__occurrence_id", "claim__person__last_name")
+        .order_by("starts_at", "participation__occurrence_id", "claim__person__last_name", "pk")
     )
-    groups: dict[int, ReviewGroup] = {}
+    groups: dict[object, ReviewGroup] = {}
     for line in lines:
-        occurrence = line.participation.occurrence
-        group = groups.setdefault(occurrence.pk, ReviewGroup(occurrence=occurrence))
+        occurrence = line.participation.occurrence if line.participation is not None else None
+        key = occurrence.pk if occurrence is not None else (line.starts_at, line.event_title)
+        if key not in groups:
+            groups[key] = (
+                ReviewGroup(occurrence, occurrence.event.title, occurrence.starts_at, occurrence.ends_at)
+                if occurrence is not None
+                else ReviewGroup(None, line.event_title, line.starts_at, line.ends_at)
+            )
+        group = groups[key]
         group.lines.append(ReviewLine(line=line, claim=line.claim, too_long=line.minutes > _minutes(line)))
     for group in groups.values():
         group.flags = _flags(group)

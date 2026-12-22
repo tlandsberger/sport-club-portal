@@ -132,14 +132,26 @@ class Claim(models.Model):
 
 class ClaimLine(models.Model):
     """Schnappschuss eines Einsatzes beim Einreichen; spätere Änderungen an Satz, Termin oder Funktion ändern ihn
-    nicht."""
+    nicht. Die Teilnahme ist geschützt, solange die Abrechnung eingereicht oder freigegeben ist; beim Zurückgeben
+    löst ``services.send_back`` den Verweis (Ruling R17). Der Satz lässt sich nach dem Zurückgeben löschen
+    (``rates.rate_in_use``, Ruling R14); die Zeile behält ihre Werte bis zum erneuten Einreichen."""
 
     claim = models.ForeignKey(Claim, on_delete=models.CASCADE, related_name="lines", verbose_name="Abrechnung")
     participation = models.ForeignKey(
-        "events.Participation", on_delete=models.PROTECT, related_name="claim_lines", verbose_name="Teilnahme"
+        "events.Participation",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="claim_lines",
+        verbose_name="Teilnahme",
     )
     rate_ref = models.ForeignKey(
-        HourlyRate, on_delete=models.PROTECT, related_name="claim_lines", verbose_name="Stundensatz"
+        HourlyRate,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="claim_lines",
+        verbose_name="Stundensatz",
     )
     starts_at = models.DateTimeField("Beginn")
     ends_at = models.DateTimeField("Ende")

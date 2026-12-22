@@ -14,8 +14,8 @@ class BillingConfig(AppConfig):
 
         from . import demo, notices, rates, services
 
-        trainers.register_function_check(rates.function_check)
-        locks.register_lock(services.lock_reason)
+        trainers.register_function_check(rates.function_check, rates.function_check_batch)
+        locks.register_lock(services.lock_reason, services.lock_reasons)
         event_services.register_export("Stundensätze", rates.export_person)
         event_services.register_export("Abrechnungen", services.export_person)
         event_services.register_participation_reference(services.participations_referenced)

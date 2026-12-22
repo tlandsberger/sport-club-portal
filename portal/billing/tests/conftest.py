@@ -64,8 +64,8 @@ def _billing_checks():
 
     saved = trainers.snapshot_function_checks()
     saved_locks = locks.snapshot()
-    trainers.register_function_check(rates.function_check)
-    locks.register_lock(services.lock_reason)
+    trainers.register_function_check(rates.function_check, rates.function_check_batch)
+    locks.register_lock(services.lock_reason, services.lock_reasons)
     yield
     trainers.restore_function_checks(saved)
     locks.restore(saved_locks)

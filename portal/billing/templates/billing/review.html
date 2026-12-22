@@ -52,13 +52,13 @@
   {% for group in groups %}
   <div class="border-t border-base-300 pt-3 first-of-type:border-t-0 first-of-type:pt-0">
     <div class="flex flex-wrap items-center gap-2">
-      <h3 class="font-semibold">{{ group.occurrence.event.title }}</h3>
-      <span class="text-sm text-base-content/70">{{ group.occurrence.starts_at|date:"D, d.m.Y, H:i" }}–{{ group.occurrence.ends_at|date:"H:i" }}</span>
+      <h3 class="font-semibold">{{ group.title }}</h3>
+      <span class="text-sm text-base-content/70">{{ group.starts_at|date:"D, d.m.Y, H:i" }}–{{ group.ends_at|date:"H:i" }}</span>
       {% for label in group.flag_labels %}<span class="badge badge-soft badge-error badge-sm">{{ label }}</span>{% endfor %}
     </div>
     <div class="overflow-x-auto">
       <table class="table table-sm">
-        <caption class="sr-only">Einsätze am {{ group.occurrence.starts_at|date:"d.m.Y" }}, {{ group.occurrence.event.title }}</caption>
+        <caption class="sr-only">Einsätze am {{ group.starts_at|date:"d.m.Y" }}, {{ group.title }}</caption>
         <thead><tr><th scope="col">Übungsleiter</th><th scope="col">Funktion</th><th scope="col" class="text-right">Stunden</th><th scope="col" class="text-right">Betrag</th><th scope="col">Status</th></tr></thead>
         <tbody>
           {% for item in group.lines %}

@@ -124,14 +124,17 @@ def my_claims(request: HttpRequest) -> HttpResponse:
     Veranstalter mit Einreichen und (mit Freibetrag) der Jahressumme."""
     pending = trainers.open_confirmations(request.user)
     persons = services.my_claims(request.user)
+    reasons = trainers.locked_reasons(pending)
     return render(
         request,
         "billing/my_claims.html",
         {
             "pending": [
-                (row, trainers.default_minutes(row.occurrence), trainers.locked_reason(row)) for row in pending
+                (row, trainers.default_minutes(row.occurrence), reason)
+                for row, reason in zip(pending, reasons, strict=True)
             ],
             "persons": persons,
+            "confirm_withdraw": _int(request.GET.get("zurueckziehen", "")),
             "allowance": services.allowance(),
             "several": len({row.person_id for row in pending} | {entry.person.pk for entry in persons}) > 1,
         },
@@ -181,6 +184,32 @@ def claim_submit(request: HttpRequest) -> HttpResponse:
             request, f"Abrechnung für {dateformat.format(month, 'F Y')} von {person.display_name} eingereicht."
         )
     return redirect("my_claims")
+
+
+@login_required
+@require_POST
+def claim_withdraw(request: HttpRequest, pk: int) -> HttpResponse:
+    """Zurückgegebene Abrechnung zurückziehen (Ruling R15): die Person selbst oder ihr Vertreter; ohne Bestätigung
+    (ohne JavaScript) zurück zur Seite mit offener Rückfrage. Wer die Abrechnung sieht, ohne einzureichen (Leiter),
+    bekommt 403, alle anderen 404."""
+    claim = get_object_or_404(Claim.objects.select_related("person", "department"), pk=pk)
+    if not rights.can_submit(request.user, claim.person):
+        if rights.can_view_claim(request.user, claim):
+            raise PermissionDenied
+        raise Http404
+    url = reverse("my_claims")
+    if not request.POST.get("confirmed"):
+        return redirect(f"{url}?zurueckziehen={claim.pk}")
+    try:
+        services.withdraw(claim, request.user)
+    except services.BillingError as problem:
+        messages.error(request, str(problem))
+    else:
+        messages.success(
+            request,
+            f"Abrechnung für {dateformat.format(claim.month, 'F Y')} von {claim.person.display_name} zurückgezogen.",
+        )
+    return redirect(url)
 
 
 # Abrechnungen prüfen, freigeben, zurückgeben

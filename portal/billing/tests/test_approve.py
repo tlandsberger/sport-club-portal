@@ -166,9 +166,10 @@ def test_send_back_requires_feedback(setup, users, client_for):
 
 def test_resubmit_after_return(setup, turnen, users):
     claim, theo, month = setup["claim"], setup["theo"], setup["month"]
-    services.send_back(claim, users["turnen_head"], "Bitte prüfen")
     row = claim.lines.get().participation
+    services.send_back(claim, users["turnen_head"], "Bitte prüfen")
     assert services.lock_reason(row) is None  # zurückgegeben = wieder offen
+    assert claim.lines.get().participation is None  # Verweis gelöst (Ruling R17)
     assert services.months_for(theo)[0].can_submit
     again = services.submit(theo, turnen, month, users["trainer"])
     assert again.pk == claim.pk and again.status == ClaimStatus.SUBMITTED
@@ -186,10 +187,11 @@ def test_reopen_approved_marks_correction(setup, turnen, users, client_for):
     Claim.objects.filter(pk=claim.pk).update(decided_at=approved_at)
     claim.refresh_from_db()
     assert rights.can_decide(users["club_head"], claim)
+    row = claim.lines.get().participation
     services.send_back(claim, users["club_head"], "Termin am 3. war abgesagt.")
     claim.refresh_from_db()
     assert claim.status == ClaimStatus.RETURNED and claim.corrected_from == date(2026, 12, 5)
-    assert services.lock_reason(claim.lines.get().participation) is None
+    assert services.lock_reason(row) is None and claim.lines.get().participation is None
 
     services.submit(theo, turnen, month, users["trainer"])
     claim.refresh_from_db()

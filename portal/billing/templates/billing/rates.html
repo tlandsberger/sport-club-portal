@@ -50,7 +50,7 @@
                 {% for rate in entry.history %}
                 <li class="flex items-center gap-2">
                   <span>ab {{ rate.valid_from|date:"d.m.Y" }}: {{ rate.amount }} €</span>
-                  {% if row.can_edit %}{% capture as rate_title %}Stundensatz vom {{ rate.valid_from|date:"d.m.Y" }} löschen?{% endcapture %}{% capture as rate_label %}Stundensatz vom {{ rate.valid_from|date:"d.m.Y" }} löschen ({{ row.person.display_name }}, {{ entry.function.name }}){% endcapture %}{% url 'billing_rate_delete' scope rate.pk as delete_url %}{% include "partials/row_delete.html" with pk=rate.pk name=rate.valid_from kind="Stundensatz" title=rate_title label=rate_label url=delete_url list_url=url confirm=confirm blocked="" %}{% endif %}
+                  {% if row.can_edit %}{% capture as rate_title %}Stundensatz vom {{ rate.valid_from|date:"d.m.Y" }} löschen?{% endcapture %}{% capture as rate_label %}Stundensatz vom {{ rate.valid_from|date:"d.m.Y" }} löschen ({{ row.person.display_name }}, {{ entry.function.name }}){% endcapture %}{% url 'billing_rate_delete' scope rate.pk as delete_url %}{% include "partials/row_delete.html" with pk=rate.pk name=rate.valid_from kind="Stundensatz" delete_title=rate_title delete_label=rate_label url=delete_url list_url=url confirm=confirm blocked="" %}{% endif %}
                 </li>
                 {% endfor %}
               </ul>

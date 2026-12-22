@@ -15,6 +15,7 @@ Frist und Freibetrag.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, time
 from decimal import ROUND_HALF_UP, Decimal
@@ -46,12 +47,14 @@ __all__ = [
     "add_months",
     "amount_for",
     "approve",
+    "can_withdraw",
     "claim_queryset",
     "claim_view",
     "current_club",
     "deadline",
     "export_person",
     "lock_reason",
+    "lock_reasons",
     "month_of",
     "months_for",
     "open_organizers",
@@ -59,6 +62,7 @@ __all__ = [
     "send_back",
     "submit",
     "undecidable_count",
+    "withdraw",
     "year_total",
 ]
 
@@ -145,6 +149,7 @@ class MonthView:
     unconfirmed: list[Participation] = field(default_factory=list)
     deadline: date | None = None
     can_submit: bool = False
+    can_withdraw: bool = False
     reason: str = ""
 
     @property
@@ -276,6 +281,7 @@ def _fill(view: MonthView, today: date) -> MonthView:
     elif view.missing_rates:
         view.reason = view.missing_text
     view.can_submit = not view.reason
+    view.can_withdraw = can_withdraw(view)
     return view
 
 
@@ -540,6 +546,9 @@ def send_back(claim: Claim, by: Any, feedback: str) -> None:
             fields["corrected_from"] = timezone.localdate(current.decided_at)
         if not Claim.objects.filter(pk=claim.pk, status=current.status).update(**fields):
             raise BillingError(NOT_DECIDABLE)
+        # Der Monat ist wieder offen: Die Zeilen behalten ihren Schnappschuss, schützen die Teilnahmen aber nicht mehr
+        # (Ruling R17); erneutes Einreichen ersetzt sie.
+        ClaimLine.objects.filter(claim_id=claim.pk).update(participation=None)
         _apply(claim, fields)
         _notices().claim_decided(claim)
         if reopened:
@@ -559,6 +568,35 @@ def send_back(claim: Claim, by: Any, feedback: str) -> None:
                 actor=by,
                 person_id=claim.person_id,
             )
+
+
+NOT_RETURNED = "Zurückziehen geht nur bei einer zurückgegebenen Abrechnung."
+STILL_CONFIRMED = (
+    "In diesem Monat gibt es noch bestätigte Stunden. Reiche die Abrechnung erneut ein oder nimm die Bestätigungen "
+    "zuerst zurück."
+)
+
+
+def can_withdraw(view: MonthView) -> bool:
+    """Zurückziehen anbieten: zurückgegebene Abrechnung, für die nichts mehr einzureichen ist (Ruling R15)."""
+    return view.claim is not None and view.claim.status == ClaimStatus.RETURNED and not view.lines
+
+
+def withdraw(claim: Claim, by: Any) -> None:
+    """Zurückgegebene Abrechnung zurückziehen, wenn im Monat keine bestätigten Stunden mehr sind (Ruling R15): löscht
+    die Abrechnung samt Zeilen; der Monat ist danach wie nie eingereicht. Rechte wie beim Einreichen
+    (``rights.can_submit``, sonst ``PermissionDenied``)."""
+    if not rights.can_submit(by, claim.person):
+        raise PermissionDenied
+    with transaction.atomic():
+        current = Claim.objects.select_for_update().filter(pk=claim.pk).first()
+        if current is None or current.status != ClaimStatus.RETURNED:
+            raise BillingError(NOT_RETURNED)
+        if _confirmed(_in_month(_billable_rows(claim.person), claim.department, claim.month)):
+            raise BillingError(STILL_CONFIRMED)
+        text = f"{_claim_text(claim)} zurückgezogen"
+        Claim.objects.filter(pk=current.pk, status=ClaimStatus.RETURNED).delete()
+        audit.log(Area.BILLING, "claim_withdraw", text, actor=by, person_id=claim.person_id)
 
 
 def undecidable_count() -> int:
@@ -680,10 +718,50 @@ def lock_reason(participation: Participation) -> str | None:
     return LOCKED if locked.exists() else None
 
 
+def lock_reasons(participations: Sequence[Participation]) -> list[str | None]:
+    """``lock_reason`` für viele Teilnahmen in zwei Abfragen (``events.locks.register_lock``, ``batch``). Die
+    Teilnahmen am besten mit Funktion und ``occurrence__event`` laden."""
+    rows = list(participations)
+    saved = [row.pk for row in rows if row.pk is not None]
+    in_claims = (
+        set(
+            ClaimLine.objects.filter(participation_id__in=saved, claim__status__in=LOCKING_STATUSES).values_list(
+                "participation_id", flat=True
+            )
+        )
+        if saved
+        else set()
+    )
+    candidates: list[tuple[int, int, int | None, date]] = []
+    for index, row in enumerate(rows):
+        if row.pk in in_claims or row.function_id is None or row.person_id is None or row.status != REGISTERED:
+            continue
+        function = row.function
+        if function is None or not function.is_billable:
+            continue
+        occurrence = row.occurrence
+        candidates.append((index, row.person_id, occurrence.event.department_id, month_of(occurrence)))
+    locked: set[tuple[int, int | None, date]] = set()
+    if candidates:
+        locked = set(
+            Claim.objects.filter(
+                person_id__in={person_id for _, person_id, _, _ in candidates},
+                month__in={month for _, _, _, month in candidates},
+                status__in=LOCKING_STATUSES,
+            ).values_list("person_id", "department_id", "month")
+        )
+    result: list[str | None] = [LOCKED if row.pk is not None and row.pk in in_claims else None for row in rows]
+    for index, person_id, department_id, month in candidates:
+        if (person_id, department_id, month) in locked:
+            result[index] = LOCKED
+    return result
+
+
 def participations_referenced(rows: Any) -> bool:
-    """Steckt eine der Teilnahmen in einer Abrechnung (``events.services.register_participation_reference``)? Dann
-    lässt sich die Veranstaltung nicht löschen."""
-    return ClaimLine.objects.filter(participation__in=rows).exists()
+    """Steckt eine der Teilnahmen in einer eingereichten oder freigegebenen Abrechnung
+    (``events.services.register_participation_reference``)? Dann lässt sich die Veranstaltung nicht löschen. Zeilen
+    zurückgegebener Abrechnungen haben keinen Verweis mehr (``send_back``, Ruling R17)."""
+    return ClaimLine.objects.filter(participation__in=rows, claim__status__in=LOCKING_STATUSES).exists()
 
 
 def bound_persons() -> Any:

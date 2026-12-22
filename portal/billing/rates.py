@@ -2,7 +2,8 @@
 abrechnungsrelevante Funktionen; die Funktion bestimmt den Veranstalter (``function.department``). Pflege nur durch
 Leiter (``rights.can_edit_rate``), jede Änderung mit ``audit.log`` und ``person_id``.
 
-„Funktion nur mit Satz“: ``function_check`` ist bei ``events.trainers.register_function_check`` angemeldet.
+„Funktion nur mit Satz“: ``function_check`` (für viele Paare und Tage ``function_check_batch``) ist bei
+``events.trainers.register_function_check`` angemeldet.
 """
 
 from __future__ import annotations
@@ -28,7 +29,7 @@ from portal.people import rights as people_rights
 from portal.people.models import Person
 
 from . import rights
-from .models import HourlyRate
+from .models import LOCKING_STATUSES, HourlyRate
 
 MAX_AMOUNT = Decimal("99999.99")
 FIELDS = ("function", "valid_from", "amount")
@@ -65,9 +66,10 @@ def rates_for(
 
 
 def rate_in_use(rate: HourlyRate) -> bool:
-    """Nutzt eine Abrechnung den Satz (Zeile eines Schnappschusses, auch zurückgegeben bis zum erneuten Einreichen)?
-    Dann lässt er sich nicht löschen."""
-    return rate.claim_lines.exists()
+    """Nutzt eine eingereichte oder freigegebene Abrechnung den Satz? Dann lässt er sich nicht löschen. Zeilen
+    zurückgegebener Abrechnungen zählen nicht (Ruling R14): Der Satz lässt sich dann löschen oder ersetzen, die Zeile
+    verliert nur den Verweis und behält ihre Werte bis zum erneuten Einreichen."""
+    return rate.claim_lines.filter(claim__status__in=LOCKING_STATUSES).exists()
 
 
 def function_usage(function_ids: list[int]) -> dict[int, int]:
@@ -81,10 +83,32 @@ def function_check(person: Person, function: EventFunction, event: Event, day: d
     """„Funktion nur mit Satz“: abrechnungsrelevante Funktionen nur mit Satz am Termintag."""
     if not function.is_billable or rate_for(person.pk, function.pk, day) is not None:
         return None
+    return _missing_text(person, function, day)
+
+
+def _missing_text(person: Person, function: EventFunction, day: date) -> str:
     return (
         f"Für {person} gibt es am {day:%d.%m.%Y} keinen Stundensatz für „{function}“. "
         "Leiter tragen ihn unter „Stundensätze“ ein."
     )
+
+
+def function_check_batch(
+    pairs: list[tuple[Person, EventFunction]], event: Event, days: list[date]
+) -> dict[tuple[int, int, date], str]:
+    """``function_check`` für viele Paare (Person, Funktion) und Tage in einer Abfrage
+    (``events.trainers.register_function_check``, ``batch``): Gründe nur für die, die nicht gehen."""
+    billable = [(person, function) for person, function in pairs if function.is_billable]
+    if not billable or not days:
+        return {}
+    found = rates_for({person.pk for person, _ in billable}, {function.pk for _, function in billable}, max(days))
+    reasons: dict[tuple[int, int, date], str] = {}
+    for person, function in billable:
+        stored = found.get((person.pk, function.pk), [])
+        for day in days:
+            if not any(rate.valid_from <= day for rate in stored):
+                reasons[(person.pk, function.pk, day)] = _missing_text(person, function, day)
+    return reasons
 
 
 # Pflege

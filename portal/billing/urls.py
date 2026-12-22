@@ -10,6 +10,7 @@ urlpatterns = [
     path("abrechnungen/eintrag/<int:pk>/", views.claim_detail, name="billing_claim"),
     path("abrechnungen/eintrag/<int:pk>/freigeben/", views.claim_approve, name="billing_claim_approve"),
     path("abrechnungen/eintrag/<int:pk>/zurueckgeben/", views.claim_return, name="billing_claim_return"),
+    path("abrechnungen/eintrag/<int:pk>/zurueckziehen/", views.claim_withdraw, name="billing_claim_withdraw"),
     path("abrechnungen/eintrag/<int:pk>/pdf/", views.claim_pdf, name="billing_claim_pdf"),
     path("abrechnungen/alle/<str:month>/csv/", views.all_claims_csv, name="billing_csv_all"),
     path("abrechnungen/<str:scope>/<str:month>/csv/", views.claims_csv, name="billing_csv"),

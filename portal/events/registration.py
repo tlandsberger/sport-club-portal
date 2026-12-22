@@ -27,7 +27,7 @@ from typing import Any, Literal
 from django import forms
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import ProtectedError, Q
 from django.http import Http404
 from django.utils import timezone
 
@@ -474,14 +474,29 @@ def unregister_guest(participation: Participation) -> list[Participation]:
     return promoted
 
 
+PARTICIPATION_IN_USE = (
+    "Die Teilnahme gehört zu einer eingereichten oder freigegebenen Abrechnung und lässt sich nicht löschen. "
+    "Dazu muss die Abrechnung zuerst zurückgegeben werden."
+)
+OCCURRENCE_IN_USE = (
+    "Der Termin hat Teilnahmen aus einer eingereichten oder freigegebenen Abrechnung und lässt sich nicht löschen. "
+    "Dazu muss die Abrechnung zuerst zurückgegeben werden."
+)
+
+
 def delete_participation(participation: Participation, by: Any) -> list[Participation]:
-    """Teilnahme löschen (technische Verwaltung), protokollieren und freie Plätze von der Warteliste besetzen."""
+    """Teilnahme löschen (technische Verwaltung), protokollieren und freie Plätze von der Warteliste besetzen. Steckt
+    sie in einer eingereichten oder freigegebenen Abrechnung (geschützter Verweis), ``ValidationError``."""
     with transaction.atomic():
         occurrence = Occurrence.objects.select_related("event").get(pk=participation.occurrence_id)
         freed = participation.status == REGISTERED
         text = f"Teilnahme von {participation.person} an Termin „{occurrence}“ gelöscht"
         person_id = participation.person_id
-        participation.delete()
+        try:
+            with transaction.atomic():
+                participation.delete()
+        except ProtectedError:
+            raise ValidationError(PARTICIPATION_IN_USE) from None
         audit.log(Area.EVENTS, "participation_delete", text, actor=by, person_id=person_id)
         promoted = _promote(occurrence, by) if freed else []
     _emit_promoted(promoted)

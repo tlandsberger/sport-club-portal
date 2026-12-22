@@ -127,6 +127,21 @@
     {% elif view.reason != view.missing_text %}
     <p class="text-sm text-base-content/70">{{ view.reason }}</p>
     {% endif %}
+    {% if view.can_withdraw %}
+    <form method="post" action="{% url 'billing_claim_withdraw' view.claim.pk %}" data-confirm-dialog="zurueckziehen-{{ view.claim.pk }}">{% csrf_token %}
+      <button type="submit" class="btn btn-ghost btn-sm"><i class="bi bi-x-circle" aria-hidden="true"></i> Zurückziehen<span class="sr-only"> ({{ view.month|date:"F Y" }}, {{ view.department|organizer_name }}{% if several %}, {{ entry.person.display_name }}{% endif %})</span></button>
+      <dialog id="zurueckziehen-{{ view.claim.pk }}" class="modal" aria-labelledby="zurueckziehen-titel-{{ view.claim.pk }}"{% if confirm_withdraw == view.claim.pk %} open{% endif %}>
+        <div class="modal-box">
+          <h4 id="zurueckziehen-titel-{{ view.claim.pk }}" class="text-lg font-bold">Abrechnung für {{ view.month|date:"F Y" }} zurückziehen?</h4>
+          <p class="py-4">Die zurückgegebene Abrechnung wird gelöscht. Bestätigst du später wieder Stunden in diesem Monat, reichst du sie neu ein.</p>
+          <div class="modal-action">
+            <a class="btn" href="{% url 'my_claims' %}" data-dialog-cancel>Abbrechen</a>
+            <button class="btn btn-error" type="submit" name="confirmed" value="1">Zurückziehen</button>
+          </div>
+        </div>
+      </dialog>
+    </form>
+    {% endif %}
     {% endif %}
   </div></section>
   {% endfor %}
