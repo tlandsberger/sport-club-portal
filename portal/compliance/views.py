@@ -5,6 +5,7 @@ Rechte über ``rights``, ``declarations`` und ``proofs``, Änderungen über ``ca
 from __future__ import annotations
 
 from typing import Any
+from urllib.parse import quote
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -14,6 +15,7 @@ from django.http import Http404, HttpRequest, HttpResponse, HttpResponseBase
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
 from portal.billing import services as billing
@@ -88,8 +90,19 @@ def template_list(request: HttpRequest, scope: str) -> HttpResponse:
     )
 
 
+def _versions(template: Template) -> list[tuple[TemplateVersion, bool]]:
+    """Versionen, die neueste zuerst, je mit „beantwortet“."""
+    versions = list(template.versions.order_by("-number"))
+    answered = catalog.answered_ids(versions)
+    return [(item, item.pk in answered) for item in versions]
+
+
 def _form_page(
-    request: HttpRequest, form: TemplateForm, department: Department | None, template: Template | None
+    request: HttpRequest,
+    form: TemplateForm,
+    department: Department | None,
+    template: Template | None,
+    versions: list[tuple[TemplateVersion, bool]] | None = None,
 ) -> HttpResponse:
     context: dict[str, Any] = {
         "form": form,
@@ -101,9 +114,7 @@ def _form_page(
         confirm = request.GET.get("loeschen", "")
         context["confirm"] = int(confirm) if confirm.isascii() and confirm.isdigit() else None
         context["url"] = reverse("compliance_template", args=[template.pk])
-        versions = list(template.versions.order_by("-number"))
-        answered = catalog.answered_ids(versions)
-        context["versions"] = [(item, item.pk in answered) for item in versions]
+        context["versions"] = versions
     return render(request, "compliance/template_form.html", context)
 
 
@@ -126,7 +137,9 @@ def template_new(request: HttpRequest, scope: str) -> HttpResponse:
 @login_required
 def template_edit(request: HttpRequest, pk: int) -> HttpResponse:
     template = _template(request, pk)
-    form = TemplateForm(request.POST or None, department=template.department, template=template)
+    versions = _versions(template)
+    in_use = any(answered for _, answered in versions)
+    form = TemplateForm(request.POST or None, department=template.department, template=template, in_use=in_use)
     if request.method == "POST" and form.is_valid():
         try:
             catalog.update_template(Template.objects.get(pk=pk), form.cleaned_data, request.user)
@@ -135,7 +148,7 @@ def template_edit(request: HttpRequest, pk: int) -> HttpResponse:
         else:
             messages.success(request, f"Vorlage „{form.cleaned_data['name']}“ gespeichert.")
             return redirect("compliance_template", pk)
-    return _form_page(request, form, template.department, template)
+    return _form_page(request, form, template.department, template, versions)
 
 
 def _version_page(
@@ -158,7 +171,9 @@ def version_new(request: HttpRequest, pk: int) -> HttpResponse:
     template = _template(request, pk)
     current = catalog.current_version(template)
     initial = {"text": current.text if current else ""}
-    form = VersionForm(request.POST or None, initial=initial, ask_change=current is not None)
+    form = VersionForm(
+        request.POST or None, initial=initial, ask_change=current is not None and template.kind == Kind.DECLARATION
+    )
     if request.method == "POST" and form.is_valid():
         data = form.cleaned_data
         version = catalog.add_version(template, data["text"], data.get("content_changed", False), request.user)
@@ -301,6 +316,25 @@ def declaration(request: HttpRequest, template_pk: int, person_pk: int) -> HttpR
     return render(request, "compliance/declaration.html", context)
 
 
+def _overview_url(request: HttpRequest) -> str:
+    """``next`` aus der Übersicht für den Zurück-Link; alles andere zählt nicht."""
+    target = request.GET.get("next", "")
+    if target.startswith(reverse("compliance_overview_start")) and url_has_allowed_host_and_scheme(
+        target, {request.get_host()}, require_https=request.is_secure()
+    ):
+        return target
+    return ""
+
+
+def _next_query(overview_url: str) -> str:
+    """Anhang, der den Zurück-Link über Erfassen und Löschen hinweg behält."""
+    return f"?next={quote(overview_url)}" if overview_url else ""
+
+
+def _paper_url(template: Template, person: Person, overview_url: str) -> str:
+    return reverse("compliance_declaration_paper", args=[template.pk, person.pk]) + _next_query(overview_url)
+
+
 @login_required
 def declaration_paper(request: HttpRequest, template_pk: int, person_pk: int) -> HttpResponse:
     """Für Leiter: auf Papier erfassen und falsche Einträge löschen."""
@@ -312,6 +346,8 @@ def declaration_paper(request: HttpRequest, template_pk: int, person_pk: int) ->
     if entry is None and not rows:
         raise Http404
     form = PaperForm(request.POST or None)
+    overview_url = _overview_url(request)
+    paper_url = _paper_url(template, person, overview_url)
     if request.method == "POST" and form.is_valid():
         try:
             declarations.record_paper(person, template, request.user, form.cleaned_data["given_on"])
@@ -319,7 +355,7 @@ def declaration_paper(request: HttpRequest, template_pk: int, person_pk: int) ->
             form.add_error(None, str(problem))
         else:
             messages.success(request, f"Erklärung „{template}“ für {person} erfasst.")
-            return redirect("compliance_declaration_paper", template_pk, person_pk)
+            return redirect(paper_url)
     confirm = request.GET.get("loeschen", "")
     return render(
         request,
@@ -331,6 +367,9 @@ def declaration_paper(request: HttpRequest, template_pk: int, person_pk: int) ->
             "rows": rows,
             "confirm": int(confirm) if confirm.isascii() and confirm.isdigit() else None,
             "back_to_person": people_rights.can_view_person(request.user, person),
+            "overview_url": overview_url,
+            "list_url": paper_url,
+            "query": _next_query(overview_url),
         },
     )
 
@@ -343,13 +382,14 @@ def declaration_delete(request: HttpRequest, pk: int) -> HttpResponse:
     _visible_person(request, template, person)
     if not rights.can_record(request.user, template, person):
         raise PermissionDenied
-    url = reverse("compliance_declaration_paper", args=[template.pk, person.pk])
+    overview_url = _overview_url(request)
+    url = _paper_url(template, person, overview_url)
     if not request.POST.get("confirmed"):
-        return redirect(f"{url}?loeschen={row.pk}")
+        return redirect(f"{url}{'&' if overview_url else '?'}loeschen={row.pk}")
     declarations.delete(row, request.user)
     messages.success(request, f"Erklärung „{template}“ für {person} gelöscht.")
     if declarations.entry_for(person, template) is None and not person.declarations.filter(version__template=template):
-        return redirect("home")
+        return redirect(overview_url or "home")
     return redirect(url)
 
 
@@ -411,6 +451,10 @@ def proof(request: HttpRequest, template_pk: int, person_pk: int) -> HttpRespons
             "recording": recording,
             "police": proofs.is_police(template),
             "back_to_review": recording,
+            # Die Seite gehört je nach Benutzer zu einem von zwei Menüpunkten (``partials/sidebar.html``).
+            "menu_url_name": "compliance_my_records"
+            if declarations.can_answer(request.user, person)
+            else "compliance_review",
         },
     )
 
@@ -442,7 +486,8 @@ def proof_detail(request: HttpRequest, pk: int) -> HttpResponse:
     reviews, needed = proofs.review_state(row)
     mine = any(review.reviewer_id == request.user.pk for review in row.reviews.all())
     police = proofs.is_police(template)
-    can_act = reviewer and row.status == ProofStatus.SUBMITTED and not mine
+    # Wer schon geprüft hat, schließt nur ab, wenn die Prüfungen inzwischen reichen (ablehnen nie, Ruling R13).
+    can_act = reviewer and row.status == ProofStatus.SUBMITTED and (not mine or reviews >= needed)
     return render(
         request,
         "compliance/proof_detail.html",
@@ -456,8 +501,9 @@ def proof_detail(request: HttpRequest, pk: int) -> HttpResponse:
             "needed": needed,
             "mine": mine,
             "can_act": can_act,
+            "can_decline": can_act and not mine,
             "accept_form": AcceptForm(police=police, initial={"seen_on": timezone.localdate()}) if can_act else None,
-            "reject_form": RejectForm() if can_act and not police else None,
+            "reject_form": RejectForm() if can_act and not mine and not police else None,
             "second_person": proofs.SECOND_PERSON,
         },
     )

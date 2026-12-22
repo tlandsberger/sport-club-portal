@@ -12,7 +12,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from portal.compliance import catalog, proofs, status
-from portal.compliance.models import Audience, Feature, Kind, Proof, ProofStatus
+from portal.compliance.models import Audience, Feature, Kind, Proof, ProofStatus, TemplateVersion
 from portal.core.models import AuditEntry
 from portal.events import services as event_services
 from portal.events.tests import factories as f
@@ -273,7 +273,9 @@ def test_content_change_keeps_proof(turnen):
     made = proof_template(turnen)
     person = trainer(turnen)
     proofs.accept(proofs.submit(person, made, timezone.localdate(), None, user_of(person)), leader(turnen))
-    catalog.add_version(made, "Neuer Text.", True, None)
+    version = catalog.add_version(made, "Neuer Text.", False, None)
+    # Selbst ein gesetztes Kennzeichen (Altbestand) ändert am Nachweis nichts.
+    TemplateVersion.objects.filter(pk=version.pk).update(content_changed=True)
     assert state_of(person, made) == status.State.VALID
 
 
@@ -340,3 +342,30 @@ def test_proofs_audited_and_exported(turnen):
     exported = event_services.export_person(person)["Erklärungen und Nachweise"]["Nachweise"]
     assert exported[0]["Ausgestellt am"] == "2026-03-15" and exported[0]["Datei"] == "kurs.pdf"
     assert exported[0]["Prüfungen"][0]["Von"] == "Lea Muster"
+
+
+@pytest.mark.parametrize("way", ["submit", "record"])
+def test_only_one_pending_even_if_precheck_passed(turnen, media, monkeypatch, way):
+    """R12 gilt auch, wenn zwischen Vorprüfung und Speichern ein anderer Nachweis eingereicht wurde."""
+    made = proof_template(turnen, four_eyes=True)
+    person = trainer(turnen)
+    by = user_of(person) if way == "submit" else leader(turnen)
+    prepare = proofs._prepare
+
+    def racing(*args, **kwargs):
+        prepared = prepare(*args, **kwargs)
+        Proof.objects.create(
+            person=person,
+            version=prepared.version,
+            issued_on=prepared.issued_on,
+            status=ProofStatus.SUBMITTED,
+            submitted_at=prepared.submitted_at,
+        )
+        return prepared
+
+    monkeypatch.setattr(proofs, "_prepare", racing)
+    call = proofs.submit if way == "submit" else proofs.record
+    with pytest.raises(proofs.ProofError, match="schon ein eingereichter Nachweis"):
+        call(person, made, timezone.localdate(), upload(), by)
+    assert Proof.objects.count() == 1
+    assert not files(media)

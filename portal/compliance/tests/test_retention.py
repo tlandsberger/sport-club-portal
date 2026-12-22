@@ -142,7 +142,7 @@ def test_police_note_deleted_three_months_after_end(turnen):
     audience.record_activity(date(2026, 11, 30))
     RoleAssignment.objects.filter(person=person).delete()
     audience.record_activity(date(2026, 12, 1))
-    assert audience.activity_end(person.pk, date(2026, 12, 1)) == date(2026, 11, 30)
+    assert TrainerActivity.objects.get(person=person).last_active_on == date(2026, 11, 30)
     assert retention.run(date(2027, 2, 27))["police_notes"] == 0
     result = retention.run(date(2027, 2, 28))
     assert result == {"declarations": 0, "proofs": 0, "police_notes": 1}

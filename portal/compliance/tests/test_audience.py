@@ -130,21 +130,15 @@ def test_inactive_department_does_not_count(turnen, way):
     assert not TrainerActivity.objects.exists()
 
 
-def test_activity_end_after_role_removed(turnen):
+def test_last_active_kept_after_role_removed(turnen):
     person = f.member(turnen)
     f.role(person, RoleKind.TRAINER, turnen)
     first = f.today() - timedelta(days=10)
     audience.record_activity(first)
     audience.record_activity(first + timedelta(days=1))
-    assert audience.activity_end(person.pk) is None
     RoleAssignment.objects.all().delete()
     audience.record_activity(first + timedelta(days=2))
-    assert audience.activity_end(person.pk) == first + timedelta(days=1)
-    assert TrainerActivity.objects.count() == 1
-
-
-def test_activity_end_unknown_without_record(turnen):
-    assert audience.activity_end(f.member(turnen).pk) is None
+    assert TrainerActivity.objects.get().last_active_on == first + timedelta(days=1)
 
 
 def test_activity_deleted_with_person(turnen):

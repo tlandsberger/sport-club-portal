@@ -9,6 +9,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from portal.compliance import declarations, overview, proofs
+from portal.compliance.models import Declaration
 from portal.events.tests import factories as f
 from portal.people.models import RoleKind
 
@@ -57,14 +58,14 @@ def test_overview_rights_and_counts(turnen, athletics):
     assert (counts.open, counts.pending, counts.expiring, counts.valid, counts.rejected) == (2, 1, 0, 0, 0)
 
     content = f.client_of(head).get(url(turnen)).content.decode()
-    for link in (paper, record, check):
+    for link in (f"{paper}?next={url(turnen)}", record, check):
         assert f'href="{link}"' in content
     assert "Auf Papier erfassen" in content and "Nachweis erfassen" in content
 
     content = f.client_of(admin).get(url(turnen)).content.decode()
     assert "Otto" in content and "Dora" in content
     for link in (paper, record, check):
-        assert f'href="{link}"' not in content
+        assert f'href="{link}' not in content
 
     assert f.client_of(user_of(open_person)).get(url(turnen)).status_code == 403
     assert f.client_of(with_role(RoleKind.DEPARTMENT_HEAD, athletics)).get(url(turnen)).status_code == 404
@@ -128,3 +129,29 @@ def test_department_overview_includes_club_templates(turnen, athletics):
     admin = with_role(RoleKind.DEPARTMENT_ADMIN, turnen)
     content = f.client_of(admin).get(url(turnen)).content.decode()
     assert "Vereinskurs" in content and f'href="{record}"' not in content
+
+
+def test_paper_page_leads_back_to_overview(turnen):
+    made = template(turnen)
+    person = trainer(turnen)
+    client = f.client_of(leader(turnen))
+    paper = reverse("compliance_declaration_paper", args=[made.pk, person.pk])
+    back = url(turnen)
+    link = f"{paper}?next={back}"
+    assert f'href="{link}"' in client.get(back).content.decode()
+
+    response = client.get(link)
+    assert response.context["overview_url"] == back
+    assert f'href="{back}"' in response.content.decode()
+    posted = client.post(link, {"given_on": timezone.localdate().isoformat()})
+    assert posted.url == link
+    row = Declaration.objects.get()
+    delete = reverse("compliance_declaration_delete", args=[row.pk])
+    assert f'action="{delete}?next={back}"' in client.get(link).content.decode()
+    assert client.post(f"{delete}?next={back}").url == f"{link}&loeschen={row.pk}"
+    assert client.post(f"{delete}?next={back}", {"confirmed": "1"}).url == link
+
+    for foreign in ("https://boese.example/", "//boese.example/nachweise/uebersicht/", "/vorlagen/"):
+        response = client.get(paper, {"next": foreign})
+        assert response.context["overview_url"] == ""
+        assert "boese.example" not in response.content.decode()

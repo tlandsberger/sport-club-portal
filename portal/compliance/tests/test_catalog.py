@@ -333,3 +333,46 @@ def test_reminder_days_at_most_sixty():
     assert not form.is_valid() and "reminder_days" in form.errors
     with pytest.raises(IntegrityError), transaction.atomic():
         Template.objects.filter(pk=made.pk).update(reminder_days=61)
+
+
+def test_content_change_only_for_declarations(client_for, turnen):
+    """„Inhalt geändert“ gibt es nur bei Erklärungen; bei Nachweisen lehnt der Service es ab."""
+    proof = make(turnen, Kind.PROOF, name="Kurs")
+    catalog.add_version(proof, "eins", True, None)  # die erste Version gilt immer als geändert
+    with pytest.raises(catalog.CatalogError, match="nur bei Erklärungen"):
+        catalog.add_version(proof, "zwei", True, None)
+    assert proof.versions.count() == 1
+
+    client = client_for("turnen_head")
+    url = reverse("compliance_version_new", args=[proof.pk])
+    assert 'name="content_changed"' not in client.get(url).content.decode()
+    client.post(url, {"text": "zwei", "content_changed": "on"})
+    assert not proof.versions.get(number=2).content_changed
+
+    declaration = make(turnen)
+    catalog.add_version(declaration, "eins", True, None)
+    page = client.get(reverse("compliance_version_new", args=[declaration.pk])).content.decode()
+    assert 'name="content_changed"' in page
+
+
+def test_feature_and_cycle_disabled_after_answer(client_for, turnen):
+    hint = "Nach der ersten Antwort nicht mehr änderbar."
+    template = make(turnen, cycle=Cycle.YEARLY)
+    version = catalog.add_version(template, "eins", True, None)
+    client = client_for("turnen_head")
+    url = reverse("compliance_template", args=[template.pk])
+    form = client.get(url).context["form"]
+    assert not form.fields["cycle"].disabled and not form.fields["feature"].disabled
+    assert hint not in client.get(url).content.decode()
+
+    answered(version)
+    response = client.get(url)
+    form = response.context["form"]
+    assert form.fields["cycle"].disabled and form.fields["feature"].disabled
+    assert not form.fields["name"].disabled
+    assert hint in response.content.decode()
+    # Deaktivierte Felder schickt der Browser nicht mit; Speichern geht trotzdem.
+    response = client.post(url, {"name": "Neu", "reminder_days": "30", "is_active": "on"})
+    assert response.status_code == 302
+    template.refresh_from_db()
+    assert (template.name, template.cycle) == ("Neu", Cycle.YEARLY)

@@ -1,4 +1,4 @@
-"""Wer gefragt wird (Spec 5.2) und wann die Tätigkeit als Übungsleiter endet (Spec 5.7).
+"""Wer gefragt wird (Spec 5.2) und bis wann jemand Übungsleiter war (Spec 5.7).
 
 Übungsleiter eines Veranstalters ist, wer dort die Rolle Übungsleiter hat (``visibility.trainer_roles``), an einem
 nicht abgesagten Termin der letzten 12 Monate eine Funktion hatte oder in einem laufenden Zeitplan fest eingeteilt
@@ -19,7 +19,7 @@ from portal.club.models import Department
 from portal.events import visibility
 from portal.events.models import Participation, ParticipationStatus, ScheduleTrainer
 
-from .models import Audience, Template, TrainerActivity
+from .models import TrainerActivity
 
 
 def _year_before(day: date) -> date:
@@ -82,13 +82,6 @@ def trainer_ids(department: Department | None, today: date) -> set[int]:
     return {person_id for person_id, found in organizers_of(today).items() if is_among(found, wanted)}
 
 
-def persons_for(template: Template, today: date) -> set[int]:
-    """Personen, an die sich die Vorlage richtet (4a: nur Übungsleiter)."""
-    if Audience.TRAINERS not in template.audience:
-        return set()
-    return trainer_ids(template.department, today)
-
-
 # Ende der Tätigkeit
 
 
@@ -101,13 +94,6 @@ def record_activity(today: date | None = None) -> None:
         unique_fields=["person"],
         update_fields=["last_active_on"],
     )
-
-
-def activity_end(person_id: int, today: date | None = None) -> date | None:
-    """Letzter Tag als Übungsleiter; ``None``, solange die Person es noch ist (oder nie festgehalten wurde)."""
-    if person_id in organizers_of(today or timezone.localdate(), [person_id]):
-        return None
-    return TrainerActivity.objects.filter(person_id=person_id).values_list("last_active_on", flat=True).first()
 
 
 def export_person(person: Any) -> dict[str, Any]:

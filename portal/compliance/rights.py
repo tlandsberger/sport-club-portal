@@ -7,7 +7,6 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import Any
 
-from django.contrib.auth import get_user_model
 from django.db.models import Exists, OuterRef, Q, QuerySet
 from django.utils import timezone
 
@@ -76,7 +75,7 @@ class ReviewScope:
 
     @classmethod
     def of_leaders(cls) -> dict[int, ReviewScope]:
-        """Je Person mit aktivem Benutzer und Leiterrolle ihr Umfang, in zwei Abfragen (``reviewers_for``)."""
+        """Je Person mit aktivem Benutzer und Leiterrolle ihr Umfang, in zwei Abfragen (``notices.weekly``)."""
         roles: dict[int, list[tuple[Any, ...]]] = {}
         for row in cls._roles(Q(person__user__is_active=True)):
             roles.setdefault(row[0], []).append(row)
@@ -130,20 +129,6 @@ def can_review(user: Any, proof: Proof) -> bool:
     return can_record(user, proof.version.template, proof.person)
 
 
-def reviewers_for(template: Template, person: Person) -> QuerySet[Any]:
-    """Aktive Benutzer, die Nachweise der Person zur Vorlage prüfen (für Benachrichtigungen); feste Zahl Abfragen."""
-    found: set[int | None] | None = None
-
-    def organizers() -> set[int | None]:
-        nonlocal found
-        if found is None:
-            found = audience.organizers_of(timezone.localdate(), [person.pk]).get(person.pk, set())
-        return found
-
-    allowed = [pk for pk, scope in ReviewScope.of_leaders().items() if scope.allows(template, person.pk, organizers)]
-    return get_user_model().objects.filter(person_id__in=allowed, is_active=True)
-
-
 def reviews_any(user: Any) -> bool:
     """Menüpunkt „Nachweise prüfen“: Leiter (Verein oder aktive Abteilung), sobald es in ihrem Prüfbereich eine aktive
     Nachweis-Vorlage gibt."""
@@ -172,11 +157,6 @@ def menu_flags(user: Any) -> dict[str, bool]:
         for kind, any_proofs, own in rows
     )
     return {"templates": bool(rows), "reviews": reviews}
-
-
-def manages_any_templates(user: Any) -> bool:
-    """Menüpunkt „Vorlagen“."""
-    return menu_flags(user)["templates"]
 
 
 def template_organizers(user: Any) -> list[Department | None]:

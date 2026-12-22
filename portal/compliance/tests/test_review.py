@@ -13,8 +13,8 @@ from django.urls import reverse
 from django.utils import timezone
 
 from portal.club.models import Department
-from portal.compliance import proofs, rights
-from portal.compliance.models import Proof, ProofReview, ProofStatus
+from portal.compliance import audience, proofs, rights
+from portal.compliance.models import Proof, ProofReview, ProofStatus, Template
 from portal.core.models import AuditEntry
 from portal.events.tests import factories as f
 from portal.people import rights as people_rights
@@ -38,6 +38,13 @@ def with_role(kind, department=None, first="Lea"):
     return user_of(person)
 
 
+def _allowed_as_leader(user, made, person):
+    """Wie die Sammelnachricht (``notices.weekly``): Prüfbereich aus ``ReviewScope.of_leaders``."""
+    scope = rights.ReviewScope.of_leaders().get(user.person.pk)
+    found = audience.organizers_of(timezone.localdate(), [person.pk])
+    return scope is not None and scope.allows(made, person.pk, rights.organizers_in(found, person.pk))
+
+
 def submitted(person, made, by=None):
     return proofs.submit(person, made, timezone.localdate(), None, by or user_of(person))
 
@@ -58,7 +65,6 @@ def test_who_reviews(turnen, athletics):
         assert not rights.can_review(other, proof)
         assert not rights.can_review(club_admin, proof)
         assert not rights.can_review(admin, proof)
-        assert set(rights.reviewers_for(made, person)) == {club_head, head}
         with pytest.raises(PermissionDenied):
             proofs.accept(proof, club_admin)
         with pytest.raises(PermissionDenied):
@@ -66,7 +72,7 @@ def test_who_reviews(turnen, athletics):
     # Ein Abteilungsleiter prüft Vereinsnachweise nur von Übungsleitern seiner Abteilung.
     athlete = trainer(athletics, first="Ali")
     assert not rights.can_review(head, submitted(athlete, club))
-    assert set(rights.reviewers_for(club, athlete)) == {club_head, other}
+    assert rights.can_review(other, Proof.objects.get(person=athlete))
 
 
 def test_self_review_rule(turnen):
@@ -294,23 +300,22 @@ def test_review_rule_matches_can_approve(turnen, athletics):
                     not people_rights.is_self_approval(user, person) and people_rights.can_approve(user, turnen, person)
                 )
                 assert rights.can_review(user, Proof(person=person, version=club.versions.get())) == expected
-                assert (user in rights.reviewers_for(club, person)) == expected
+                assert _allowed_as_leader(user, club, person) == expected
                 checked += 1
     assert checked == 2 * 6 * 3 * 3
 
 
-def test_reviewers_for_query_count(turnen):
-    made = proof_template()
-    person = trainer(turnen)
+def test_leader_scopes_query_count(turnen):
+    """Die Sammelnachricht lädt die Prüfbereiche aller Leiter in fester Zahl Abfragen."""
     with_role(RoleKind.DEPARTMENT_HEAD, turnen)
     with_role(RoleKind.CLUB_HEAD, first="Vera")
     with CaptureQueriesContext(connection) as few:
-        assert len(list(rights.reviewers_for(made, person))) == 2
+        assert len(rights.ReviewScope.of_leaders()) == 2
     for n in range(5):
         leader = with_role(RoleKind.DEPARTMENT_HEAD, turnen, first=f"L{n}")
         f.represent(leader.person, trainer(turnen, birth=minor(), first=f"K{n}"))
     with CaptureQueriesContext(connection) as many:
-        assert len(list(rights.reviewers_for(made, person))) == 7
+        assert len(rights.ReviewScope.of_leaders()) == 7
     assert len(many) == len(few)
 
 
@@ -346,3 +351,40 @@ def test_review_menu_active_on_detail(turnen):
     client = f.client_of(with_role(RoleKind.DEPARTMENT_HEAD, turnen))
     content = client.get(reverse("compliance_proof_detail", args=[proof.pk])).content.decode()
     assert re.search(rf'href="{reverse("compliance_review")}"[^>]*aria-current="page"', content)
+
+
+def test_first_reviewer_finishes_after_four_eyes_switched_off(turnen):
+    made = proof_template(turnen, four_eyes=True)
+    person = trainer(turnen)
+    head = with_role(RoleKind.DEPARTMENT_HEAD, turnen)
+    proof = submitted(person, made)
+    proofs.accept(proof, head)
+    with pytest.raises(proofs.ProofError, match="schon geprüft"):
+        proofs.accept(proof, head)
+
+    Template.objects.filter(pk=made.pk).update(four_eyes=False)
+    proof = Proof.objects.get(pk=proof.pk)
+    client = f.client_of(head)
+    listed = client.get(reverse("compliance_review")).content.decode()
+    assert "Du hast schon geprüft." not in listed
+    detail = client.get(reverse("compliance_proof_detail", args=[proof.pk])).content.decode()
+    assert 'id="accept-form"' in detail
+    assert reverse("compliance_proof_reject", args=[proof.pk]) not in detail  # Ruling R13
+    with pytest.raises(proofs.ProofError, match="schon geprüft"):
+        proofs.reject(proof, head, "Doch nicht.")
+    proofs.accept(proof, head)
+    proof.refresh_from_db()
+    assert proof.status == ProofStatus.ACCEPTED and proof.reviews.count() == 1
+
+
+@pytest.mark.parametrize(("who", "label"), [("own", "Meine Nachweise"), ("reviewer", "Nachweise prüfen")])
+def test_proof_page_marks_one_menu_item(turnen, who, label):
+    """Wer für die Person einreicht und prüft, sieht beide Menüpunkte; markiert ist genau einer."""
+    made = proof_template(turnen)
+    head = with_role(RoleKind.DEPARTMENT_HEAD, turnen)
+    f.role(head.person, RoleKind.TRAINER, turnen)
+    RoleAssignment.objects.filter(person=head.person, kind=RoleKind.DEPARTMENT_HEAD).update(allows_self_approval=True)
+    person = head.person if who == "own" else trainer(turnen)
+    content = f.client_of(head).get(reverse("compliance_proof", args=[made.pk, person.pk])).content.decode()
+    current = re.findall(r'aria-current="page"[^>]*>(.*?)</a>', content, re.S)
+    assert len(current) == 1 and label in current[0]

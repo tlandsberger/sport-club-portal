@@ -4,7 +4,7 @@ Empfänger sind die, die für die Person antworten (``declarations.answerers``),
 
 - ``daily`` (Zeitplaner, 9 bis 20 Uhr Ortszeit): fehlend (je Vorlage, Person und Monat einmal), neue Fassung einer
   abgegebenen Erklärung (je Version einmal und nur, solange sie jünger als 60 Tage ist; im selben Monat nicht
-  zusätzlich „fehlt“), läuft ab (je Frist einmal).
+  zusätzlich „fehlt“), läuft ab (je Frist einmal). Nach einem vollständigen Lauf ist der Tag erledigt (Cache).
 - ``weekly`` (montags 9 bis 20 Uhr): je Prüfer eine Sammelnachricht über offene Prüfungen und fehlende Nachweise
   seines Bereichs.
 - ``proof_rejected``: sofort nach dem Commit, ohne die Begründung.
@@ -20,6 +20,7 @@ from collections.abc import Callable
 from datetime import datetime, timedelta
 
 from django.contrib.auth import get_user_model
+from django.core.cache import cache
 from django.db import transaction
 from django.db.models import Max, Q
 from django.urls import reverse
@@ -130,6 +131,16 @@ def daily(now: datetime | None = None) -> None:
     local = timezone.localtime(now or timezone.now())
     if not FIRST_HOUR <= local.hour < END_HOUR:
         return
+    today = local.date()
+    # Der Zeitplaner ruft alle paar Minuten: nach einem vollständigen Lauf des Tages nicht neu rechnen.
+    done = f"compliance-daily-{today:%Y-%m-%d}"
+    if cache.get(done):
+        return
+    _remind(local)
+    cache.set(done, True, timeout=24 * 60 * 60)
+
+
+def _remind(local: datetime) -> None:
     today = local.date()
     entries = [e for e in status.for_templates(today=today) if e.state in MISSING or e.state == status.State.EXPIRING]
     if not entries:

@@ -41,7 +41,7 @@
             </div>
             {% if line.may_record %}
             {% if row.template.kind == "declaration" %}
-            <a class="btn btn-sm" href="{% url 'compliance_declaration_paper' row.template.pk entry.person.pk %}">{% if entry.state == "valid" %}Einträge ansehen{% else %}Auf Papier erfassen{% endif %}<span class="sr-only">: {{ row.template.name }} ({{ entry.person.display_name }})</span></a>
+            <a class="btn btn-sm" href="{% url 'compliance_declaration_paper' row.template.pk entry.person.pk %}?next={{ request.path|urlencode }}">{% if entry.state == "valid" %}Einträge ansehen{% else %}Auf Papier erfassen{% endif %}<span class="sr-only">: {{ row.template.name }} ({{ entry.person.display_name }})</span></a>
             {% elif entry.state == "pending" %}
             <a class="btn btn-sm" href="{% url 'compliance_proof_detail' entry.answer.pk %}">Prüfen<span class="sr-only">: {{ row.template.name }} ({{ entry.person.display_name }})</span></a>
             {% else %}

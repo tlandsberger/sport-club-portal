@@ -81,7 +81,7 @@ def groups(context: Any) -> list[Group]:
                 "bi-patch-check",
                 "compliance_my_records",
                 "Erklärungen abgeben und Nachweise einreichen, für dich und vertretene Personen.",
-                active=("compliance_declaration", "compliance_proof"),
+                active=("compliance_declaration",),
             )
         )
     manage = Group("Verwaltung")
@@ -137,7 +137,7 @@ def groups(context: Any) -> list[Group]:
                 "bi-clipboard2-check",
                 "compliance_review",
                 "Eingereichte Nachweise der Übungsleiter annehmen oder ablehnen.",
-                active=("compliance_proof_detail", "compliance_proof"),
+                active=("compliance_proof_detail",),
             )
         )
     if can("can_manage_templates"):

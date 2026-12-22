@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta
 
 import pytest
+from django.core.cache import cache
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
@@ -38,6 +39,12 @@ def at(hour=10, day=None):
 def next_monday():
     today = timezone.localdate()
     return today + timedelta(days=7 - today.weekday())
+
+
+def rerun(now):
+    """Lauf ohne den Merker „heute erledigt“ (wie nach einem Neustart): Jetzt schützen nur die Schlüssel."""
+    cache.clear()
+    notices.daily(now)
 
 
 def keys(prefix="compliance-"):
@@ -76,13 +83,13 @@ def test_daily_reminders_once(turnen, django_capture_on_commit_callbacks, mailou
     assert any("Kim" in message.body for message in mailoutbox)
 
     with CaptureQueriesContext(connection) as again:
-        notices.daily(at(11))
+        rerun(at(11))
     assert keys() == expected
     for n in range(3):
         user_of(trainer(turnen, first=f"N{n}"))
-    notices.daily(at(12))
+    rerun(at(12))
     with CaptureQueriesContext(connection) as more:
-        notices.daily(at(13))
+        rerun(at(13))
     assert len(more) == len(again)
 
 
@@ -105,7 +112,7 @@ def test_expiring_reminder_uses_lead_days(turnen):
     record = proofs.record(person, soon, timezone.localdate(), None, head)
     proofs.record(person, later, timezone.localdate(), None, head)
     notices.daily(at())
-    notices.daily(at(11))
+    rerun(at(11))
     assert keys() == [f"compliance-expiring-{record.pk}-{record.valid_until}:{person.user.pk}"]
 
 
@@ -116,7 +123,7 @@ def test_new_content_version_reminds_once(turnen):
     declarations.give(person, made, user)
     version = catalog.add_version(made, "Neu", True, None)
     notices.daily(at())
-    notices.daily(at(11))
+    rerun(at(11))
     # Im selben Monat keine zweite Nachricht „fehlt“.
     assert keys() == [f"compliance-version-{version.pk}-{person.pk}:{user.pk}"]
 
@@ -215,7 +222,7 @@ def test_expiring_not_repeated_after_cleanup(turnen):
     notices.daily(at())
     before = keys()
     age_sent(60)
-    notices.daily(at(11))
+    rerun(at(11))
     assert keys() == before and len(before) == 1
 
 
@@ -256,3 +263,16 @@ def test_yearly_answered_current_content_is_no_new_version(turnen):
     TemplateVersion.objects.filter(pk=version.pk).update(created_at=at(day=day - timedelta(days=10)))
     notices.daily(at(day=day))
     assert keys() == [f"compliance-open-{made.pk}-{person.pk}-{day:%Y-%m}:{user.pk}"]
+
+
+def test_daily_computes_only_once_per_day(turnen):
+    template(turnen)
+    user_of(trainer(turnen))
+    notices.daily(at())
+    for n in range(3):
+        user_of(trainer(turnen, first=f"N{n}"))
+    with CaptureQueriesContext(connection) as again:
+        notices.daily(at(11))
+    assert len(again) == 0 and len(keys()) == 1
+    notices.daily(at(day=timezone.localdate() + timedelta(days=1)))
+    assert len(keys()) == 4

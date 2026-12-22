@@ -50,7 +50,12 @@ class TemplateForm(forms.Form):
     }
 
     def __init__(
-        self, *args: Any, department: Department | None, template: Template | None = None, **kwargs: Any
+        self,
+        *args: Any,
+        department: Department | None,
+        template: Template | None = None,
+        in_use: bool = False,
+        **kwargs: Any,
     ) -> None:
         if template is not None:
             initial = {name: getattr(template, name) for name in self.base_fields if name != "kind"}
@@ -65,6 +70,12 @@ class TemplateForm(forms.Form):
             for name, kind in self.ONLY.items():
                 if template.kind != kind:
                     del self.fields[name]
+            if in_use:  # auf die Vorlage wurde schon geantwortet
+                # Deaktivierte Felder behalten den gespeicherten Wert (``catalog.update_template``).
+                for name in ("feature", "cycle"):
+                    if name in self.fields:
+                        self.fields[name].disabled = True
+                        self.fields[name].help_text = "Nach der ersten Antwort nicht mehr änderbar."
 
 
 class PaperForm(forms.Form):

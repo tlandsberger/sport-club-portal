@@ -143,6 +143,12 @@ def _check_upload(template: Template, upload: Any) -> str:
     return filename
 
 
+def _require_none_pending(person: Person, template: Template) -> None:
+    """Höchstens ein ungeprüfter Nachweis je Person und Vorlage (Ruling R12)."""
+    if Proof.objects.filter(person=person, version__template=template, status=ProofStatus.SUBMITTED).exists():
+        raise ProofError("Es liegt schon ein eingereichter Nachweis vor, der noch geprüft wird.")
+
+
 def _prepare(person: Person, template: Template, issued_on: date, upload: Any, today: date) -> Proof:
     entry = entry_for(person, template, today)
     if entry is None:
@@ -151,8 +157,7 @@ def _prepare(person: Person, template: Template, issued_on: date, upload: Any, t
     if issued_on > today:
         raise ProofError("Das Datum liegt in der Zukunft.")
     filename = _check_upload(template, upload)
-    if Proof.objects.filter(person=person, version__template=template, status=ProofStatus.SUBMITTED).exists():
-        raise ProofError("Es liegt schon ein eingereichter Nachweis vor, der noch geprüft wird.")
+    _require_none_pending(person, template)
     version = catalog.current_version(template)
     if version is None:  # pragma: no cover – verlangt wird nur, was eine Version hat
         raise ProofError("Die Vorlage hat noch keine Version.")
@@ -174,6 +179,8 @@ def _store(proof: Proof, upload: Any, save: Any) -> Proof:
         proof.attachment.save(proof.filename, upload, save=False)
     try:
         with transaction.atomic():
+            # Noch einmal in der Transaktion: Seit der Vorprüfung kann ein anderer Nachweis dazugekommen sein.
+            _require_none_pending(proof.person, proof.version.template)
             save(proof)
     except Exception:
         if proof.attachment:
@@ -291,14 +298,16 @@ def review_state(proof: Proof) -> tuple[int, int]:
     return len(proof.reviews.all()), needed_reviews(proof.version.template)
 
 
-def _open_reviews(proof: Proof, by: Any) -> list[ProofReview]:
+def _open_reviews(proof: Proof, by: Any, *, finishing: bool = False) -> list[ProofReview]:
     """Bisherige Prüfungen eines noch eingereichten Nachweises; wer schon geprüft hat, entscheidet nicht noch einmal
-    (weder annehmen noch ablehnen)."""
+    (weder annehmen noch ablehnen). Ausnahme ``finishing``: Reichen die vorhandenen Prüfungen inzwischen aus
+    (Vier-Augen-Prinzip abgeschaltet), darf auch wer geprüft hat abschließen."""
     current = Proof.objects.filter(pk=proof.pk, status=ProofStatus.SUBMITTED).first()
     if current is None:
         raise ProofError("Der Nachweis ist schon geprüft.")
     done = list(current.reviews.all())
-    if any(review.reviewer_id == by.pk for review in done):
+    enough = finishing and len(done) >= needed_reviews(proof.version.template)
+    if not enough and any(review.reviewer_id == by.pk for review in done):
         raise ProofError(f"Du hast diesen Nachweis schon geprüft. {SECOND_PERSON}")
     return done
 
@@ -316,11 +325,13 @@ def accept(
     police = is_police(template)
     if police:
         _check_note(seen_on, no_entry, proof.issued_on, today)
-    done = _open_reviews(proof, by)
-    if done and people_rights.is_self_approval(by, proof.person):
-        raise ProofError(f"Die eigene Prüfung zählt nicht als zweite. {SECOND_PERSON}")
-    _add_review(proof, by)
-    if len(done) + 1 >= needed_reviews(template):
+    done = _open_reviews(proof, by, finishing=True)
+    again = any(review.reviewer_id == by.pk for review in done)  # nur, wenn die Prüfungen schon reichen
+    if not again:
+        if done and people_rights.is_self_approval(by, proof.person):
+            raise ProofError(f"Die eigene Prüfung zählt nicht als zweite. {SECOND_PERSON}")
+        _add_review(proof, by)
+    if again or len(done) + 1 >= needed_reviews(template):
         _finish(proof, by, seen_on if police else None)
     else:
         if police and seen_on:
@@ -447,11 +458,10 @@ def review_list(user: Any, today: date | None = None) -> list[ReviewItem]:
     for row in rows:
         if scope.allows(row.version.template, row.person_id, rights.organizers_in(loaded, row.person_id)):
             done = row.reviews.all()
-            items.append(
-                ReviewItem(
-                    row, len(done), needed_reviews(row.version.template), any(r.reviewer_id == user.pk for r in done)
-                )
-            )
+            needed = needed_reviews(row.version.template)
+            # „Schon geprüft“ nur, solange es eine zweite Person braucht.
+            waiting = len(done) < needed and any(r.reviewer_id == user.pk for r in done)
+            items.append(ReviewItem(row, len(done), needed, waiting))
     return items
 
 

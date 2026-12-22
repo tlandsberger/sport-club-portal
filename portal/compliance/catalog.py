@@ -199,12 +199,15 @@ def add_version(template: Template, text: str, content_changed: bool, by: Any) -
     """Neue Version mit der nächsten Nummer; die erste gilt immer als geänderter Inhalt."""
     text = _text(text)
     stored = Template.objects.select_for_update().get(pk=template.pk)
+    first = not stored.versions.exists()
+    if content_changed and not first and stored.kind == Kind.PROOF:
+        raise CatalogError("„Inhalt geändert“ gibt es nur bei Erklärungen; Nachweise bleiben gültig.")
     number = stored.last_version_number + 1
     version = TemplateVersion.objects.create(
         template=template,
         number=number,
         text=text,
-        content_changed=content_changed or not stored.versions.exists(),
+        content_changed=content_changed or first,
         created_by=by if getattr(by, "is_authenticated", False) else None,
     )
     Template.objects.filter(pk=template.pk).update(last_version_number=number)

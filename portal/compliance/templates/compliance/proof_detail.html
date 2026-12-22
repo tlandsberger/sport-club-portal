@@ -41,7 +41,7 @@
     </form>
   </div></section>
   {% endif %}
-  {% if can_act %}
+  {% if can_decline %}
   <section class="card bg-base-100 shadow-sm" aria-labelledby="h-ablehnen"><div class="card-body">
     <h2 class="card-title" id="h-ablehnen">{% if police %}Nicht bestätigen{% else %}Ablehnen{% endif %}</h2>
     <form method="post" action="{% url 'compliance_proof_reject' proof.pk %}" class="flex flex-col gap-4" novalidate>{% csrf_token %}
