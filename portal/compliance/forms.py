@@ -6,7 +6,7 @@ from django import forms
 
 from portal.club.models import Department
 
-from .models import Cycle, Feature, Kind, Template
+from .models import MAX_REMINDER_DAYS, Cycle, Feature, Kind, Template
 
 # Einwilligungen folgen in 4b.
 KINDS = [(Kind.DECLARATION.value, Kind.DECLARATION.label), (Kind.PROOF.value, Kind.PROOF.label)]
@@ -37,7 +37,9 @@ class TemplateForm(forms.Form):
         required=False,
         help_text="Höchstens eine aktive Vorlage je Merkmal. Ein Führungszeugnis hat nie einen Anhang.",
     )
-    reminder_days = forms.IntegerField(label="Erinnerungsvorlauf in Tagen", min_value=0, max_value=365, initial=30)
+    reminder_days = forms.IntegerField(
+        label="Erinnerungsvorlauf in Tagen", min_value=0, max_value=MAX_REMINDER_DAYS, initial=30
+    )
     is_active = forms.BooleanField(label="Aktiv", required=False, initial=True)
 
     ONLY = {

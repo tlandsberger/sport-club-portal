@@ -107,8 +107,10 @@ def _entries(pairs: Sequence[tuple[Template, Person]], today: date) -> list[Entr
 def for_persons(persons: Sequence[Person], today: date | None = None) -> dict[int, list[Entry]]:
     """Je Person alles, was von ihr verlangt wird, mit Stand; feste Zahl Abfragen."""
     today = today or timezone.localdate()
-    organizers = audience.organizers_of(today, [person.pk for person in persons])
     templates = list(_demanding())
+    if not templates:
+        return {}
+    organizers = audience.organizers_of(today, [person.pk for person in persons])
     pairs = [
         (template, person)
         for person in persons
@@ -127,10 +129,27 @@ def for_person(person: Person, today: date | None = None) -> list[Entry]:
     return for_persons([person], today).get(person.pk, [])
 
 
+def for_templates(templates: Collection[Template] | None = None, today: date | None = None) -> list[Entry]:
+    """Je Vorlage (ohne ``templates``: alle, die etwas verlangen) die Personen, an die sie sich richtet, mit Stand
+    (nach Namen); feste Zahl Abfragen, unabhängig von der Zahl der Vorlagen und Personen."""
+    today = today or timezone.localdate()
+    found = _demanding()
+    if templates is not None:
+        found = found.filter(pk__in=[template.pk for template in templates])
+    wanted = [template for template in found if Audience.TRAINERS in template.audience]
+    if not wanted:
+        return []
+    organizers = audience.organizers_of(today)
+    persons = list(Person.objects.filter(pk__in=organizers))
+    pairs = [
+        (template, person)
+        for template in wanted
+        for person in persons
+        if audience.is_among(organizers[person.pk], template.department_id)
+    ]
+    return _entries(pairs, today)
+
+
 def for_template(template: Template, today: date | None = None) -> list[Entry]:
     """Alle Personen, an die sich die Vorlage richtet, mit Stand (nach Namen); feste Zahl Abfragen."""
-    today = today or timezone.localdate()
-    if not _demanding().filter(pk=template.pk).exists():
-        return []
-    persons = Person.objects.filter(pk__in=audience.persons_for(template, today))
-    return _entries([(template, person) for person in persons], today)
+    return for_templates([template], today)

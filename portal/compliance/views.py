@@ -22,7 +22,7 @@ from portal.events import organizers, visibility
 from portal.people import rights as people_rights
 from portal.people.models import Person
 
-from . import catalog, declarations, proofs, rights, status
+from . import catalog, declarations, overview, proofs, rights, status
 from .forms import AcceptForm, PaperForm, ProofForm, RejectForm, TemplateForm, VersionForm
 from .models import Declaration, Feature, Kind, Proof, ProofStatus, Template, TemplateVersion
 
@@ -202,6 +202,34 @@ def version_delete(request: HttpRequest, pk: int, number: int) -> HttpResponse:
     else:
         messages.success(request, f"Version {number} gelöscht.")
     return redirect(url)
+
+
+# Übersicht für Leiter und Administratoren
+
+
+@login_required
+def overview_start(request: HttpRequest) -> HttpResponse:
+    """Menüpunkt „Übersicht Nachweise“: zum ersten Veranstalter, dessen Vorlagen der Benutzer pflegt."""
+    available = rights.template_organizers(request.user)
+    if not available:
+        raise Http404
+    return redirect("compliance_overview", organizers.scope_of(available[0]))
+
+
+@login_required
+def overview_page(request: HttpRequest, scope: str) -> HttpResponse:
+    department = _organizer(request, scope)
+    available = rights.template_organizers(request.user)
+    return render(
+        request,
+        "compliance/overview.html",
+        {
+            "department": department,
+            "scope": scope,
+            "rows": overview.rows(request.user, department),
+            "organizers": [(item, organizers.scope_of(item)) for item in available] if len(available) > 1 else [],
+        },
+    )
 
 
 # Meine Nachweise und Erklärungen

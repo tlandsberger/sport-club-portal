@@ -1,0 +1,233 @@
+"""Benachrichtigungen zu Erklärungen und Nachweisen (Spec 5.6): Push-Benachrichtigung, sonst Mail.
+
+Empfänger sind die, die für die Person antworten (``declarations.answerers``), nicht ``people.services.recipients``.
+
+- ``daily`` (Zeitplaner, 9 bis 20 Uhr Ortszeit): fehlend (je Vorlage, Person und Monat einmal), neue Fassung einer
+  abgegebenen Erklärung (je Version einmal und nur, solange sie jünger als 60 Tage ist; im selben Monat nicht
+  zusätzlich „fehlt“), läuft ab (je Frist einmal).
+- ``weekly`` (montags 9 bis 20 Uhr): je Prüfer eine Sammelnachricht über offene Prüfungen und fehlende Nachweise
+  seines Bereichs.
+- ``proof_rejected``: sofort nach dem Commit, ohne die Begründung.
+
+Schlüssel je Anlass, damit nichts doppelt rausgeht; die verschickten werden vorab geladen (feste Zahl Abfragen).
+Verschickte Schlüssel werden nach 90 Tagen aufgeräumt: Einmalige Anlässe müssen deshalb vorher enden (Vorlauf
+höchstens ``MAX_REMINDER_DAYS``, neue Fassung nur ``VERSION_DAYS`` lang; Ruling R17).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from datetime import datetime, timedelta
+
+from django.contrib.auth import get_user_model
+from django.db import transaction
+from django.db.models import Max, Q
+from django.urls import reverse
+from django.utils import timezone
+
+from portal.club import branding
+from portal.club.models import Department
+from portal.notifications import services as notifications
+from portal.notifications.models import SentNotification
+
+from . import audience, declarations, rights, status
+from .models import Declaration, Kind, Proof, ProofReview, ProofStatus, TemplateVersion
+
+KIND = "compliance"
+FIRST_HOUR, END_HOUR = 9, 20
+VERSION_DAYS = 60
+MISSING = (status.State.OPEN, status.State.REJECTED)
+
+
+def _sent(condition: Q) -> dict[str, datetime]:
+    return dict(SentNotification.objects.filter(condition).values_list("key", "created_at"))
+
+
+def _branding() -> Callable[[Department | None], str]:
+    """Name für den Mail-Betreff, je Veranstalter nur einmal geladen."""
+    found: dict[int | None, str] = {}
+
+    def name(department: Department | None) -> str:
+        key = department.pk if department else None
+        if key not in found:
+            found[key] = branding.effective(department).name
+        return found[key]
+
+    return name
+
+
+# Sofort
+
+
+def proof_rejected(proof: Proof) -> None:
+    """Nach dem Commit an die Antwortberechtigten (Ruling R10)."""
+    pk, person, template = proof.pk, proof.person, proof.version.template
+    department = template.department
+
+    def send() -> None:
+        prefix = branding.effective(department).name
+        for user in declarations.answerers(person):
+            notifications.notify(
+                user,
+                key=f"compliance-rejected-{pk}:{user.pk}",
+                kind=KIND,
+                title=f"Nachweis von {person} abgelehnt: {template}",
+                body="Bitte sieh dir die Rückmeldung unter „Meine Nachweise“ an.",
+                url=reverse("compliance_my_records"),
+                mail_prefix=prefix,
+                department=department,
+            )
+
+    transaction.on_commit(send)
+
+
+# Täglich
+
+
+def _outdated(entries: list[status.Entry], now: datetime) -> dict[tuple[int, int], int]:
+    """Offene Erklärungen, die wegen eines geänderten Inhalts neu abzugeben sind: (Vorlage, Person) → jüngste Version
+    mit geändertem Inhalt. Nur wenn die Person zuletzt eine ältere beantwortet hat und die Änderung jünger als
+    ``VERSION_DAYS`` ist. Zwei Abfragen."""
+    open_ = [e for e in entries if e.template.kind == Kind.DECLARATION and e.state == status.State.OPEN]
+    if not open_:
+        return {}
+    templates = {e.template.pk for e in open_}
+    changed = {
+        template: (number, pk, created)
+        for template, number, pk, created in TemplateVersion.objects.filter(
+            template__in=templates, content_changed=True
+        )
+        .order_by("number")
+        .values_list("template_id", "number", "pk", "created_at")
+    }
+    answered = (
+        Declaration.objects.filter(version__template__in=templates, person_id__in={e.person.pk for e in open_})
+        .order_by()
+        .values_list("version__template_id", "person_id")
+        .annotate(Max("version__number"))
+    )
+    found = {}
+    for template, person, highest in answered:
+        if template not in changed:
+            continue
+        number, pk, created = changed[template]
+        if highest < number and now - created < timedelta(days=VERSION_DAYS):
+            found[(template, person)] = pk
+    return found
+
+
+def _whose(entry: status.Entry, own: bool) -> str:
+    what = "Erklärung" if entry.template.kind == Kind.DECLARATION else "Nachweis"
+    article = "Die" if entry.template.kind == Kind.DECLARATION else "Der"
+    if own:
+        mine = "Deine" if entry.template.kind == Kind.DECLARATION else "Dein"
+        return f"{mine} {what} „{entry.template}“"
+    return f"{article} {what} „{entry.template}“ von {entry.person}"
+
+
+def daily(now: datetime | None = None) -> None:
+    """Erinnerungen an fehlende, neu gefasste und bald ablaufende Erklärungen und Nachweise."""
+    local = timezone.localtime(now or timezone.now())
+    if not FIRST_HOUR <= local.hour < END_HOUR:
+        return
+    today = local.date()
+    entries = [e for e in status.for_templates(today=today) if e.state in MISSING or e.state == status.State.EXPIRING]
+    if not entries:
+        return
+    month = f"{today:%Y-%m}"
+    sent = _sent(
+        Q(key__startswith="compliance-open-", key__contains=f"-{month}:")
+        | Q(key__startswith="compliance-version-")
+        | Q(key__startswith="compliance-expiring-")
+    )
+    outdated = _outdated(entries, local)
+    users = declarations.answerers_of({e.person.pk for e in entries})
+    prefix = _branding()
+    url = reverse("compliance_my_records")
+    for entry in entries:
+        template, person = entry.template, entry.person
+        version = outdated.get((template.pk, person.pk))
+        for user in users.get(person.pk, []):
+            whose = _whose(entry, user.person_id == person.pk)
+            if entry.state == status.State.EXPIRING:
+                key = f"compliance-expiring-{entry.answer.pk}-{entry.valid_until}:{user.pk}"
+                title = f"Nachweis läuft ab: {template}"
+                body = f"{whose} ist nur noch bis zum {entry.valid_until:%d.%m.%Y} gültig."
+            else:
+                key = f"compliance-open-{template.pk}-{person.pk}-{month}:{user.pk}"
+                kind = "Erklärung" if template.kind == Kind.DECLARATION else "Nachweis"
+                title = f"{kind} fehlt: {template}"
+                body = f"{whose} fehlt noch. Du erledigst das unter „Meine Nachweise“."
+            if version is not None:
+                changed = f"compliance-version-{version}-{person.pk}:{user.pk}"
+                when = sent.get(changed)
+                if when is None:
+                    key, title = changed, f"Neue Fassung: {template}"
+                    body = f"{whose} muss neu abgegeben werden, weil sich der Text geändert hat."
+                elif f"{timezone.localtime(when):%Y-%m}" == month:
+                    continue
+            if key in sent:
+                continue
+            notifications.notify(
+                user,
+                key=key,
+                kind=KIND,
+                title=title,
+                body=body,
+                url=url,
+                mail_prefix=prefix(template.department),
+                department=template.department,
+            )
+
+
+# Wöchentlich
+
+
+def weekly(now: datetime | None = None) -> None:
+    """Montags an die Prüfer: wie viel in ihrem Bereich zu prüfen ist und wie viele Nachweise fehlen."""
+    local = timezone.localtime(now or timezone.now())
+    if local.weekday() != 0 or not FIRST_HOUR <= local.hour < END_HOUR:
+        return
+    today = local.date()
+    year, week, _ = today.isocalendar()
+    sent = _sent(Q(key__startswith="compliance-weekly-", key__endswith=f"-{year}-{week:02d}"))
+    scopes = rights.ReviewScope.of_leaders()
+    users = [
+        user
+        for user in get_user_model().objects.filter(person_id__in=scopes, is_active=True)
+        if f"compliance-weekly-{user.pk}-{year}-{week:02d}" not in sent
+    ]
+    if not users:
+        return
+    pending = list(
+        Proof.objects.filter(status=ProofStatus.SUBMITTED, version__template__is_active=True).select_related(
+            "version__template"
+        )
+    )
+    missing = [e for e in status.for_templates(today=today) if e.template.kind == Kind.PROOF and e.state in MISSING]
+    if not pending and not missing:
+        return
+    organizers = audience.organizers_of(today)
+    reviewed = set(ProofReview.objects.filter(proof__in=pending).values_list("proof_id", "reviewer_id"))
+    prefix = _branding()(None)
+    for user in users:
+        scope = scopes[user.person_id]
+        to_check = sum(
+            scope.allows(proof.version.template, proof.person_id, rights.organizers_in(organizers, proof.person_id))
+            for proof in pending
+            if (proof.pk, user.pk) not in reviewed
+        )
+        absent = sum(
+            scope.allows(entry.template, entry.person.pk, rights.organizers_in(organizers, entry.person.pk))
+            for entry in missing
+        )
+        if to_check or absent:
+            notifications.notify(
+                user,
+                key=f"compliance-weekly-{user.pk}-{year}-{week:02d}",
+                kind=KIND,
+                title="Nachweise: Stand der Woche",
+                body=f"Zu prüfen: {to_check}. Fehlende Nachweise: {absent}.",
+                url=reverse("compliance_review" if to_check else "compliance_overview_start"),
+                mail_prefix=prefix,
+            )

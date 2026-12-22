@@ -15,7 +15,7 @@ Frist und Freibetrag.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, time
 from decimal import ROUND_HALF_UP, Decimal
@@ -151,6 +151,7 @@ class MonthView:
     can_submit: bool = False
     can_withdraw: bool = False
     reason: str = ""
+    hints: list[str] = field(default_factory=list)
 
     @property
     def is_open(self) -> bool:
@@ -786,6 +787,33 @@ def allowance() -> Decimal | None:
     return club.tax_free_allowance if club is not None else None
 
 
+# Hinweise beim Einreichen, die andere Apps anmelden (Etappe 4a: fehlende Nachweise); ``billing`` kennt sie nicht.
+# Sie verhindern das Einreichen nicht.
+SubmitHint = Callable[[Person, "Department | None"], list[str]]
+_submit_hints: list[SubmitHint] = []
+
+
+def register_submit_hint(func: SubmitHint) -> None:
+    """Hinweis anmelden (in ``AppConfig.ready``): ``func(person, department)`` liefert, was fehlt (Namen); doppeltes
+    Anmelden zählt einmal."""
+    if func not in _submit_hints:
+        _submit_hints.append(func)
+
+
+def submit_hints(person: Person, department: Department | None) -> list[str]:
+    return [name for func in list(_submit_hints) for name in func(person, department)]
+
+
+def _add_hints(person: Person, months: list[MonthView]) -> None:
+    """Hinweise an die offenen Monate, je Veranstalter nur einmal abgefragt."""
+    found: dict[str, list[str]] = {}
+    for view in months:
+        if view.is_open:
+            if view.scope not in found:
+                found[view.scope] = submit_hints(person, view.department)
+            view.hints = found[view.scope]
+
+
 # Seite „Meine Abrechnung“
 
 
@@ -797,8 +825,8 @@ class PersonClaims:
 
 
 def my_claims(user: Any, today: date | None = None) -> list[PersonClaims]:
-    """Je eigener und vertretener Person mit Einsätzen oder Abrechnungen: Monate und (mit Freibetrag) die
-    Jahressumme."""
+    """Je eigener und vertretener Person mit Einsätzen oder Abrechnungen: Monate (offene mit Hinweisen) und (mit
+    Freibetrag) die Jahressumme."""
     today = today or timezone.localdate()
     limit = allowance()
     result = []
@@ -806,6 +834,7 @@ def my_claims(user: Any, today: date | None = None) -> list[PersonClaims]:
         months = months_for(person, today)
         if not months:
             continue
+        _add_hints(person, months)
         total = year_total(person, today.year) if limit is not None else None
         result.append(PersonClaims(person=person, months=months, year_total=total))
     return result

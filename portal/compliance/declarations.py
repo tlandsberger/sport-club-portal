@@ -33,7 +33,7 @@ class DeclarationError(Exception):
     """Verstoß gegen eine Regel; der Text ist für die Oberfläche."""
 
 
-def _answerers(person_ids: Collection[int]) -> dict[int, list[Any]]:
+def answerers_of(person_ids: Collection[int]) -> dict[int, list[Any]]:
     """Je Person die Benutzer, die für sie antworten (Ruling R6): der eigene aktive Benutzer, wenn die Person nicht
     bekannt minderjährig ist (ohne Geburtsdatum zählt als nicht bekannt), sonst die aktiven Benutzer der Vertreter.
     Feste Zahl Abfragen."""
@@ -56,7 +56,7 @@ def _answerers(person_ids: Collection[int]) -> dict[int, list[Any]]:
 
 def answerers(person: Person) -> list[Any]:
     """Wer für die Person antworten darf und die Bestätigung bekommt."""
-    return _answerers([person.pk]).get(person.pk, [])
+    return answerers_of([person.pk]).get(person.pk, [])
 
 
 def can_answer(user: Any, person: Person) -> bool:
@@ -253,7 +253,7 @@ def my_records(user: Any, today: date | None = None) -> list[PersonRecords]:
     Zahl Abfragen."""
     persons = visibility.own_persons(user)
     entries = status.for_persons(persons, today)
-    users = _answerers([person.pk for person in persons])
+    users = answerers_of([person.pk for person in persons])
     result = []
     for person in persons:
         wanted = entries.get(person.pk, [])

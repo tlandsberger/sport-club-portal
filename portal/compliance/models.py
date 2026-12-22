@@ -55,6 +55,11 @@ class TrainerActivity(models.Model):
         return f"{self.person} – {self.last_active_on:%d.%m.%Y}"
 
 
+# Die Schlüssel verschickter Erinnerungen werden nach 90 Tagen aufgeräumt (``notifications.services.KEEP_DAYS``);
+# Anlässe, die nur einmal erinnern, müssen deutlich darunter bleiben (``notices``).
+MAX_REMINDER_DAYS = 60
+
+
 class Template(models.Model):
     """Vorlage eines Veranstalters (Abteilung, leer = Verein). Regeln und Änderungen nur über ``catalog``."""
 
@@ -94,6 +99,9 @@ class Template(models.Model):
                 fields=["feature"],
                 condition=Q(is_active=True, department__isnull=True) & ~Q(feature=""),
                 name="unique_active_feature_club",
+            ),
+            models.CheckConstraint(
+                condition=Q(reminder_days__lte=MAX_REMINDER_DAYS), name="template_reminder_days_max"
             ),
         ]
 

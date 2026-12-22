@@ -105,6 +105,11 @@ class ReviewScope:
         return self.club_head or bool(self.led & {pk for pk in organizers() if pk is not None})
 
 
+def organizers_in(found: dict[int, set[int | None]], person_id: int) -> Callable[[], set[int | None]]:
+    """``organizers`` für ``ReviewScope.allows`` aus vorab geladenen Veranstaltern (``audience.organizers_of``)."""
+    return lambda: found.get(person_id, set())
+
+
 def can_record(user: Any, template: Template, person: Person) -> bool:
     """Antworten der Person zur Vorlage auf Papier erfassen und löschen, Nachweise prüfen: nur Leiter, nie
     Administratoren (Spec 5.5). Vereinsvorlagen: Vereinsleiter oder Leiter einer Abteilung, in der die Person

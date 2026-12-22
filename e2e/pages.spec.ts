@@ -228,7 +228,10 @@ async function proofPages(page: Page): Promise<Entry[]> {
     await page.getByLabel("Text").fill("Kurs über mindestens neun Unterrichtseinheiten.");
     await page.getByRole("button", { name: "Anlegen", exact: true }).click();
   }
-  return [{ path: "/nachweise/pruefen/", heading: "Nachweise prüfen" }];
+  return [
+    { path: "/nachweise/pruefen/", heading: "Nachweise prüfen" },
+    { path: `/nachweise/uebersicht/${list.split("/")[2]}/`, heading: /^Übersicht Nachweise – / },
+  ];
 }
 
 /** Verein als Veranstalter: eine Frage bearbeiten und die Ferien des Vereins. */
@@ -243,6 +246,7 @@ async function clubPages(page: Page): Promise<Entry[]> {
     { path: "/stundensaetze/verein/", heading: /^Stundensätze – / },
     { path: "/abrechnungen/verein/", heading: /^Abrechnungen – / },
     { path: "/vorlagen/verein/", heading: /^Vorlagen – / },
+    { path: "/nachweise/uebersicht/verein/", heading: /^Übersicht Nachweise – / },
   ];
 }
 

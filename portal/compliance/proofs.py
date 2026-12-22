@@ -14,7 +14,7 @@
 from __future__ import annotations
 
 import calendar
-from collections.abc import Callable, Collection, Iterable, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date
 from pathlib import PurePosixPath
@@ -34,7 +34,7 @@ from portal.notifications.services import notify
 from portal.people import rights as people_rights
 from portal.people.models import Person
 
-from . import audience, catalog, declarations, rights, status
+from . import audience, catalog, declarations, notices, rights, status
 from .models import Feature, Kind, Proof, ProofReview, ProofStatus, Template, TemplateVersion
 
 ALLOWED = {".pdf", ".jpg", ".jpeg", ".png"}
@@ -348,6 +348,7 @@ def reject(proof: Proof, by: Any, reason: str) -> None:
         raise ProofError("Der Nachweis ist schon geprüft.")
     proof.status, proof.reject_reason = ProofStatus.REJECTED, reason
     _log("proof_reject", "abgelehnt", proof, by)
+    notices.proof_rejected(proof)
 
 
 @transaction.atomic
@@ -426,10 +427,6 @@ def _with_reviews(rows: QuerySet[Proof]) -> QuerySet[Proof]:
     )
 
 
-def _lookup(found: dict[int, set[int | None]], person_id: int) -> Callable[[], set[int | None]]:
-    return lambda: found.get(person_id, set())
-
-
 def review_list(user: Any, today: date | None = None) -> list[ReviewItem]:
     """Eingereichte Nachweise aktiver Vorlagen, die der Benutzer prüft; feste Zahl Abfragen."""
     scope = rights.ReviewScope.of(user)
@@ -447,7 +444,7 @@ def review_list(user: Any, today: date | None = None) -> list[ReviewItem]:
         loaded = audience.organizers_of(today or timezone.localdate(), {row.person_id for row in rows})
     items = []
     for row in rows:
-        if scope.allows(row.version.template, row.person_id, _lookup(loaded, row.person_id)):
+        if scope.allows(row.version.template, row.person_id, rights.organizers_in(loaded, row.person_id)):
             done = row.reviews.all()
             items.append(
                 ReviewItem(

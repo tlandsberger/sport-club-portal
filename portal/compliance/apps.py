@@ -9,10 +9,12 @@ class ComplianceConfig(AppConfig):
     def ready(self) -> None:
         from django.db.models.signals import post_delete
 
+        from portal.billing import services as billing
         from portal.core import scheduler
         from portal.events import services as event_services
+        from portal.events import trainers
 
-        from . import audience, catalog, declarations, proofs, status
+        from . import audience, catalog, declarations, hints, notices, proofs, status
         from .models import Kind, Proof
 
         catalog.register_usage(declarations.answered_versions)
@@ -21,6 +23,10 @@ class ComplianceConfig(AppConfig):
         status.register_answers(Kind.PROOF, proofs.answers)
         post_delete.connect(proofs.remove_file, sender=Proof)
         scheduler.register_daily(audience.record_activity)
+        scheduler.register_periodic(notices.daily)
+        scheduler.register_periodic(notices.weekly)
+        trainers.register_assign_hint(hints.assign_hint, hints.assign_hints)
+        billing.register_submit_hint(hints.missing)
 
         def export(person: object) -> dict[str, object]:
             given = declarations.export_person(person)

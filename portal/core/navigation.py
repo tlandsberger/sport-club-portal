@@ -143,6 +143,15 @@ def groups(context: Any) -> list[Group]:
     if can("can_manage_templates"):
         manage.items.append(
             Item(
+                "Übersicht Nachweise",
+                "bi-list-check",
+                "compliance_overview_start",
+                "Stand der Erklärungen und Nachweise der Übungsleiter.",
+                active=("compliance_overview",),
+            )
+        )
+        manage.items.append(
+            Item(
                 "Vorlagen",
                 "bi-file-earmark-text",
                 "compliance_start",

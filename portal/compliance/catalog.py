@@ -13,7 +13,7 @@ from portal.club.models import Department
 from portal.core import audit
 from portal.core.audit import Area
 
-from .models import Audience, Cycle, Feature, Kind, Template, TemplateVersion
+from .models import MAX_REMINDER_DAYS, Audience, Cycle, Feature, Kind, Template, TemplateVersion
 
 FIELDS = (
     "name",
@@ -92,6 +92,8 @@ def _clean(template: Template) -> None:
         template.validity_months, template.allows_attachment, template.four_eyes = None, False, False
     elif template.validity_months == 0:
         raise CatalogError("Die Gültigkeit ist mindestens ein Monat oder bleibt leer (unbefristet).")
+    if template.reminder_days is not None and template.reminder_days > MAX_REMINDER_DAYS:
+        raise CatalogError(f"Der Erinnerungsvorlauf ist höchstens {MAX_REMINDER_DAYS} Tage.")
     _check_audience(template)
 
 

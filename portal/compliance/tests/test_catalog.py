@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import pytest
+from django.db import IntegrityError, transaction
 from django.test import Client
 from django.urls import reverse
 
 from portal.compliance import catalog, rights
+from portal.compliance.forms import TemplateForm
 from portal.compliance.models import Audience, Cycle, Feature, Kind, Template
 from portal.core.models import Area, AuditEntry
 
@@ -320,3 +322,14 @@ def test_post_without_right(client_for, turnen, user, status):
         assert client.post(url, post | {"confirmed": "1"}).status_code == status, url
     assert list(Template.objects.values_list("name", flat=True)) == ["Ehrenkodex"]
     assert list(template.versions.values_list("text", flat=True)) == ["Text"]
+
+
+def test_reminder_days_at_most_sixty():
+    data = {"kind": Kind.PROOF, "name": "Kurs", "audience": [Audience.TRAINERS], "reminder_days": 61}
+    with pytest.raises(catalog.CatalogError, match="60 Tage"):
+        catalog.create_template(None, data, None)
+    made = catalog.create_template(None, data | {"reminder_days": 60}, None)
+    form = TemplateForm({"name": "Kurs", "reminder_days": "61"}, department=None, template=made)
+    assert not form.is_valid() and "reminder_days" in form.errors
+    with pytest.raises(IntegrityError), transaction.atomic():
+        Template.objects.filter(pk=made.pk).update(reminder_days=61)

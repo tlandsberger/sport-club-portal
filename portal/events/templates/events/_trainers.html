@@ -41,6 +41,13 @@
   {% elif not trainers.no_functions %}
   <p class="text-base-content/70">Noch niemand eingeteilt.</p>
   {% endif %}
+  {% if trainers.hints %}
+  <div role="note" class="alert alert-soft alert-error text-sm"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+    <ul>
+      {% for person, missing in trainers.hints %}<li>{{ person.display_name }}: Es fehlt: {{ missing|join:", " }}</li>{% endfor %}
+    </ul>
+  </div>
+  {% endif %}
   {% if trainers.own_functions %}
   <div class="flex flex-wrap gap-2">
     {% for function in trainers.own_functions %}
