@@ -22,6 +22,7 @@ from django.views.decorators.http import require_POST
 from portal.billing import services as billing
 from portal.club.models import Department
 from portal.events import organizers, visibility
+from portal.events.models import GuestProfile
 from portal.people import rights as people_rights
 from portal.people.models import Person
 
@@ -416,6 +417,55 @@ def my_data_section(request: HttpRequest, person: Person) -> str | None:
         "own": person == people_rights.person_of(request.user),
     }
     return render_to_string("compliance/_my_consents.html", context, request)
+
+
+def guest_section(request: HttpRequest, profile: GuestProfile) -> str | None:
+    """Abschnitt „Einwilligungen“ auf der Gast-Seite (``events.guests.register_guest_page_section``)."""
+    items = consents.guest_consents(profile.person)
+    if not items:
+        return None
+    rows = [(item, catalog.current_version(item.entry.template)) for item in items]
+    context = {
+        "rows": rows,
+        "profile": profile,
+        "needs_guardian": consents.needs_guardian(profile.person),
+        "url": reverse("guest_page", args=[profile.token]),
+        "guardian_max": consents.GUARDIAN_MAX,
+    }
+    return render_to_string("compliance/_guest_consents.html", context, request)
+
+
+def guest_handle(request: HttpRequest, profile: GuestProfile) -> HttpResponse | None:
+    """POST des Abschnitts „Einwilligungen“ der Gast-Seite: einwilligen, ablehnen oder widerrufen. Vorlagen, die den
+    Gast nicht betreffen, gibt es für ihn nicht (404)."""
+    if request.POST.get("abschnitt") != "einwilligungen":
+        return None
+    number = request.POST.get("template", "")
+    if not (number.isascii() and number.isdigit()):
+        raise Http404
+    item = next(
+        (found for found in consents.guest_consents(profile.person) if found.entry.template.pk == int(number)), None
+    )
+    value = request.POST.get("granted")
+    # Nicht (mehr) abgefragt: nur der Widerruf einer geltenden Einwilligung.
+    if item is None or (item.retired and value == "1"):
+        raise Http404
+    if value not in ("0", "1"):
+        return HttpResponseBadRequest()
+    template = item.entry.template
+    version = request.POST.get("version", "")
+    read = int(version) if version.isascii() and version.isdigit() else 0
+    granted = item.entry.state == status.State.GRANTED
+    try:
+        consents.answer_as_guest(
+            profile, template, value == "1", request.POST.get("guardian_name", ""), read_version=read
+        )
+    except consents.ConsentError as problem:
+        messages.error(request, str(problem))
+    else:
+        verb = "erteilt" if value == "1" else "widerrufen" if granted else "abgelehnt"
+        messages.success(request, f"Einwilligung „{template}“ {verb}.")
+    return redirect(reverse("guest_page", args=[profile.token]) + "#einwilligungen")
 
 
 @login_required

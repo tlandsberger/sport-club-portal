@@ -4,7 +4,11 @@ Je Vorgang ein Eintrag (``ConsentRecord``), nie geändert. Stand ist der jüngst
 geändertem Inhalt oder einer späteren; ältere Einträge zählen dann nicht mehr (offen, „nicht eingewilligt“). Wer für
 eine Person antwortet, regelt dieselbe Regel wie bei Erklärungen (``declarations.answerers``). Ja und Ablehnung nur,
 solange sich die Vorlage an die Person richtet; eine geltende Einwilligung lässt sich immer widerrufen. Keine
-Bestätigung per Mail; das Protokoll nennt nie den Text der Vorlage."""
+Bestätigung per Mail; das Protokoll nennt nie den Text der Vorlage.
+
+Gäste (ohne Benutzer) antworten auf ihrer Gast-Seite (``guest_consents``, ``answer_as_guest``): nur Vorlagen mit der
+Zielgruppe Gäste, volljährig per Klick, minderjährig oder ohne Geburtsdatum nur mit dem Namen der
+erziehungsberechtigten Person."""
 
 from __future__ import annotations
 
@@ -20,11 +24,17 @@ from django.utils import timezone
 
 from portal.core import audit
 from portal.core.audit import Area
+from portal.events import guests
+from portal.events.models import GuestProfile
 from portal.people import rights as people_rights
+from portal.people import services as people
 from portal.people.models import Person
 
-from . import catalog, declarations, rights, status
-from .models import Channel, ConsentRecord, Kind, Template, TemplateVersion
+from . import audience, catalog, declarations, rights, status
+from .models import Audience, Channel, ConsentRecord, Kind, Template, TemplateVersion
+
+GUARDIAN_MAX = 200
+GUARDIAN_SUFFIX = " (erziehungsberechtigt)"
 
 
 class ConsentError(Exception):
@@ -227,6 +237,89 @@ def record_paper(person: Person, template: Template, granted: bool, by: Any, giv
     return record
 
 
+# Gast-Seite
+
+
+def guest_consents(person: Person, today: date | None = None) -> list[MyConsent]:
+    """Einwilligungen für die Gast-Seite: Vorlagen mit Zielgruppe Gäste, die sich über die Rolle Gast an die Person
+    richten (Veranstalter ihrer Rollen Gast, beim Verein jeder), dazu geltende Einwilligungen solcher Vorlagen, die
+    nicht mehr über die Rolle Gast abgefragt werden – die lassen sich nur noch widerrufen (Ruling R3)."""
+    today = today or timezone.localdate()
+    items = my_consents(person, today)
+    if not items:
+        return []
+    groups = audience.groups([Audience.GUESTS], today, [person.pk])
+    found = []
+    for item in items:
+        template = item.entry.template
+        if Audience.GUESTS not in template.audience:
+            continue
+        if groups.includes(template, person.pk):
+            found.append(item)
+        elif item.entry.state == status.State.GRANTED:
+            found.append(MyConsent(item.entry, item.latest, retired=True))
+    return found
+
+
+def needs_guardian(person: Person) -> bool:
+    """Braucht die Antwort auf der Gast-Seite den Namen der erziehungsberechtigten Person (minderjährig oder ohne
+    Geburtsdatum)?"""
+    return not people.is_adult(person)
+
+
+def _guardian(person: Person, given: str) -> str:
+    if not needs_guardian(person):
+        return ""
+    name = (given or "").strip()
+    if not name:
+        raise ConsentError("Gib den Namen der erziehungsberechtigten Person an.")
+    if len(name) > GUARDIAN_MAX:
+        raise ConsentError(f"Der Name der erziehungsberechtigten Person darf höchstens {GUARDIAN_MAX} Zeichen haben.")
+    return name
+
+
+@transaction.atomic
+def answer_as_guest(
+    profile: GuestProfile, template: Template, granted: bool, guardian_name: str, *, read_version: int
+) -> ConsentRecord:
+    """Auf der Gast-Seite einwilligen oder ablehnen bzw. widerrufen (Weg „Gast-Seite“, ohne Benutzer). Nur solange
+    die Gast-Seite gilt und die Vorlage den Gast betrifft (``guest_consents``). Ist der gewünschte Stand schon
+    erreicht (doppelt abgeschickt), bleibt es beim bisherigen Eintrag. Der Name der erziehungsberechtigten Person
+    steht am Eintrag, nicht im Protokoll."""
+    person = profile.person
+    item = None
+    if guests.page_open(profile):
+        item = next((found for found in guest_consents(person) if found.entry.template.pk == template.pk), None)
+    if item is None:
+        raise ConsentError("Diese Einwilligung betrifft dich nicht.")
+    if granted and item.retired:
+        raise ConsentError("Diese Einwilligung wird nicht mehr abgefragt.")
+    guardian = _guardian(person, guardian_name)
+    version = catalog.current_version(template)
+    if version is None:  # pragma: no cover – gefragt wird nur, was eine Version hat
+        raise ConsentError("Die Vorlage hat noch keine Version.")
+    if read_version != version.number:
+        raise ConsentError("Es gibt inzwischen eine neue Version. Lies sie und entscheide dann.")
+    latest = current([person.pk], [template])[(person.pk, template.pk)]
+    if latest is not None and latest.granted == granted and latest.version_id == version.pk:
+        return latest
+    stands = latest is not None and latest.granted
+    # Passt ins Feld: bei langen Namen bleibt der Zusatz, der Name wird gekürzt (voll in ``guardian_name``).
+    signed = guardian[: GUARDIAN_MAX - len(GUARDIAN_SUFFIX)] + GUARDIAN_SUFFIX if guardian else str(person)
+    record = ConsentRecord.objects.create(
+        person=person,
+        version=version,
+        granted=granted,
+        recorded_at=timezone.now(),
+        recorded_by=None,
+        recorded_by_name=signed[:GUARDIAN_MAX],
+        channel=Channel.GUEST_PAGE,
+        guardian_name=guardian,
+    )
+    _log(record, stands, None)
+    return record
+
+
 def _log(record: ConsentRecord, stood: bool, by: Any) -> None:
     """Ein Nein nach gültigem Ja ist ein Widerruf, sonst eine Ablehnung."""
     if record.granted:
@@ -240,7 +333,8 @@ def _log(record: ConsentRecord, stood: bool, by: Any) -> None:
         Area.COMPLIANCE,
         action,
         f"{record.person}: Einwilligung „{version.template}“ (Version {version.number}) {verb}"
-        + (paper if record.channel == Channel.PAPER else ""),
+        + (paper if record.channel == Channel.PAPER else "")
+        + (" (auf der Gast-Seite)" if record.channel == Channel.GUEST_PAGE else ""),
         actor=by,
         person_id=record.person_id,
     )

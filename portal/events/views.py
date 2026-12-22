@@ -1743,6 +1743,9 @@ def guest_page(request: HttpRequest, token: str) -> HttpResponse:
             raise Http404
         return _guest_render(request, "events/guest_link_invalid.html", {"state": "portal"}, department=None)
     if request.method == "POST":
+        handled = guests.handle_page_section(request, profile)
+        if handled is not None:
+            return handled
         action = request.POST.get("action", "")
         try:
             if action == "confirm":
@@ -1782,6 +1785,7 @@ def guest_page(request: HttpRequest, token: str) -> HttpResponse:
         "further": [] if pending else guests.further_occurrences(profile),
         "can_edit": guests.can_edit_own(profile),
         "attachments": _attachment_items(attachments.guest_attachments(profile), "guest_attachment", profile.token),
+        "sections": guests.page_sections(request, profile),
     }
     return _guest_render(request, "events/guest_page.html", context, department=guests.page_department(profile))
 

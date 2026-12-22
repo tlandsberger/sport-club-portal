@@ -11,8 +11,8 @@ class ComplianceConfig(AppConfig):
 
         from portal.billing import services as billing
         from portal.core import scheduler
+        from portal.events import guests, trainers
         from portal.events import services as event_services
-        from portal.events import trainers
         from portal.people import demo as demo_data
         from portal.people import services as people
 
@@ -33,6 +33,7 @@ class ComplianceConfig(AppConfig):
         scheduler.register_periodic(notices.weekly)
         scheduler.register_periodic(notices.coming_of_age)
         people.register_my_data_section(views.my_data_section)
+        guests.register_guest_page_section(views.guest_section, views.guest_handle)
         trainers.register_assign_hint(hints.assign_hint, hints.assign_hints)
         billing.register_submit_hint(hints.missing)
         demo_data.register(demo.create, phase=demo.PHASE)
