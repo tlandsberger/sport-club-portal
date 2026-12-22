@@ -7,7 +7,7 @@ from django.http import HttpRequest
 from portal.core.admin import PortalAdmin, ReadOnlyAdmin
 
 from . import catalog
-from .models import Template, TemplateVersion, TrainerActivity
+from .models import Declaration, Template, TemplateVersion, TrainerActivity
 
 
 class TemplateAdminForm(forms.ModelForm):
@@ -68,3 +68,30 @@ class TrainerActivityAdmin(ReadOnlyAdmin):
     list_display = ("person", "last_active_on")
     search_fields = ("person__first_name", "person__last_name")
     readonly_fields = ("person", "last_active_on")
+
+
+@admin.register(Declaration)
+class DeclarationAdmin(ReadOnlyAdmin):
+    """Nur ansehen: Abgaben entstehen im Portal, ändern sich nie und werden nur dort gelöscht (``declarations``)."""
+
+    list_display = ("person", "version", "year", "channel", "given_at")
+    list_filter = ("channel", "year")
+    search_fields = ("person__first_name", "person__last_name", "version__template__name")
+    readonly_fields = (
+        "person",
+        "version",
+        "year",
+        "given_at",
+        "given_by",
+        "given_by_name",
+        "channel",
+        "recorded_by_name",
+    )
+
+    def has_delete_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        """Nie auf den Seiten der Erklärungen. Beim Löschen einer Person fragt Django dieselbe Methode; dort bleibt es
+        erlaubt, sonst ließe sich die Person nicht mehr löschen (Antworten hängen per CASCADE an ihr)."""
+        match = request.resolver_match
+        if match is None or (match.url_name or "").startswith("compliance_declaration_"):
+            return False
+        return super().has_delete_permission(request, obj)

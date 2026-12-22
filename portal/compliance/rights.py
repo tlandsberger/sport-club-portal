@@ -10,9 +10,10 @@ from django.utils import timezone
 
 from portal.club.models import Department
 from portal.people import rights
-from portal.people.models import RoleAssignment, RoleKind
+from portal.people.models import Person, RoleAssignment, RoleKind
 
 from . import audience
+from .models import Template
 
 
 def can_manage_templates(user: Any, department: Department | None) -> bool:
@@ -30,6 +31,20 @@ def sees_organizer(user: Any, department: Department | None) -> bool:
         return False
     organizers = audience.organizers_of(timezone.localdate(), [person.pk]).get(person.pk, set())
     return audience.is_among(organizers, department.pk if department else None)
+
+
+def can_record(user: Any, template: Template, person: Person) -> bool:
+    """Antworten der Person zur Vorlage auf Papier erfassen und löschen: wie Prüfen (Spec 5.5) nur Leiter, nie
+    Administratoren. Vereinsvorlagen: Vereinsleiter oder Leiter einer Abteilung, in der die Person Übungsleiter ist.
+    Eigene und vertretene Personen nach ``people.rights.can_approve`` (Vereinsvorlagen damit nie)."""
+    if template.department is not None:
+        return rights.can_approve(user, template.department, person)
+    if rights.can_approve(user, None, person):
+        return True
+    if rights.is_self_approval(user, person):
+        return False
+    organizers = audience.organizers_of(timezone.localdate(), [person.pk]).get(person.pk, set())
+    return rights.led_departments(user).filter(pk__in=[pk for pk in organizers if pk is not None]).exists()
 
 
 def manages_any_templates(user: Any) -> bool:

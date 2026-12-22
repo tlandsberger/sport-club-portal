@@ -71,6 +71,23 @@ def _demanding() -> QuerySet[Template]:
     ).select_related("department")
 
 
+def demands_from(persons: Callable[[], Collection[int]], kinds: Collection[str], today: date | None = None) -> bool:
+    """Verlangt eine Vorlage der Arten etwas von einer der Personen? Feste Zahl Abfragen; ``persons`` wird erst
+    aufgerufen, wenn es solche Vorlagen gibt (die Frage stellt jede Seite mit Menü)."""
+    wanted = [
+        template.department_id
+        for template in _demanding().filter(kind__in=kinds)
+        if Audience.TRAINERS in template.audience
+    ]
+    if not wanted:
+        return False
+    person_ids = persons()
+    if not person_ids:
+        return False
+    found = audience.organizers_of(today or timezone.localdate(), person_ids).values()
+    return any(audience.is_among(organizers, department) for organizers in found for department in wanted)
+
+
 def _entries(pairs: Sequence[tuple[Template, Person]], today: date) -> list[Entry]:
     """Stände zu den Paaren; je Antwortart ein Aufruf."""
     answers: dict[tuple[int, int], Answer] = {}
@@ -87,16 +104,27 @@ def _entries(pairs: Sequence[tuple[Template, Person]], today: date) -> list[Entr
     return entries
 
 
-def for_person(person: Person, today: date | None = None) -> list[Entry]:
-    """Alles, was von der Person verlangt wird, mit Stand; feste Zahl Abfragen."""
+def for_persons(persons: Sequence[Person], today: date | None = None) -> dict[int, list[Entry]]:
+    """Je Person alles, was von ihr verlangt wird, mit Stand; feste Zahl Abfragen."""
     today = today or timezone.localdate()
-    organizers = audience.organizers_of(today, [person.pk]).get(person.pk, set())
+    organizers = audience.organizers_of(today, [person.pk for person in persons])
+    templates = list(_demanding())
     pairs = [
         (template, person)
-        for template in _demanding()
-        if Audience.TRAINERS in template.audience and audience.is_among(organizers, template.department_id)
+        for person in persons
+        for template in templates
+        if Audience.TRAINERS in template.audience
+        and audience.is_among(organizers.get(person.pk, set()), template.department_id)
     ]
-    return _entries(pairs, today)
+    found: dict[int, list[Entry]] = {}
+    for entry in _entries(pairs, today):
+        found.setdefault(entry.person.pk, []).append(entry)
+    return found
+
+
+def for_person(person: Person, today: date | None = None) -> list[Entry]:
+    """Wie ``for_persons`` für eine Person."""
+    return for_persons([person], today).get(person.pk, [])
 
 
 def for_template(template: Template, today: date | None = None) -> list[Entry]:

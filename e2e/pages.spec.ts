@@ -123,6 +123,14 @@ async function eventAdminPages(page: Page): Promise<Entry[]> {
   ];
 }
 
+/** „Meine Nachweise“ und, sofern eine Erklärung der Abteilung angelegt ist, ihre Abgabeseite. */
+async function recordPages(page: Page): Promise<Entry[]> {
+  await page.goto("/nachweise/");
+  const link = page.getByRole("link", { name: /^Lesen und abgeben: Ehrenkodex/ });
+  const open = (await link.count()) > 0 ? [{ path: await hrefOf(link.first()), heading: "Ehrenkodex" }] : [];
+  return [{ path: "/nachweise/", heading: "Meine Nachweise" }, ...open];
+}
+
 /** Termine aus Sicht eines Übungsleiters: Übertragen, Austragen-Rückfrage, Meine Abrechnung, Tagesplan. */
 async function trainerPages(page: Page): Promise<Entry[]> {
   await page.goto("/termine/");
@@ -144,6 +152,7 @@ async function trainerPages(page: Page): Promise<Entry[]> {
     { path: claim, heading: /^Abrechnung / },
     { path: `/tagesplan/?tag=${day}`, heading: "Tagesplan" },
     { path: "/hilfe/uebungsleiter/", heading: "Übungsleiter" },
+    ...(await recordPages(page)),
   ];
 }
 

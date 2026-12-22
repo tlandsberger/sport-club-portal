@@ -10,7 +10,15 @@ class ComplianceConfig(AppConfig):
         from portal.core import scheduler
         from portal.events import services as event_services
 
-        from . import audience
+        from . import audience, catalog, declarations, status
+        from .models import Kind
 
+        catalog.register_usage(declarations.answered_versions)
+        status.register_answers(Kind.DECLARATION, declarations.answers)
         scheduler.register_daily(audience.record_activity)
-        event_services.register_export("Erklärungen und Nachweise", audience.export_person)
+
+        def export(person: object) -> dict[str, object]:
+            given = declarations.export_person(person)
+            return audience.export_person(person) | ({"Erklärungen": given} if given else {})
+
+        event_services.register_export("Erklärungen und Nachweise", export)

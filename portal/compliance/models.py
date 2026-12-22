@@ -97,6 +97,12 @@ class Template(models.Model):
         return self.name
 
 
+class Channel(models.TextChoices):
+    PORTAL = "portal", "im Portal"
+    PAPER = "paper", "auf Papier"
+    GUEST_PAGE = "guest_page", "auf der Gast-Seite"
+
+
 class TemplateVersion(models.Model):
     """Text einer Vorlage. Mit mindestens einer Antwort unveränderlich und nicht löschbar (``catalog``)."""
 
@@ -122,3 +128,47 @@ class TemplateVersion(models.Model):
 
     def __str__(self) -> str:
         return f"{self.template} – Version {self.number}"
+
+
+class Declaration(models.Model):
+    """Abgegebene Erklärung zu einer Version; nie geändert, nur durch Leiter gelöscht (``declarations``). Bei Papier
+    ist offen, wer unterschrieben hat, darum steht dort nur, wer sie erfasst hat."""
+
+    person = models.ForeignKey(
+        "people.Person", on_delete=models.CASCADE, related_name="declarations", verbose_name="Person"
+    )
+    version = models.ForeignKey(
+        TemplateVersion, on_delete=models.PROTECT, related_name="declarations", verbose_name="Version"
+    )
+    year = models.PositiveSmallIntegerField("Bezugsjahr", null=True, blank=True)
+    given_at = models.DateTimeField("Abgegeben am")
+    given_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        verbose_name="Abgegeben von",
+    )
+    given_by_name = models.CharField("Abgegeben von (Name)", max_length=200, blank=True)
+    channel = models.CharField("Weg", max_length=20, choices=Channel, default=Channel.PORTAL)
+    recorded_by_name = models.CharField("Erfasst von (Name)", max_length=200, blank=True)
+
+    class Meta:
+        ordering = ["-given_at", "-pk"]
+        verbose_name = "Erklärung"
+        verbose_name_plural = "Erklärungen"
+        # Je Version und Bezugsjahr einmal; „einmalig“ hat kein Jahr, und NULL zählt in SQLite nicht als gleich.
+        constraints = [
+            models.UniqueConstraint(
+                fields=["person", "version"], condition=Q(year__isnull=True), name="unique_declaration_once"
+            ),
+            models.UniqueConstraint(
+                fields=["person", "version", "year"],
+                condition=Q(year__isnull=False),
+                name="unique_declaration_year",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.person} – {self.version}"

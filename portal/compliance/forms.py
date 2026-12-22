@@ -65,6 +65,12 @@ class TemplateForm(forms.Form):
                     del self.fields[name]
 
 
+class PaperForm(forms.Form):
+    given_on = forms.DateField(
+        label="Unterschrieben am", widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")
+    )
+
+
 class VersionForm(forms.Form):
     text = forms.CharField(label="Text", widget=forms.Textarea(attrs={"rows": 12}))
     content_changed = forms.BooleanField(label="Inhalt geändert – alle müssen neu antworten", required=False)

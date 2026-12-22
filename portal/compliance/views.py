@@ -1,4 +1,5 @@
-"""Seiten „Vorlagen“ je Veranstalter (Spec 5.1). Rechte über ``rights``, Änderungen über ``catalog``."""
+"""Seiten „Vorlagen“ je Veranstalter (Spec 5.1), „Meine Nachweise“ und Erklärungen (Spec 5.3, 5.6). Rechte über
+``rights`` und ``declarations``, Änderungen über ``catalog`` und ``declarations``."""
 
 from __future__ import annotations
 
@@ -11,14 +12,18 @@ from django.db.models import Max
 from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from portal.billing import services as billing
 from portal.club.models import Department
-from portal.events import organizers
+from portal.events import organizers, visibility
+from portal.people import rights as people_rights
+from portal.people.models import Person
 
-from . import catalog, rights
-from .forms import TemplateForm, VersionForm
-from .models import Template, TemplateVersion
+from . import catalog, declarations, rights, status
+from .forms import PaperForm, TemplateForm, VersionForm
+from .models import Declaration, Feature, Kind, Template, TemplateVersion
 
 
 def _require(request: HttpRequest, department: Department | None) -> None:
@@ -195,4 +200,125 @@ def version_delete(request: HttpRequest, pk: int, number: int) -> HttpResponse:
         messages.error(request, str(problem))
     else:
         messages.success(request, f"Version {number} gelöscht.")
+    return redirect(url)
+
+
+# Meine Nachweise und Erklärungen
+
+
+def _visible_person(request: HttpRequest, template: Template, person: Person) -> None:
+    """404 für alle, die die Person weder sehen noch für sie erfassen dürfen."""
+    user = request.user
+    if not (
+        person in visibility.own_persons(user)
+        or people_rights.can_view_person(user, person)
+        or rights.can_record(user, template, person)
+    ):
+        raise Http404
+
+
+def _declaration_target(request: HttpRequest, template_pk: int, person_pk: int) -> tuple[Template, Person]:
+    template = get_object_or_404(Template.objects.select_related("department"), pk=template_pk, kind=Kind.DECLARATION)
+    person = get_object_or_404(Person, pk=person_pk)
+    _visible_person(request, template, person)
+    return template, person
+
+
+@login_required
+def my_records(request: HttpRequest) -> HttpResponse:
+    persons = declarations.my_records(request.user)
+    own = people_rights.person_of(request.user)
+    return render(request, "compliance/my_records.html", {"persons": persons, "own": own})
+
+
+@login_required
+def declaration(request: HttpRequest, template_pk: int, person_pk: int) -> HttpResponse:
+    """Text lesen und abgeben; nach der Abgabe die abgegebene Version."""
+    template, person = _declaration_target(request, template_pk, person_pk)
+    entry = declarations.entry_for(person, template)
+    # Eine Abgabe bleibt einsehbar, auch wenn die Erklärung nicht mehr verlangt wird.
+    latest = (
+        Declaration.objects.filter(person=person, version__template=template)
+        .select_related("version")
+        .order_by("-version__number", "-given_at", "-pk")
+        .first()
+    )
+    if entry is None and (latest is None or request.method == "POST"):
+        raise Http404
+    if not declarations.can_answer(request.user, person):
+        raise PermissionDenied
+    if request.method == "POST":
+        number = request.POST.get("version", "")
+        read = int(number) if number.isascii() and number.isdigit() else 0
+        try:
+            declarations.give(person, template, request.user, read_version=read)
+        except declarations.DeclarationError as problem:
+            messages.error(request, str(problem))
+        else:
+            messages.success(request, f"Erklärung „{template}“ abgegeben.")
+        return redirect("compliance_declaration", template_pk, person_pk)
+    given = latest if entry is None else entry.answer if entry.state == status.State.VALID else None
+    context: dict[str, Any] = {
+        "template": template,
+        "person": person,
+        "given": given,
+        "demanded": entry is not None,
+        "version": given.version if given else catalog.current_version(template),
+        "year": given.year if given and given.year else timezone.localdate().year,
+    }
+    if template.feature == Feature.TRAINER_ALLOWANCE:
+        context["allowance"] = billing.allowance()
+        context["year_total"] = billing.year_total(person, context["year"])
+    return render(request, "compliance/declaration.html", context)
+
+
+@login_required
+def declaration_paper(request: HttpRequest, template_pk: int, person_pk: int) -> HttpResponse:
+    """Für Leiter: auf Papier erfassen und falsche Einträge löschen."""
+    template, person = _declaration_target(request, template_pk, person_pk)
+    if not rights.can_record(request.user, template, person):
+        raise PermissionDenied
+    entry = declarations.entry_for(person, template)
+    rows = list(Declaration.objects.filter(person=person, version__template=template).select_related("version"))
+    if entry is None and not rows:
+        raise Http404
+    form = PaperForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        try:
+            declarations.record_paper(person, template, request.user, form.cleaned_data["given_on"])
+        except declarations.DeclarationError as problem:
+            form.add_error(None, str(problem))
+        else:
+            messages.success(request, f"Erklärung „{template}“ für {person} erfasst.")
+            return redirect("compliance_declaration_paper", template_pk, person_pk)
+    confirm = request.GET.get("loeschen", "")
+    return render(
+        request,
+        "compliance/declaration_paper.html",
+        {
+            "template": template,
+            "person": person,
+            "form": form if entry is not None else None,
+            "rows": rows,
+            "confirm": int(confirm) if confirm.isascii() and confirm.isdigit() else None,
+            "back_to_person": people_rights.can_view_person(request.user, person),
+        },
+    )
+
+
+@login_required
+@require_POST
+def declaration_delete(request: HttpRequest, pk: int) -> HttpResponse:
+    row = get_object_or_404(Declaration.objects.select_related("version__template__department", "person"), pk=pk)
+    template, person = row.version.template, row.person
+    _visible_person(request, template, person)
+    if not rights.can_record(request.user, template, person):
+        raise PermissionDenied
+    url = reverse("compliance_declaration_paper", args=[template.pk, person.pk])
+    if not request.POST.get("confirmed"):
+        return redirect(f"{url}?loeschen={row.pk}")
+    declarations.delete(row, request.user)
+    messages.success(request, f"Erklärung „{template}“ für {person} gelöscht.")
+    if declarations.entry_for(person, template) is None and not person.declarations.filter(version__template=template):
+        return redirect("home")
     return redirect(url)

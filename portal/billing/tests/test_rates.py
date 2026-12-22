@@ -266,7 +266,7 @@ def test_rate_page_has_bounded_queries(turnen, users, django_assert_max_num_quer
     with django_assert_max_num_queries(len(few.captured_queries)):
         response = client.get(page(turnen))
     assert response.status_code == 200 and len(response.context["rows"]) == 21
-    assert len(few.captured_queries) <= 45
+    assert len(few.captured_queries) <= 46
 
 
 def test_former_billable_function_with_rates_still_listed(turnen, users):

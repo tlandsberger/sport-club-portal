@@ -74,6 +74,16 @@ def groups(context: Any) -> list[Group]:
                 "Stunden bestätigen und abrechnen, für dich und vertretene Personen.",
             )
         )
+    if can("has_records"):
+        own.items.append(
+            Item(
+                "Meine Nachweise",
+                "bi-patch-check",
+                "compliance_my_records",
+                "Erklärungen abgeben, für dich und vertretene Personen.",
+                active=("compliance_declaration",),
+            )
+        )
     manage = Group("Verwaltung")
     if can("can_see_people"):
         manage.items.append(
