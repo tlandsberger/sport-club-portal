@@ -56,6 +56,10 @@ class Migration(migrations.Migration):
                     ),
                 ),
                 (
+                    "withdrawal",
+                    models.BooleanField(default=False, verbose_name="Widerruf"),
+                ),
+                (
                     "person",
                     models.ForeignKey(
                         on_delete=django.db.models.deletion.CASCADE,

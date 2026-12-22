@@ -174,6 +174,6 @@ def record_activity(today: date | None = None) -> None:
 
 
 def export_person(person: Any) -> dict[str, Any]:
-    """Teil „Erklärungen und Nachweise“ der Auskunft (``events.services.register_export``)."""
+    """Teil „Erklärungen, Nachweise und Einwilligungen“ der Auskunft (``events.services.register_export``)."""
     last = TrainerActivity.objects.filter(person=person).values_list("last_active_on", flat=True).first()
     return {"Zuletzt Übungsleiter am": last.isoformat() if last else None}

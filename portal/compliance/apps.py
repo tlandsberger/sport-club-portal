@@ -27,7 +27,7 @@ class ComplianceConfig(AppConfig):
         status.register_answers(Kind.CONSENT, consents.answers)
         post_delete.connect(proofs.remove_file, sender=Proof)
         scheduler.register_daily(audience.record_activity)
-        # Nach ``record_activity``: der Löschjob braucht den heute festgehaltenen letzten Tag (Ruling R5).
+        # Nach ``record_activity``: der Löschjob braucht den heute festgehaltenen letzten Tag.
         scheduler.register_daily(retention.daily)
         scheduler.register_periodic(notices.daily)
         scheduler.register_periodic(notices.weekly)
@@ -49,4 +49,4 @@ class ComplianceConfig(AppConfig):
                 | ({"Einwilligungen": consented} if consented else {})
             )
 
-        event_services.register_export("Erklärungen und Nachweise", export)
+        event_services.register_export("Erklärungen, Nachweise und Einwilligungen", export)

@@ -188,6 +188,12 @@ def current_version(template: Template) -> TemplateVersion | None:
     return template.versions.order_by("-number").first()
 
 
+def current_versions(templates: Iterable[Template]) -> dict[int, TemplateVersion]:
+    """Wie ``current_version`` je Vorlage, in einer Abfrage."""
+    rows = TemplateVersion.objects.filter(template__in=templates).order_by("number")
+    return {row.template_id: row for row in rows}
+
+
 def content_since(templates: Iterable[Template]) -> dict[int, int]:
     """Je Vorlage die Nummer der jüngsten Version mit geändertem Inhalt (die erste zählt immer); Antworten auf
     ältere Versionen gelten nicht mehr. Eine Abfrage."""

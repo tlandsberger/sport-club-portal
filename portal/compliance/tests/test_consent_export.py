@@ -17,7 +17,7 @@ pytestmark = pytest.mark.django_db
 
 
 def export(person):
-    return event_services.export_person(person)["Erklärungen und Nachweise"]
+    return event_services.export_person(person)["Erklärungen, Nachweise und Einwilligungen"]
 
 
 def test_export_lists_consent_history():

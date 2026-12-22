@@ -120,7 +120,7 @@ def test_overview_query_count(users, turnen, athletics):
     assert page() == few
 
 
-# Nicht mehr abgefragt (Ruling R6)
+# Nicht mehr abgefragt: die Leitung braucht weiter einen Weg zum Widerruf
 
 
 def retired_of(user, department, made):
@@ -151,7 +151,7 @@ def test_inactive_template_shows_only_standing_consents(users, turnen):
 
 
 def test_left_person_stays_visible_for_withdrawal(users, turnen, athletics):
-    """Nach dem Austritt sieht nur, wer heute noch Bezug und Recht hat (R4)."""
+    """Nach dem Austritt sieht nur, wer heute noch Bezug und Recht hat."""
     club = consent(None, [Audience.DEPARTMENT_MEMBERS], "Verein")
     own = consent(turnen, [Audience.DEPARTMENT_MEMBERS], "Turnfotos")
     person, user = grown(turnen, "Jana")

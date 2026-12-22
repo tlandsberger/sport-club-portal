@@ -153,7 +153,7 @@ def test_police_note_deleted_three_months_after_end(turnen):
 
 
 def test_unconfirmed_police_note_deleted_three_months_after_end(turnen):
-    """Ruling R18: auch ein eingereichter (ungeprüfter) Vermerk geht 3 Monate nach Tätigkeitsende."""
+    """Auch ein eingereichter (ungeprüfter) Vermerk geht 3 Monate nach Tätigkeitsende."""
     made = police()
     person = trainer(turnen)
     submitted = proof(person, made, status=ProofStatus.SUBMITTED, valid_until=date(2031, 1, 9))
@@ -209,7 +209,7 @@ def test_retention_uses_local_date(turnen, monkeypatch):
 
 
 def test_rejected_proof_three_years_after_rejection(turnen):
-    """Ruling R20: abgelehnt ⇒ 3 Jahre nach der Ablehnung, spätestens nach der Regel zum Tätigkeitsende."""
+    """Abgelehnt ⇒ 3 Jahre nach der Ablehnung, spätestens nach der Regel zum Tätigkeitsende."""
     made = proof_template(turnen)
     person = trainer(turnen)
     rejected = proof(

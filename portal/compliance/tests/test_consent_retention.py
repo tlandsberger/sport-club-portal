@@ -130,7 +130,7 @@ def test_consent_retention_uses_local_date_and_leap_day(monkeypatch):
 
 
 def test_withdrawal_stays_withdrawal_after_the_grant_is_deleted(monkeypatch):
-    """Ruling R10: Das gelöschte Ja macht aus dem Widerruf keine Ablehnung."""
+    """Das gelöschte Ja macht aus dem Widerruf keine Ablehnung."""
     now = [moment(date(2026, 3, 15))]
     monkeypatch.setattr(timezone, "now", lambda: now[0])
     made = consent()

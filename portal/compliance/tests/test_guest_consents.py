@@ -234,3 +234,61 @@ def test_guest_consent_audited(turnen):
     ]
     assert "Gast-Seite" in rows[0].summary and "widerrufen" in rows[1].summary
     assert all("Gerda" not in row.summary for row in rows)
+
+
+@pytest.mark.parametrize("granted", ["1", "0"])
+def test_guest_double_submit_says_already_stored(turnen, granted):
+    photos = consent(turnen)
+    profile = guest(turnen, birth=born(30))
+    post(profile, photos, "1")
+    if granted == "0":
+        post(profile, photos, "0")
+    before = records(profile).count()
+
+    content = post(profile, photos, granted).content.decode()
+
+    assert "Einwilligung „Fotos“ ist schon so gespeichert." in content
+    assert "Einwilligung „Fotos“ erteilt." not in content and "Einwilligung „Fotos“ abgelehnt." not in content
+    assert records(profile).count() == before
+
+
+def test_guest_can_revoke_with_outdated_version(turnen):
+    photos = consent(turnen)
+    profile = guest(turnen, birth=born(30))
+    post(profile, photos, "1")
+    catalog.add_version(photos, "Tippfehler behoben", False, None)
+
+    content = post(profile, photos, "0", version=1).content.decode()
+
+    assert "Einwilligung „Fotos“ widerrufen." in content
+    latest = records(profile).latest("pk")
+    assert (latest.granted, latest.version.number) == (False, 2)
+
+
+def test_guest_template_of_deactivated_department_only_for_withdrawal(turnen, athletics):
+    granted = consent(turnen, name="Fotos Turnen")
+    consent(turnen, name="Video Turnen")
+    profile = guest(turnen, birth=born(30))
+    f.role(profile.person, RoleKind.GUEST, athletics)
+    post(profile, granted, "1")
+    turnen.is_active = False
+    turnen.save()
+
+    html = Client().get(page(profile)).content.decode()
+
+    assert "Fotos Turnen" in html and "Widerrufen" in html and "Einwilligen" not in html
+    assert "Video Turnen" not in html
+    post(profile, granted, "0")
+    assert [row.granted for row in records(profile).order_by("pk")] == [True, False]
+    assert "Fotos Turnen" not in Client().get(page(profile)).content.decode()
+
+
+def test_guest_of_two_organizers_sees_both_templates(turnen, athletics):
+    consent(turnen, name="Fotos Turnen")
+    consent(athletics, name="Fotos Leichtathletik")
+    profile = guest(turnen, birth=born(30))
+    f.role(profile.person, RoleKind.GUEST, athletics)
+
+    html = Client().get(page(profile)).content.decode()
+
+    assert "Fotos Turnen" in html and "Fotos Leichtathletik" in html

@@ -36,7 +36,17 @@ from .forms import (
     TemplateForm,
     VersionForm,
 )
-from .models import Audience, Declaration, Feature, Kind, Proof, ProofStatus, Template, TemplateVersion
+from .models import (
+    Audience,
+    ConsentRecord,
+    Declaration,
+    Feature,
+    Kind,
+    Proof,
+    ProofStatus,
+    Template,
+    TemplateVersion,
+)
 
 
 def _require(request: HttpRequest, department: Department | None) -> None:
@@ -427,12 +437,21 @@ def my_data_section(request: HttpRequest, person: Person) -> str | None:
     return render_to_string("compliance/_my_consents.html", context, request)
 
 
+def _answered(template: Template, record: ConsentRecord) -> str:
+    """Meldung nach dem Antworten, aus dem Ergebnis statt aus dem Stand davor."""
+    if record.unchanged:
+        return f"Einwilligung „{template}“ ist schon so gespeichert."
+    verb = "erteilt" if record.granted else "widerrufen" if record.withdrawal else "abgelehnt"
+    return f"Einwilligung „{template}“ {verb}."
+
+
 def guest_section(request: HttpRequest, profile: GuestProfile) -> str | None:
     """Abschnitt „Einwilligungen“ auf der Gast-Seite (``events.guests.register_guest_page_section``)."""
     items = consents.guest_consents(profile.person)
     if not items:
         return None
-    rows = [(item, catalog.current_version(item.entry.template)) for item in items]
+    versions = catalog.current_versions([item.entry.template for item in items])
+    rows = [(item, versions[item.entry.template.pk]) for item in items]
     context = {
         "rows": rows,
         "profile": profile,
@@ -463,16 +482,14 @@ def guest_handle(request: HttpRequest, profile: GuestProfile) -> HttpResponse | 
     template = item.entry.template
     version = request.POST.get("version", "")
     read = int(version) if version.isascii() and version.isdigit() else 0
-    granted = item.entry.state == status.State.GRANTED
     try:
-        consents.answer_as_guest(
+        record = consents.answer_as_guest(
             profile, template, value == "1", request.POST.get("guardian_name", ""), read_version=read
         )
     except consents.ConsentError as problem:
         messages.error(request, str(problem))
     else:
-        verb = "erteilt" if value == "1" else "widerrufen" if granted else "abgelehnt"
-        messages.success(request, f"Einwilligung „{template}“ {verb}.")
+        messages.success(request, _answered(template, record))
     return redirect(reverse("guest_page", args=[profile.token]) + "#einwilligungen")
 
 
@@ -484,9 +501,7 @@ def consent(request: HttpRequest, person_pk: int, template_pk: int) -> HttpRespo
     person = get_object_or_404(Person, pk=person_pk)
     allowed = consents.can_answer(request.user, person)
     if not allowed and person not in visibility.own_persons(request.user):
-        if people_rights.can_view_person(request.user, person) or rights.can_record_consent(
-            request.user, template, person
-        ):
+        if people_rights.can_view_person(request.user, person):
             raise PermissionDenied
         raise Http404
     items = consents.my_consents(person)
@@ -511,12 +526,11 @@ def consent(request: HttpRequest, person_pk: int, template_pk: int) -> HttpRespo
         if value == "0" and granted and not request.POST.get("confirmed"):
             return redirect(f"{url}?widerrufen=1")
         try:
-            consents.answer(person, template, value == "1", request.user, read_version=read)
+            record = consents.answer(person, template, value == "1", request.user, read_version=read)
         except consents.ConsentError as problem:
             messages.error(request, str(problem))
         else:
-            verb = "erteilt" if value == "1" else "widerrufen" if granted else "abgelehnt"
-            messages.success(request, f"Einwilligung „{template}“ {verb}.")
+            messages.success(request, _answered(template, record))
         return redirect(url)
     version = catalog.current_version(template) if item is not None else rows[0].record.version
     return render(
@@ -577,7 +591,8 @@ def consent_paper(request: HttpRequest, template_pk: int, person_pk: int) -> Htt
             except consents.ConsentError as problem:
                 form.add_error(None, str(problem))
             else:
-                messages.success(request, f"Einwilligung „{template}“ für {person} erfasst{record.standing_note}.")
+                done = "ist schon so gespeichert" if record.unchanged else f"erfasst{record.standing_note}"
+                messages.success(request, f"Einwilligung „{template}“ für {person} {done}.")
                 return redirect(url)
     return render(
         request,
@@ -686,7 +701,7 @@ def proof_detail(request: HttpRequest, pk: int) -> HttpResponse:
     reviews, needed = proofs.review_state(row)
     mine = any(review.reviewer_id == request.user.pk for review in row.reviews.all())
     police = proofs.is_police(template)
-    # Wer schon geprüft hat, schließt nur ab, wenn die Prüfungen inzwischen reichen (ablehnen nie, Ruling R13).
+    # Wer schon geprüft hat, schließt nur ab, wenn die Prüfungen inzwischen reichen (Ablehnen braucht keine).
     can_act = reviewer and row.status == ProofStatus.SUBMITTED and (not mine or reviews >= needed)
     return render(
         request,

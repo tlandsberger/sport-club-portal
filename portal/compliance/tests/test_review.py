@@ -369,7 +369,7 @@ def test_first_reviewer_finishes_after_four_eyes_switched_off(turnen):
     assert "Du hast schon geprüft." not in listed
     detail = client.get(reverse("compliance_proof_detail", args=[proof.pk])).content.decode()
     assert 'id="accept-form"' in detail
-    assert reverse("compliance_proof_reject", args=[proof.pk]) not in detail  # Ruling R13
+    assert reverse("compliance_proof_reject", args=[proof.pk]) not in detail  # Ablehnen braucht keine zweite Person
     with pytest.raises(proofs.ProofError, match="schon geprüft"):
         proofs.reject(proof, head, "Doch nicht.")
     proofs.accept(proof, head)

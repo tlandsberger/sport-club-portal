@@ -4,8 +4,10 @@
 - Andere Erklärungen: 3 Jahre nach Ende der Tätigkeit oder nach Ablösung durch eine neuere Abgabe derselben Person
   zur selben Vorlage.
 - Nachweise: angenommen mit Ablauf 3 Jahre nach „gültig bis“; unbefristet oder nie angenommen 3 Jahre nach Ende der
-  Tätigkeit; abgelehnte zusätzlich 3 Jahre nach der Ablehnung, je nachdem, was eher eintritt (Ruling R20).
-- Führungszeugnis (jeder Stand, Ruling R18): 3 Monate nach Ende der Tätigkeit; wer wieder Übungsleiter ist, behält
+  Tätigkeit; abgelehnte zusätzlich 3 Jahre nach der Ablehnung, je nachdem, was eher eintritt (ein abgelehnter
+  Nachweis belegt nichts und wird nicht länger gebraucht).
+- Führungszeugnis (jeder Stand, auch ungeprüft – der Vermerk ist besonders
+  schutzwürdig): 3 Monate nach Ende der Tätigkeit; wer wieder Übungsleiter ist, behält
   ihn.
 - Einwilligungen: abgelöste Einträge (es gibt einen jüngeren der Person zur selben Vorlage, auch ein Widerruf) 3 Jahre
   nach dessen Zeitpunkt. Der jüngste Eintrag und der geltende Stand bleiben, solange die Person existiert.

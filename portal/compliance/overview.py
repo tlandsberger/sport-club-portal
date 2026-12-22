@@ -50,10 +50,10 @@ class Row:
 
 def rows(user: Any, department: Department | None, today: date | None = None) -> list[Row]:
     """Aktive Vorlagen des Veranstalters nach Art und Namen, Einwilligungen zuletzt; bei Abteilungen danach die
-    Vereinsvorlagen, begrenzt auf die Personen der Abteilung (Ruling R14): bei Erklärungen und Nachweisen auf deren
-    Übungsleiter, bei Einwilligungen auf Übungsleiter, Mitglieder und Gäste. Geltende Einwilligungen, die nicht mehr
-    abgefragt werden, stehen je Vorlage gesondert (``Row.retired``, Ruling R6); inaktive Vorlagen erscheinen nur mit
-    solchen. Feste Zahl Abfragen."""
+    Vereinsvorlagen, begrenzt auf die Personen der Abteilung (mehr geht sie nichts an): bei Erklärungen und Nachweisen
+    auf deren Übungsleiter, bei Einwilligungen auf Übungsleiter, Mitglieder und Gäste. Geltende Einwilligungen, die
+    nicht mehr abgefragt werden, stehen je Vorlage gesondert (``Row.retired``), sonst hätte die Leitung keinen Weg zum
+    Widerruf; inaktive Vorlagen erscheinen nur mit solchen. Feste Zahl Abfragen."""
     today = today or timezone.localdate()
     wanted = Q(department=department)
     if department is not None:
@@ -143,7 +143,7 @@ def _consent_lines(
 
     if not gone:
         return
-    # Nur wer heute Bezug und Recht hat, sieht die Person noch (Ruling R4).
+    # Nur wer heute Bezug und Recht hat, sieht die Person noch (Ausgetretene verschwinden für die übrigen).
     persons = Person.objects.filter(pk__in={person_id for _, person_id in gone})
     for person in persons:
         for template in templates:

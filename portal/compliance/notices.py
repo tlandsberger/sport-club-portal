@@ -16,7 +16,8 @@ Empfänger sind die, die für die Person antworten (``declarations.answerers``),
 
 Schlüssel je Anlass, damit nichts doppelt rausgeht; die verschickten werden vorab geladen (feste Zahl Abfragen).
 Verschickte Schlüssel werden nach 90 Tagen aufgeräumt: Einmalige Anlässe müssen deshalb vorher enden (Vorlauf
-höchstens ``MAX_REMINDER_DAYS``, neue Fassung nur ``VERSION_DAYS`` lang; Ruling R17).
+höchstens ``MAX_REMINDER_DAYS``, neue Fassung nur ``VERSION_DAYS`` lang), sonst ginge die
+Nachricht nach dem Aufräumen erneut raus.
 """
 
 from __future__ import annotations
@@ -69,7 +70,7 @@ def _branding() -> Callable[[Department | None], str]:
 
 
 def proof_rejected(proof: Proof) -> None:
-    """Nach dem Commit an die Antwortberechtigten (Ruling R10)."""
+    """Nach dem Commit an die Antwortberechtigten, damit sie einen neuen Nachweis einreichen können."""
     pk, person, template = proof.pk, proof.person, proof.version.template
     department = template.department
 
@@ -205,8 +206,9 @@ def _remind(local: datetime) -> None:
 
 
 def _reopened(now: datetime) -> list[tuple[status.Entry, int]]:
-    """Offene Einwilligungen, die vor einer neuen Version mit geändertem Inhalt beantwortet waren (Ja oder Nein,
-    Ruling R8), je mit der ID dieser Version, solange sie jünger als ``VERSION_DAYS`` ist. Feste Zahl Abfragen."""
+    """Offene Einwilligungen, die vor einer neuen Version mit geändertem Inhalt beantwortet waren (Ja oder Nein;
+    wer nie geantwortet hat, bekommt nichts), je mit der ID dieser Version, solange sie jünger als ``VERSION_DAYS``
+    ist. Feste Zahl Abfragen."""
     changed = {
         version.template_id: version
         for version in TemplateVersion.objects.filter(

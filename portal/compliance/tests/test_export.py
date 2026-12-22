@@ -1,4 +1,4 @@
-"""Auskunft „Erklärungen und Nachweise“ (Spec 5.7, ``events.services.register_export``)."""
+"""Auskunft „Erklärungen, Nachweise und Einwilligungen“ (Spec 5.7, ``events.services.register_export``)."""
 
 from __future__ import annotations
 
@@ -43,7 +43,7 @@ def test_export_person_lists_records(turnen):
     Proof.objects.filter(pk=note.pk).update(reject_reason="Eintrag vorhanden")
     audience.record_activity()
 
-    part = event_services.export_person(person)["Erklärungen und Nachweise"]
+    part = event_services.export_person(person)["Erklärungen, Nachweise und Einwilligungen"]
     assert part["Zuletzt Übungsleiter am"] == timezone.localdate().isoformat()
     given = part["Erklärungen"][0]
     assert (given["Vorlage"], given["Version"], given["Bezugsjahr"], given["Weg"]) == (

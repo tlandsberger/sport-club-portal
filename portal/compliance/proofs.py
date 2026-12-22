@@ -144,7 +144,7 @@ def _check_upload(template: Template, upload: Any) -> str:
 
 
 def _require_none_pending(person: Person, template: Template) -> None:
-    """Höchstens ein ungeprüfter Nachweis je Person und Vorlage (Ruling R12)."""
+    """Höchstens ein ungeprüfter Nachweis je Person und Vorlage, damit klar ist, welcher geprüft wird."""
     if Proof.objects.filter(person=person, version__template=template, status=ProofStatus.SUBMITTED).exists():
         raise ProofError("Es liegt schon ein eingereichter Nachweis vor, der noch geprüft wird.")
 

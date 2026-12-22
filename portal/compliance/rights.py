@@ -170,7 +170,8 @@ def template_organizers(user: Any) -> list[Department | None]:
     return found
 
 
-# Personen mit Bezug zu einer Abteilung: als Übungsleiter, Mitglied oder Gast (Ruling R14).
+# Personen mit Bezug zu einer Abteilung: als Übungsleiter, Mitglied oder Gast – alle, die eine
+# Einwilligung betreffen kann.
 DEPARTMENT_RELATIONS = (Audience.TRAINERS, Audience.DEPARTMENT_MEMBERS, Audience.GUESTS)
 
 

@@ -284,19 +284,19 @@ def test_who_may_answer(users, child, turnen):
 def test_records_audited(users, child, turnen):
     made = consent(turnen, [Audience.DEPARTMENT_MEMBERS])
     parent = users["parent"]
-    consents.answer(child, made, True, parent, read_version=1)
     consents.answer(child, made, False, parent, read_version=1)
+    consents.answer(child, made, True, parent, read_version=1)
     consents.answer(child, made, False, parent, read_version=1)
     consents.record_paper(child, made, True, users["turnen_head"], timezone.localdate())
     rows = AuditEntry.objects.filter(action__startswith="consent_").order_by("pk")
     assert [(row.action, row.person_id) for row in rows] == [
-        ("consent_grant", child.pk),
         ("consent_decline", child.pk),
+        ("consent_grant", child.pk),
         ("consent_decline", child.pk),
         ("consent_grant", child.pk),
     ]
     summaries = [row.summary for row in rows]
-    assert "erteilt" in summaries[0] and "widerrufen" in summaries[1] and "abgelehnt" in summaries[2]
+    assert "abgelehnt" in summaries[0] and "erteilt" in summaries[1] and "widerrufen" in summaries[2]
     assert "Papier" in summaries[3] and "„Fotos“" in summaries[0]
     assert not any(TEXT in row.summary or TEXT in str(row.changes) for row in rows)
 

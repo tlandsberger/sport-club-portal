@@ -33,9 +33,9 @@ class DeclarationError(Exception):
 
 
 def answerers_of(person_ids: Collection[int]) -> dict[int, list[Any]]:
-    """Je Person die Benutzer, die für sie antworten (Ruling R6): der eigene aktive Benutzer, wenn die Person nicht
-    bekannt minderjährig ist (ohne Geburtsdatum zählt als nicht bekannt), sonst die aktiven Benutzer der Vertreter.
-    Feste Zahl Abfragen."""
+    """Je Person die Benutzer, die für sie antworten: der eigene aktive Benutzer, wenn die Person nicht bekannt
+    minderjährig ist (ohne Geburtsdatum zählt als nicht bekannt), sonst die aktiven Benutzer der Vertreter. Feste Zahl
+    Abfragen."""
 
     def active(person: Person) -> Any:
         user = getattr(person, "user", None)

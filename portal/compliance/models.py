@@ -282,6 +282,8 @@ class ConsentRecord(models.Model):
 
     # Nicht gespeichert: warum ein gerade nachgetragener Eintrag nicht der Stand ist (``consents.record_paper``).
     standing_note: str = ""
+    # Nicht gespeichert: Der Stand war schon erreicht, es ist kein neuer Eintrag entstanden (``consents``).
+    unchanged: bool = False
 
     class Meta:
         ordering = ["-recorded_at", "-pk"]

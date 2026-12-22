@@ -174,7 +174,7 @@ def test_outdated_version_is_refused(client, family):
     assert client.post(page_url(kid, photos), {"version": 2}).status_code == 400
 
 
-# Widerruf, auch wenn die Einwilligung nicht mehr abgefragt wird (Ruling R3)
+# Widerruf, auch wenn die Einwilligung nicht mehr abgefragt wird (so einfach wie die Erteilung)
 
 
 def deactivate_template(template, person, turnen):
@@ -275,11 +275,16 @@ def test_retired_consent_is_read_only_for_viewers(client, turnen, family):
     assert post(client, kid, photos, "0", confirmed="1").status_code == 403
 
 
-def test_second_no_is_a_decline(family):
-    _, parent_user, kid = family
+def test_second_no_is_a_decline(users, family):
+    """Schiebt sich ein älteres Nein auf Papier dazwischen, ist dieses der Widerruf und das spätere eine Ablehnung."""
+    _, _, kid = family
     photos = consent()
-    for granted in (True, False, False):
-        consents.answer(kid, photos, granted, parent_user, read_version=1)
+    version = catalog.current_version(photos)
+    version.created_at = timezone.now() - timedelta(days=30)
+    version.save(update_fields=["created_at"])
+    for granted, days in ((True, 20), (False, 5), (False, 10)):
+        day = timezone.localdate() - timedelta(days=days)
+        consents.record_paper(kid, photos, granted, users["club_head"], day)
     labels = [row.label for row in consents.history(kid, [photos])[photos.pk]]
     assert labels == ["abgelehnt", "widerrufen", "eingewilligt"]
 
@@ -333,3 +338,54 @@ def test_my_data_sections_register_once(client, family):
         assert "Zusatz-Abschnitt" not in my_data(client, parent).content.decode()
     finally:
         people.restore_my_data_sections(saved)
+
+
+# Doppelt abgeschickt, veraltete Version beim Widerruf, Sicht vor Recht
+
+
+def test_double_withdraw_stores_one_entry(client, family):
+    _parent, parent_user, kid = family
+    photos = consent()
+    login(client, parent_user)
+    post(client, kid, photos, "1")
+    post(client, kid, photos, "0", confirmed="1")
+    response = client.post(page_url(kid, photos), {"granted": "0", "version": 1, "confirmed": "1"}, follow=True)
+    content = response.content.decode()
+    assert "Einwilligung „Fotos“ ist schon so gespeichert." in content
+    assert "Einwilligung „Fotos“ abgelehnt." not in content
+    assert [row.granted for row in ConsentRecord.objects.order_by("pk")] == [True, False]
+    assert AuditEntry.objects.filter(action__startswith="consent_").count() == 2
+
+
+def test_double_grant_via_service_returns_existing_entry(family):
+    _parent, parent_user, kid = family
+    photos = consent()
+    first = consents.answer(kid, photos, True, parent_user, read_version=1)
+    assert not first.unchanged
+    again = consents.answer(kid, photos, True, parent_user, read_version=1)
+    assert again.pk == first.pk and again.unchanged
+    assert ConsentRecord.objects.count() == 1
+
+
+def test_withdraw_with_outdated_version(client, family):
+    """Widerrufen geht auch, wenn seit dem Laden der Seite eine neue Version dazukam."""
+    _parent, parent_user, kid = family
+    photos = consent()
+    login(client, parent_user)
+    post(client, kid, photos, "1")
+    catalog.add_version(photos, "Tippfehler behoben", False, None)
+    response = client.post(page_url(kid, photos), {"granted": "0", "version": 1, "confirmed": "1"}, follow=True)
+    content = response.content.decode()
+    assert "Einwilligung „Fotos“ widerrufen." in content and "neue Version" not in content
+    latest = ConsentRecord.objects.latest("pk")
+    assert (latest.granted, latest.version.number) == (False, 2)
+
+
+def test_consent_page_hides_foreign_persons_from_department_leaders(client, users, turnen, athletics):
+    """Wer die Person nicht sieht, erfährt nichts über sie, auch wenn er zur Vorlage Papier erfassen dürfte."""
+    own = consent(turnen, [Audience.DEPARTMENT_MEMBERS], "Turnen-Fotos")
+    foreign = f.member(athletics, first="Fremd", birth=born(30))
+    for name in ("turnen_head", "turnen_admin"):
+        login(client, users[name])
+        assert client.get(page_url(foreign, own)).status_code == 404
+        assert post(client, foreign, own, "1").status_code == 404

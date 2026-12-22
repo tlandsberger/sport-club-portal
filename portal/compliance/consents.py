@@ -4,7 +4,9 @@ Je Vorgang ein Eintrag (``ConsentRecord``); Antwort, Version und Zeitpunkt werde
 Widerruf (``withdrawal``) wird bei nachgetragenem Papier neu berechnet. Stand ist der jüngste Eintrag auf der jüngsten
 Version mit geändertem Inhalt oder einer späteren; ältere Einträge zählen dann nicht mehr (offen, „nicht eingewilligt“).
 Wer für eine Person antwortet, regelt dieselbe Regel wie bei Erklärungen (``declarations.answerers``). Ja und Ablehnung
-nur, solange sich die Vorlage an die Person richtet; eine geltende Einwilligung lässt sich immer widerrufen. Keine
+nur, solange sich die Vorlage an die Person richtet; eine geltende Einwilligung lässt sich immer widerrufen, auch von
+einer inzwischen veralteten Seite aus. Im Portal und auf der Gast-Seite entsteht kein weiterer Eintrag, wenn der
+gewünschte Stand schon erreicht ist, auf Papier nur dann nicht, wenn derselbe Zettel schon erfasst ist. Keine
 Bestätigung per Mail; das Protokoll nennt nie den Text der Vorlage. Gäste (ohne Benutzer) antworten auf ihrer Gast-Seite
 (``guest_consents``, ``answer_as_guest``): nur Vorlagen mit der Zielgruppe Gäste, volljährig per Klick, minderjährig
 oder ohne Geburtsdatum nur mit dem Namen der erziehungsberechtigten Person.
@@ -185,6 +187,15 @@ def my_consents(person: Person, today: date | None = None) -> list[MyConsent]:
 # Erteilen, ablehnen, widerrufen
 
 
+def _stored(latest: ConsentRecord | None, granted: bool, version: TemplateVersion) -> ConsentRecord | None:
+    """Der geltende Eintrag, wenn er zur Version schon dasselbe Ja oder Nein sagt (doppelt abgeschickt), markiert mit
+    ``unchanged``; sonst ``None``."""
+    if latest is None or latest.granted != granted or latest.version_id != version.pk:
+        return None
+    latest.unchanged = True
+    return latest
+
+
 def _classify(record: ConsentRecord) -> None:
     """``withdrawal`` für den neuen Eintrag und den direkt folgenden setzen (nachgetragenes Papier schiebt sich
     dazwischen): Widerruf ist ein Nein, dem unmittelbar ein Ja vorausgeht, das bis dahin galt. Betrachtet werden nur
@@ -209,8 +220,8 @@ def _classify(record: ConsentRecord) -> None:
 @transaction.atomic
 def answer(person: Person, template: Template, granted: bool, by: Any, *, read_version: int) -> ConsentRecord:
     """Im Portal einwilligen oder ablehnen bzw. widerrufen. ``read_version`` ist die angezeigte Nummer: Kam
-    inzwischen eine neue dazu, zählt die Antwort nicht. Ohne Recht 404, wenn der Benutzer die Person nicht sieht,
-    sonst 403."""
+    inzwischen eine neue dazu, zählt ein Ja nicht; ein Nein immer. Sagt der Stand schon dasselbe, kommt der
+    bisherige Eintrag zurück (``unchanged``). Ohne Recht 404, wenn der Benutzer die Person nicht sieht, sonst 403."""
     if not can_answer(by, person):
         if not people_rights.can_view_person(by, person):
             raise Http404
@@ -221,8 +232,11 @@ def answer(person: Person, template: Template, granted: bool, by: Any, *, read_v
     version = catalog.current_version(template)
     if version is None:  # pragma: no cover – gefragt wird nur, was eine Version hat
         raise ConsentError("Die Vorlage hat noch keine Version.")
-    if read_version != version.number:
+    if granted and read_version != version.number:
         raise ConsentError("Es gibt inzwischen eine neue Version. Lies sie und entscheide dann.")
+    latest = current([person.pk], [template])[(person.pk, template.pk)]
+    if stored := _stored(latest, granted, version):
+        return stored
     record = ConsentRecord.objects.create(
         person=person,
         version=version,
@@ -233,7 +247,7 @@ def answer(person: Person, template: Template, granted: bool, by: Any, *, read_v
         channel=Channel.PORTAL,
     )
     _classify(record)
-    _log(record, stands, by)
+    _log(record, by)
     return record
 
 
@@ -241,18 +255,24 @@ def answer(person: Person, template: Template, granted: bool, by: Any, *, read_v
 def record_paper(person: Person, template: Template, granted: bool, by: Any, given_on: date) -> ConsentRecord:
     """Auf Papier erteilte oder widerrufene Einwilligung nachtragen. Sie gilt für die Version, die am Tag der
     Unterschrift aktuell war (älter als das Portal: die erste); vor einem späteren geänderten Inhalt zählt sie
-    nicht mehr. Zeitpunkt ist der Tag der Unterschrift, bei heute der Moment der Erfassung. Wird der Eintrag nicht
-    der Stand, steht der Grund in ``standing_note`` (nicht gespeichert)."""
+    nicht mehr. Zeitpunkt ist der Tag der Unterschrift, bei heute der Moment der Erfassung. Ist derselbe Zettel
+    schon erfasst (Person, Version, Ja oder Nein, Tag der Unterschrift), kommt dieser Eintrag zurück (``unchanged``).
+    Am Stand allein lässt sich das nicht erkennen: Eine jüngere Unterschrift muss erhalten bleiben, auch wenn ein
+    älterer Zettel erst danach nachgetragen wird. Wird der Eintrag nicht der Stand, steht der Grund in
+    ``standing_note`` (nicht gespeichert)."""
     if not rights.can_record_consent(by, template, person):
         raise PermissionDenied
     today = timezone.localdate()
     if given_on > today:
         raise ConsentError("Das Datum liegt in der Zukunft.")
-    stands = _stands(person, template)
-    if granted or not stands:
+    if granted or not _stands(person, template):
         _asked(person, template, today)
     versions = list(template.versions.order_by("number"))
     version = next((v for v in reversed(versions) if timezone.localtime(v.created_at).date() <= given_on), versions[0])
+    slips = ConsentRecord.objects.filter(person=person, version=version, granted=granted, channel=Channel.PAPER)
+    if stored := slips.select_related("version").filter(recorded_at__date=given_on).first():
+        stored.unchanged = True
+        return stored
     moment = timezone.now() if given_on == today else timezone.make_aware(datetime.combine(given_on, time(12)))
     record = ConsentRecord.objects.create(
         person=person,
@@ -265,8 +285,7 @@ def record_paper(person: Person, template: Template, granted: bool, by: Any, giv
     )
     _classify(record)
     record.standing_note = _standing_note(record)
-    # Widerrufen ist nur etwas, wenn der neue Eintrag der Stand wird.
-    _log(record, stands and not record.standing_note, by, record.standing_note)
+    _log(record, by, record.standing_note)
     return record
 
 
@@ -287,7 +306,8 @@ def _standing_note(record: ConsentRecord) -> str:
 def guest_consents(person: Person, today: date | None = None) -> list[MyConsent]:
     """Einwilligungen für die Gast-Seite: Vorlagen mit Zielgruppe Gäste, die sich über die Rolle Gast an die Person
     richten (Veranstalter ihrer Rollen Gast, beim Verein jeder), dazu geltende Einwilligungen solcher Vorlagen, die
-    nicht mehr über die Rolle Gast abgefragt werden – die lassen sich nur noch widerrufen (Ruling R3)."""
+    nicht mehr über die Rolle Gast abgefragt werden – die lassen sich nur noch widerrufen, denn ein Widerruf muss so
+    einfach sein wie die Erteilung."""
     today = today or timezone.localdate()
     items = my_consents(person, today)
     if not items:
@@ -329,7 +349,7 @@ def answer_as_guest(
     """Auf der Gast-Seite einwilligen oder ablehnen bzw. widerrufen (Weg „Gast-Seite“, ohne Benutzer). Nur solange
     die Gast-Seite gilt und die Vorlage den Gast betrifft (``guest_consents``). Ist der gewünschte Stand schon
     erreicht (doppelt abgeschickt), bleibt es beim bisherigen Eintrag. Der Name der erziehungsberechtigten Person
-    steht am Eintrag, nicht im Protokoll."""
+    steht am Eintrag, nicht im Protokoll. Die Version muss nur bei einem Ja die aktuelle sein."""
     person = profile.person
     item = None
     if guests.page_open(profile):
@@ -342,12 +362,11 @@ def answer_as_guest(
     version = catalog.current_version(template)
     if version is None:  # pragma: no cover – gefragt wird nur, was eine Version hat
         raise ConsentError("Die Vorlage hat noch keine Version.")
-    if read_version != version.number:
+    if granted and read_version != version.number:
         raise ConsentError("Es gibt inzwischen eine neue Version. Lies sie und entscheide dann.")
     latest = current([person.pk], [template])[(person.pk, template.pk)]
-    if latest is not None and latest.granted == granted and latest.version_id == version.pk:
-        return latest
-    stands = latest is not None and latest.granted
+    if stored := _stored(latest, granted, version):
+        return stored
     # Passt ins Feld: bei langen Namen bleibt der Zusatz, der Name wird gekürzt (voll in ``guardian_name``).
     signed = guardian[: GUARDIAN_MAX - len(GUARDIAN_SUFFIX)] + GUARDIAN_SUFFIX if guardian else str(person)
     record = ConsentRecord.objects.create(
@@ -361,17 +380,17 @@ def answer_as_guest(
         guardian_name=guardian,
     )
     _classify(record)
-    _log(record, stands, None)
+    _log(record, None)
     return record
 
 
-def _log(record: ConsentRecord, stood: bool, by: Any, note: str = "") -> None:
-    """Ein Nein nach gültigem Ja ist ein Widerruf, sonst eine Ablehnung."""
+def _log(record: ConsentRecord, by: Any, note: str = "") -> None:
+    """Widerruf oder Ablehnung wie im Verlauf: nach ``withdrawal`` des Eintrags (``_classify``)."""
     if record.granted:
         action, verb = "consent_grant", "erteilt"
     else:
         action = "consent_decline"
-        verb = "widerrufen" if stood else "abgelehnt"
+        verb = "widerrufen" if record.withdrawal else "abgelehnt"
     version = record.version
     paper = f" (auf Papier erfasst, unterschrieben am {timezone.localtime(record.recorded_at):%d.%m.%Y})"
     audit.log(

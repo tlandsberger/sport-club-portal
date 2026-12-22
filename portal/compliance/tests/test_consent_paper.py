@@ -1,4 +1,4 @@
-"""Einwilligung und Widerruf auf Papier erfassen (Spec 5.4, Ruling R1)."""
+"""Einwilligung und Widerruf auf Papier erfassen (Spec 5.4: Leiter und Administratoren, es ist keine Freigabe)."""
 
 from __future__ import annotations
 
@@ -184,3 +184,68 @@ def test_decline_after_content_change_is_no_withdrawal(users, turnen):
     catalog.add_version(made, TEXT + " neu", True, None)
     consents.answer(person, made, False, user, read_version=2)
     assert labels(person, made) == ["eingewilligt", "abgelehnt"]
+
+
+# Kein zweiter Eintrag bei schon erreichtem Stand
+
+
+def test_paper_same_slip_again_adds_nothing(users, turnen):
+    made = consent(turnen, [Audience.DEPARTMENT_MEMBERS])
+    backdate(made)
+    person, _ = grown(turnen)
+    client = f.client_of(users["turnen_head"])
+    for day in (timezone.localdate() - timedelta(days=3), timezone.localdate()):
+        client.get(post(client, made, person, True, day).url)  # Meldung abholen
+        response = post(client, made, person, True, day)
+        assert response.status_code == 302 and "ist schon so gespeichert" in said(response)
+        client.get(response.url)
+    # Zwei Zettel mit verschiedenem Datum, je einmal gespeichert und protokolliert.
+    assert ConsentRecord.objects.count() == 2
+    assert AuditEntry.objects.filter(action__startswith="consent_").count() == 2
+
+
+def test_later_signature_with_same_answer_is_kept(users, turnen):
+    """Die jüngere Unterschrift zählt auch, wenn ein älterer Zettel erst danach nachgetragen wird."""
+    made = consent(turnen, [Audience.DEPARTMENT_MEMBERS])
+    backdate(made, 120)
+    person, _ = grown(turnen)
+    head = users["turnen_head"]
+    today = timezone.localdate()
+    for granted, days in ((False, 90), (False, 30), (True, 60)):
+        consents.record_paper(person, made, granted, head, today - timedelta(days=days))
+    assert stand(person, made) == "declined"
+    assert [row.record.granted for row in consents.history(person, [made])[made.pk]] == [False, True, False]
+
+
+def test_backdated_no_submitted_twice_adds_one_entry(users, turnen):
+    """Auch ein Zettel, der nicht der Stand ist, wird nur einmal gespeichert."""
+    made = consent(turnen, [Audience.DEPARTMENT_MEMBERS])
+    backdate(made)
+    person, user = grown(turnen)
+    consents.answer(person, made, True, user, read_version=1)
+    head = users["turnen_head"]
+    today = timezone.localdate()
+    consents.record_paper(person, made, True, head, today - timedelta(days=10))
+    first = consents.record_paper(person, made, False, head, today - timedelta(days=5))
+    again = consents.record_paper(person, made, False, head, today - timedelta(days=5))
+    assert again.pk == first.pk and again.unchanged
+    assert ConsentRecord.objects.filter(granted=False).count() == 1
+
+
+def test_backdated_no_between_two_yes_is_a_withdrawal(users, turnen):
+    """Verlauf und Protokoll nennen den nachgetragenen Eintrag gleich, auch wenn er nicht der Stand wird."""
+    made = consent(turnen, [Audience.DEPARTMENT_MEMBERS])
+    backdate(made)
+    person, user = grown(turnen)
+    consents.answer(person, made, True, user, read_version=1)
+    client = f.client_of(users["turnen_head"])
+    post(client, made, person, True, timezone.localdate() - timedelta(days=10))
+    response = post(client, made, person, False, timezone.localdate() - timedelta(days=5))
+    assert NOT_STANDING in said(response)
+    assert [row.label for row in consents.history(person, [made])[made.pk]] == [
+        "eingewilligt",
+        "widerrufen",
+        "eingewilligt",
+    ]
+    summary = AuditEntry.objects.filter(person_id=person.pk).latest("pk").summary
+    assert "widerrufen" in summary and "abgelehnt" not in summary and NOT_STANDING in summary
