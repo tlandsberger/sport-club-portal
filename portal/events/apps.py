@@ -9,11 +9,13 @@ class EventsConfig(AppConfig):
     def ready(self) -> None:
         from portal.club import services as club_services
         from portal.people import demo as demo_data
+        from portal.people import rights
 
-        from . import demo, notices, services
+        from . import demo, guests, notices, services
 
         club_services.register_deactivation_check(services.upcoming_blockers)
         notices.register_hooks()
         notices.register_actions()
         notices.register_jobs()
         demo_data.register(demo.create)
+        rights.register_department_persons(guests.department_guests)

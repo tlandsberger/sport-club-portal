@@ -9,6 +9,8 @@
 {% block primary %}{% if can_lead %}<a class="btn btn-primary" href="{% url 'occurrence_edit' occurrence.pk %}"><i class="bi bi-pencil" aria-hidden="true"></i> Bearbeiten</a>{% endif %}{% endblock %}
 {% block more %}{% if can_see_participants %}
 <li><a href="{% url 'occurrence_participants' occurrence.pk %}"><i class="bi bi-person-lines-fill" aria-hidden="true"></i> Teilnehmer</a></li>
+{% endif %}{% if can_add_guest %}
+<li><a href="{% url 'occurrence_guest_add' occurrence.pk %}"><i class="bi bi-person-plus" aria-hidden="true"></i> Gast eintragen</a></li>
 {% endif %}{% if can_manage %}
 <li><a href="{% url 'event_detail' event.pk %}"><i class="bi bi-calendar-event" aria-hidden="true"></i> Veranstaltung verwalten</a></li>
 <li><a href="{% url 'occurrence_target_groups' occurrence.pk %}"><i class="bi bi-people" aria-hidden="true"></i> Zielgruppen und wer passt</a></li>

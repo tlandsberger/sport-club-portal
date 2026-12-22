@@ -2,7 +2,8 @@
 
 - **Termin leiten** (Ausnahmen eintragen, andere abmelden): Leitung und Administration des Veranstalters sowie
   Übungsleiter mit Funktion am Termin.
-- **Teilnehmerliste** mit Notfallkontakt: Leitung und Administration des Veranstalters (Vereinsleitung auch bei
+- **Teilnehmerliste** mit Notfallkontakt (bei Gästen Heimatverein, Notfallkontakt und Erziehungsberechtigte aus den
+  Gastdaten): Leitung und Administration des Veranstalters (Vereinsleitung auch bei
   deaktivierten Abteilungen), Übungsleiter mit Funktion am Termin ab der Einteilung bis 14 Tage nach dem Termin.
   Niemand bekommt über eine Funktion Rechte an Personen außerhalb dieser Liste.
 """
@@ -20,7 +21,7 @@ from portal.people import fields as people_fields
 from portal.people import rights
 from portal.people.models import DepartmentProfile, FieldDefinition, Person, Representation
 
-from .models import Occurrence, Participation, ParticipationStatus
+from .models import GuestProfile, Occurrence, Participation, ParticipationStatus
 from .targeting import CRITERIA_TYPES
 
 TRAINER_DAYS = 14
@@ -66,7 +67,9 @@ def can_see_participants(user: Any, occurrence: Occurrence, now: Any = None) -> 
 
 @dataclass
 class Participant:
-    """Eine Zeile der Teilnehmerliste; ``contacts`` sind Name und Telefon (sonst E-Mail) der Vertreter."""
+    """Eine Zeile der Teilnehmerliste; ``contacts`` sind Name und Telefon (sonst E-Mail) der Vertreter. Bei Gästen
+    (``guest``) kommen Heimatverein, Notfallkontakt und Erziehungsberechtigte aus den Gastdaten; ``guest_editable``:
+    die Daten werden als Gastdaten gepflegt (``guests.editable_ids``)."""
 
     participation: Participation
     name: str
@@ -80,6 +83,11 @@ class Participant:
     answers: list[tuple[str, str]] = field(default_factory=list)
     fields: list[tuple[str, str]] = field(default_factory=list)
     contacts: list[tuple[str, str]] = field(default_factory=list)
+    guest: bool = False
+    guest_editable: bool = False
+    home_club: str = ""
+    emergency_contact: str = ""
+    guardians: str = ""
 
     @property
     def person(self) -> Person:
@@ -99,7 +107,7 @@ def _sort_key(participation: Participation) -> tuple[Any, ...]:
 def participants(occurrence: Occurrence) -> list[Participant]:
     """Angemeldete und Warteliste mit Angaben, Kriterien-Feldern des Veranstalters und Notfallkontakt; feste Zahl
     Abfragen."""
-    from . import registration
+    from . import guests, registration
 
     representatives = Prefetch(
         "person__representatives",
@@ -129,10 +137,14 @@ def participants(occurrence: Occurrence) -> list[Participant]:
             ).values_list("person_id", "values"):
                 profiles[person_id] = values if isinstance(values, dict) else {}
     sources = registration.answer_sources(rows)
+    person_ids = [row.person_id for row in rows]
+    guest_profiles = {item.person_id: item for item in GuestProfile.objects.filter(person_id__in=person_ids)}
+    editable = guests.editable_ids(guest_profiles) if guest_profiles else set()
     result = []
     for row in rows:
         person = row.person
         values = profiles.get(person.pk, {})
+        guest = guest_profiles.get(person.pk)
         result.append(
             Participant(
                 participation=row,
@@ -154,6 +166,11 @@ def participants(occurrence: Occurrence) -> list[Participant]:
                     (link.representative.display_name, link.representative.phone or link.representative.email)
                     for link in person.representatives.all()
                 ],
+                guest=guest is not None,
+                guest_editable=person.pk in editable,
+                home_club=guest.home_club if guest else "",
+                emergency_contact=guest.emergency_contact if guest else "",
+                guardians=guest.guardians if guest else "",
             )
         )
     return result

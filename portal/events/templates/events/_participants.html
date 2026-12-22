@@ -9,11 +9,13 @@
       <td>
         <div class="font-semibold">{{ entry.name }}</div>
         {% if entry.birth_year %}<div class="text-sm text-base-content/70">Jahrgang {{ entry.birth_year }}</div>{% endif %}
+        {% if entry.home_club %}<div class="text-sm text-base-content/70">{{ entry.home_club }}</div>{% endif %}
       </td>
       <td>
         <div class="flex flex-wrap gap-1">
           {% if entry.function %}<span class="badge badge-ghost badge-sm">{{ entry.function }}</span>{% endif %}
           <span class="badge badge-ghost badge-sm">{{ entry.status }}</span>
+          {% if entry.guest %}<span class="badge badge-ghost badge-sm">Gast</span>{% endif %}
           {% if entry.exception %}<span class="badge badge-ghost badge-sm">Ausnahme</span>{% endif %}
           {% if entry.off_target %}<span class="badge badge-soft badge-error badge-sm">außerhalb der Zielgruppe</span>{% endif %}
         </div>
@@ -29,16 +31,21 @@
       </td>
       <td class="text-sm">
         {% if entry.phone %}<div><a class="link" href="tel:{{ entry.phone }}">{{ entry.phone }}</a></div>{% endif %}
+        {% if entry.emergency_contact %}<div>{{ entry.emergency_contact }}</div>{% endif %}
+        {% if entry.guardians %}<div class="whitespace-pre-line"><span class="text-base-content/70">Erziehungsberechtigte:</span> {{ entry.guardians }}</div>{% endif %}
         {% for name, contact in entry.contacts %}<div>{{ name }}{% if contact %}: {% if "@" in contact %}<a class="link" href="mailto:{{ contact }}">{{ contact }}</a>{% else %}<a class="link" href="tel:{{ contact }}">{{ contact }}</a>{% endif %}{% endif %}</div>{% endfor %}
-        {% if not entry.phone and not entry.contacts %}<span class="text-base-content/70">–</span>{% endif %}
+        {% if not entry.phone and not entry.contacts and not entry.emergency_contact and not entry.guardians %}<span class="text-base-content/70">–</span>{% endif %}
       </td>
       {% if can_lead %}<td class="text-right">
+        <div class="flex flex-wrap justify-end gap-1">
+        {% if entry.guest_editable %}<a class="btn btn-ghost btn-sm" href="{% url 'occurrence_guest_edit' occurrence.pk entry.person.pk %}" aria-label="Daten von {{ entry.name }} ändern">Daten ändern</a>{% endif %}
         {% if not entry.function %}
         <form method="post" action="{% url 'occurrence_unregister' occurrence.pk entry.person.pk %}">{% csrf_token %}
           <input type="hidden" name="next" value="{% url 'occurrence_participants' occurrence.pk %}">
           <button type="submit" class="btn btn-ghost btn-sm" aria-label="{{ entry.name }} abmelden">Abmelden</button>
         </form>
         {% endif %}
+        </div>
       </td>{% endif %}
     </tr>
     {% endfor %}

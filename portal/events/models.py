@@ -6,6 +6,7 @@ Formulare), weil SQLite ``nulls_distinct`` nicht kennt. Die Kataloge haben keine
 
 from __future__ import annotations
 
+import secrets
 from typing import Any
 
 from django.conf import settings
@@ -97,6 +98,15 @@ class Event(models.Model):
     capacity = models.PositiveIntegerField("Höchstzahl", null=True, blank=True, validators=[MinValueValidator(1)])
     trainers_count = models.BooleanField("Übungsleiter zählen zur Höchstzahl", default=False)
     target_mode = models.CharField("Zielgruppen gelten als", max_length=20, choices=TargetMode, default="required")
+    guests_welcome = models.BooleanField(
+        "Gäste willkommen",
+        default=False,
+        help_text="Übungsleiter und Leitung können Gäste eintragen, die keine Mitglieder sind.",
+    )
+    # Schlüssel des öffentlichen Anmeldelinks für Gäste; leer, bis er erzeugt wird.
+    guest_token = models.CharField(
+        "Schlüssel des Anmeldelinks", max_length=64, blank=True, db_index=True, editable=False
+    )
     registration_fields = models.ManyToManyField(
         "people.FieldDefinition",
         blank=True,
@@ -479,6 +489,36 @@ class EventQuestion(models.Model):
             raise ValidationError({"options": "Bitte gib mindestens einen Auswahlwert an."})
         if not choice:
             self.options = []
+
+
+def new_guest_token() -> str:
+    return secrets.token_urlsafe(24)
+
+
+class GuestProfile(models.Model):
+    """Gastdaten einer Person mit der Rolle Gast (Spec 6.11). Rumpf- und Kontaktdaten stehen an der Person,
+    abgefragte Abteilungsfelder im Abteilungsprofil des Veranstalters. ``token`` öffnet die persönliche Gast-Seite."""
+
+    person = models.OneToOneField(
+        "people.Person", on_delete=models.CASCADE, related_name="guest_profile", verbose_name="Person"
+    )
+    home_club = models.CharField("Heimatverein", max_length=200, blank=True)
+    emergency_contact = models.CharField("Notfallkontakt", max_length=200, blank=True)
+    guardians = models.TextField(
+        "Erziehungsberechtigte", blank=True, help_text="Bei Minderjährigen: Name und Erreichbarkeit."
+    )
+    consent_at = models.DateTimeField("Datenschutzhinweis zugestimmt am", null=True, blank=True)
+    token = models.CharField("Schlüssel der Gast-Seite", max_length=64, unique=True, default=new_guest_token)
+    confirmed_at = models.DateTimeField("Bestätigt am", null=True, blank=True)
+    created_at = models.DateTimeField("Angelegt", auto_now_add=True)
+
+    class Meta:
+        ordering = ["pk"]
+        verbose_name = "Gastdaten"
+        verbose_name_plural = "Gastdaten"
+
+    def __str__(self) -> str:
+        return str(self.person)
 
 
 class ParticipationStatus(models.TextChoices):

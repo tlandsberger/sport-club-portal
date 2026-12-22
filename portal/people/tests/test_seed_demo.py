@@ -68,7 +68,8 @@ def test_creates_club_departments_fields_and_persons(settings):
         assert FieldDefinition.objects.filter(department=department).count() == 2
     assert Person.objects.count() == len(PERSONS) == 12
     kinds = set(RoleAssignment.objects.values_list("kind", flat=True))
-    assert kinds == {kind.value for kind in RoleKind}
+    # Die Rolle Gast entsteht nur beim Eintragen eines Gastes (``portal.events.guests``), nicht in den Personen.
+    assert kinds == {kind.value for kind in RoleKind} - {RoleKind.GUEST.value}
     assert Representation.objects.count() == 1
     assert ClubMembership.objects.count() == 11  # alle außer dem Elternteil
 

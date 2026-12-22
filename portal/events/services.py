@@ -140,6 +140,7 @@ EVENT_FIELDS = (
     "capacity",
     "trainers_count",
     "target_mode",
+    "guests_welcome",
 )
 SCHEDULE_FIELDS = (
     "weekday",

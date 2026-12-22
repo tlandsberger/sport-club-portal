@@ -639,3 +639,40 @@ class EventQuestionForm(forms.ModelForm):
         lines = [line.strip() for line in (cleaned.get("options") or "").splitlines()]
         self.instance.options = list(dict.fromkeys(line for line in lines if line))
         return cleaned
+
+
+class GuestForm(forms.Form):
+    """Daten eines Gastes; beim Eintragen mit der Zustimmung zum Datenschutzhinweis (``consent``)."""
+
+    layout = (
+        ("first_name", "last_name"),
+        ("birth_date", "gender"),
+        ("email", "phone"),
+    )
+
+    first_name = forms.CharField(label="Vorname", max_length=100)
+    last_name = forms.CharField(label="Nachname", max_length=100)
+    birth_date = forms.DateField(label="Geburtsdatum", required=False, widget=DATE_WIDGET)
+    gender = forms.ChoiceField(label="Geschlecht", required=False, choices=[("", "---------"), *Gender.choices])
+    email = forms.EmailField(label="E-Mail", required=False, help_text="Für die Bestätigung und die Gast-Seite.")
+    phone = forms.CharField(label="Telefon", max_length=50, required=False)
+    home_club = forms.CharField(label="Heimatverein", max_length=200, required=False)
+    emergency_contact = forms.CharField(
+        label="Notfallkontakt", max_length=200, required=False, help_text="Name und Telefonnummer."
+    )
+    guardians = forms.CharField(
+        label="Erziehungsberechtigte",
+        required=False,
+        max_length=1000,
+        widget=forms.Textarea(attrs={"rows": 2}),
+        help_text="Bei Minderjährigen: Name und Erreichbarkeit.",
+    )
+    consent = forms.BooleanField(
+        label="Der Gast ist mit dem Datenschutzhinweis einverstanden",
+        error_messages={"required": "Ohne Einverständnis lässt sich der Gast nicht eintragen."},
+    )
+
+    def __init__(self, *args: Any, with_consent: bool = True, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        if not with_consent:
+            del self.fields["consent"]

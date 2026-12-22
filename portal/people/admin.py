@@ -120,7 +120,8 @@ class DepartmentMembershipAdmin(PortalAdmin):
 
 class RoleAssignmentForm(ModelForm):
     """Die Rolle Vereinsadministrator des letzten aktiven Vereinsadministrators lässt sich weder einer anderen
-    Person geben noch in eine andere Rolle ändern."""
+    Person geben noch in eine andere Rolle ändern. Die Rolle Gast entsteht nur beim Eintragen eines Gastes im Portal
+    und bleibt unverändert bei ihrer Person und ihrem Veranstalter."""
 
     class Meta:
         model = RoleAssignment
@@ -129,6 +130,18 @@ class RoleAssignmentForm(ModelForm):
     def clean(self) -> dict[str, Any]:
         data = super().clean() or {}
         old = RoleAssignment.objects.filter(pk=self.instance.pk).select_related("person").first()
+        if data.get("kind") == RoleKind.GUEST and (old is None or old.kind != RoleKind.GUEST):
+            raise ValidationError({"kind": "Die Rolle Gast entsteht nur beim Eintragen eines Gastes."})
+        if (
+            old is not None
+            and old.kind == RoleKind.GUEST
+            and (
+                data.get("kind") != RoleKind.GUEST
+                or data.get("person") != old.person
+                or data.get("department") != old.department
+            )
+        ):
+            raise ValidationError("Die Rolle Gast lässt sich weder ändern noch anders zuordnen.")
         if old is not None and old.kind == RoleKind.CLUB_ADMIN:
             moved = data.get("kind") != RoleKind.CLUB_ADMIN or data.get("person") != old.person
             if moved and is_last_admin(old.person):

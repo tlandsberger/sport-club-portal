@@ -32,6 +32,7 @@ from portal.people.models import Person
 from . import agenda as agenda_service
 from . import (
     closures,
+    guests,
     organizers,
     participants,
     registration,
@@ -51,6 +52,7 @@ from .forms import (
     EventFunctionForm,
     EventQuestionForm,
     EventTypeForm,
+    GuestForm,
     OccurrenceForm,
     RegistrationFieldsForm,
     SaveAsTemplateForm,
@@ -987,6 +989,7 @@ def occurrence_detail(request: HttpRequest, pk: int) -> HttpResponse:
             "rows": agenda_service.occurrence_rows(request.user, occurrence),
             "can_manage": rights.can_manage_events(request.user, event.department),
             "can_lead": participants.can_lead(request.user, occurrence),
+            "can_add_guest": guests.can_add_guest(request.user, occurrence),
             "can_add_occurrence": trainers.can_add_occurrence(request.user, event),
             "trainers": trainers.section(request.user, occurrence),
             "can_see_participants": participants.can_see_participants(request.user, occurrence),
@@ -1138,6 +1141,7 @@ def occurrence_participants(request: HttpRequest, pk: int) -> HttpResponse:
             "registered": sum(1 for item in found if item.participation.status == ParticipationStatus.REGISTERED),
             "waiting": sum(1 for item in found if item.participation.status == ParticipationStatus.WAITLIST),
             "can_lead": participants.can_lead(request.user, occurrence),
+            "can_add_guest": guests.can_add_guest(request.user, occurrence),
         },
     )
 
@@ -1192,6 +1196,64 @@ def occurrence_participant_add(request: HttpRequest, pk: int) -> HttpResponse:
             "form": form,
             "min_chars": registration.CANDIDATES_MIN_CHARS,
         },
+    )
+
+
+# Gäste
+
+
+@login_required
+def occurrence_guest_add(request: HttpRequest, pk: int) -> HttpResponse:
+    """„Gast eintragen“: Daten des Gastes, Angaben der Veranstaltung (optional) und Einverständnis."""
+    occurrence = get_visible_occurrence(request, pk)
+    if not guests.can_add_guest(request.user, occurrence):
+        raise PermissionDenied
+    data = request.POST if request.method == "POST" else None
+    form = GuestForm(data)
+    answers = registration.answers_form(occurrence.event, None, exception=True, data=data, by=request.user)
+    if request.method == "POST" and form.is_valid() and answers.is_valid():
+        values = {**form.cleaned_data, "answers": answers.answers(), "note": answers.cleaned_data["note"]}
+        try:
+            found = guests.add_guest(occurrence, values, request.user)
+        except registration.RegistrationError as problem:
+            form.add_error(None, str(problem))
+        except ValidationError as problem:
+            form.add_error(None, problem)
+        else:
+            messages.success(request, f"{found.person} ist als Gast eingetragen.")
+            return redirect("occurrence_participants", occurrence.pk)
+    return render(
+        request,
+        "events/guest_form.html",
+        {"occurrence": occurrence, "event": occurrence.event, "form": form, "answers": answers, "is_new": True},
+    )
+
+
+@login_required
+def occurrence_guest_edit(request: HttpRequest, pk: int, person_pk: int) -> HttpResponse:
+    """Daten eines Gastes dieses Termins ändern; andere Personen → 404, ohne Recht → 403."""
+    occurrence = get_visible_occurrence(request, pk)
+    if not participants.can_see_participants(request.user, occurrence):
+        raise PermissionDenied
+    person = get_object_or_404(Person, pk=person_pk, event_participations__occurrence=occurrence)
+    if not guests.can_edit_guest(request.user, person):
+        raise PermissionDenied
+    profile = guests.profile_of(person)
+    initial = {name: getattr(person, name) for name in guests.PERSON_FIELDS}
+    initial |= {name: getattr(profile, name) for name in guests.PROFILE_FIELDS}
+    form = GuestForm(request.POST if request.method == "POST" else None, initial=initial, with_consent=False)
+    if request.method == "POST" and form.is_valid():
+        try:
+            guests.update_guest(person, form.cleaned_data, request.user)
+        except ValidationError as problem:
+            form.add_error(None, problem)
+        else:
+            messages.success(request, f"Daten von {person} gespeichert.")
+            return redirect("occurrence_participants", occurrence.pk)
+    return render(
+        request,
+        "events/guest_form.html",
+        {"occurrence": occurrence, "event": occurrence.event, "form": form, "person": person, "is_new": False},
     )
 
 

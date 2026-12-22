@@ -9,7 +9,8 @@
 - **Abmelden** bis zum Anmeldeschluss (ohne Schluss: bis zum Beginn); danach und für andere nur, wer den Termin leitet
   (``force``). Wird ein Platz frei, rücken Personen von der Warteliste nach (Haken ``promoted``).
 - **Ausnahmen** (außerhalb der Zielgruppe, nach Schluss, über die Höchstzahl) tragen Leitung und Übungsleiter des
-  Termins ein, nur für aktive Mitglieder der veranstaltenden Abteilung bzw. aktive Vereinsmitglieder am Termintag.
+  Termins ein, nur für aktive Mitglieder der veranstaltenden Abteilung bzw. aktive Vereinsmitglieder am Termintag;
+  bei „Gäste willkommen“ auch für Gäste des Veranstalters (``guests.add_guest``).
 - **Angaben:** ``answers = {"f<Feld-ID>": Wert, "q<Frage-ID>": Wert}``. Abteilungsfelder werden ins Abteilungsprofil
   übernommen, wenn sie selbst änderbar sind; Antworten auf eigene Fragen stehen nur an der Teilnahme.
 
@@ -110,8 +111,9 @@ def _match(occurrence: Occurrence, person: Person) -> targeting.Match:
 
 
 def _in_base_circle(occurrence: Occurrence, person: Person) -> bool:
+    """Grundkreis; bei „Gäste willkommen“ zählen Gäste des Veranstalters dazu."""
     ctx = targeting.MatchContext.build([person], [occurrence])
-    return targeting.in_base_circle(occurrence, person, ctx)
+    return targeting.in_base_circle(occurrence, person, ctx) or targeting.is_welcome_guest(occurrence, person, ctx)
 
 
 def _active(occurrence: Occurrence, person: Person) -> Participation | None:
@@ -433,16 +435,12 @@ def _write_profile(
     occurrence: Occurrence, person: Person, cleaned: dict[str, Any], by: Any, *, exception: bool = False
 ) -> None:
     """Selbst änderbare Abteilungsfelder ins Abteilungsprofil übernehmen: bei eigener oder vertretener Anmeldung; bei
-    Ausnahmen nur, wenn ``by`` die Felder der Person pflegen darf. Nur bei aktiver Mitgliedschaft am Termintag."""
+    Ausnahmen nur, wenn ``by`` die Felder der Person pflegen darf. Nur bei aktiver Mitgliedschaft am Termintag. Bei
+    Gästen des Veranstalters, die nicht Mitglied sind, alle abgefragten Felder (sie haben kein „Meine Daten“)."""
     event = occurrence.event
     department_id = event.department_id
-    mode = _profile_editor(occurrence, person, by, exception=exception)
-    values = {
-        definition.key: cleaned[f"f{definition.pk}"]
-        for definition in registration_fields(event)
-        if definition.self_editable and cleaned.get(f"f{definition.pk}") is not None
-    }
-    if not values or department_id is None or mode is None:
+    asked = [item for item in registration_fields(event) if cleaned.get(f"f{item.pk}") is not None]
+    if department_id is None or not asked:
         return
     day = targeting.occurrence_day(occurrence)
     member = (
@@ -450,12 +448,30 @@ def _write_profile(
         .filter(Q(left_on__isnull=True) | Q(left_on__gte=day))
         .exists()
     )
-    if not member:
+    guest = not member and _is_organizer_guest(occurrence, person) and _guest_data(person)
+    mode = False if guest else _profile_editor(occurrence, person, by, exception=exception)
+    values = {item.key: cleaned[f"f{item.pk}"] for item in asked if guest or item.self_editable}
+    if not values or mode is None or not (member or guest):
         return
     profile, _created = DepartmentProfile.objects.get_or_create(person=person, department_id=department_id)
     actor = by if getattr(by, "pk", None) else None
     how = f"Anmeldung zu „{occurrence}“" if mode else f"Ausnahme für „{occurrence}“"
+    if guest:
+        how = f"Gast bei „{occurrence}“"
     people_fields.set_values(profile, values, actor, self_service=mode, how=how)
+
+
+def _guest_data(person: Person) -> bool:
+    """Werden die Daten der Person als Gastdaten gepflegt (``guests.editable_ids``)? Sonst gelten die normalen
+    Regeln (``rights.can_edit_field_values``)."""
+    from . import guests
+
+    return person.pk in guests.editable_ids([person.pk])
+
+
+def _is_organizer_guest(occurrence: Occurrence, person: Person) -> bool:
+    ctx = targeting.MatchContext.build([person], [occurrence])
+    return targeting.is_welcome_guest(occurrence, person, ctx)
 
 
 def _question_field(question: EventQuestion, required: bool) -> forms.Field:
@@ -535,11 +551,11 @@ class AnswersForm(forms.Form):
 
 
 def answers_form(
-    event: Event, person: Person, *, exception: bool = False, data: Any = None, by: Any = None
+    event: Event, person: Person | None, *, exception: bool = False, data: Any = None, by: Any = None
 ) -> AnswersForm:
     """Formular der Angaben, vorbelegt aus dem Abteilungsprofil bzw. der letzten Antwort der Person bei dieser
     Veranstaltung. Bei Ausnahmen sind alle Angaben optional; Abteilungsfelder sind dann nur vorbelegt, wenn ``by``
-    die Felder der Person pflegen darf (``rights.can_edit_field_values``)."""
+    die Felder der Person pflegen darf (``rights.can_edit_field_values``). Ohne Person (neuer Gast) leer."""
     definitions = registration_fields(event)
     questions = list(event.questions.all())
     extra: dict[str, forms.Field] = {}
@@ -550,7 +566,7 @@ def answers_form(
     for question in questions:
         extra[f"q{question.pk}"] = _question_field(question, question.required and not exception)
     initial: dict[str, Any] = {}
-    if extra:
+    if extra and person is not None:
         last = (
             Participation.objects.filter(person=person, occurrence__event=event)
             .exclude(answers={})

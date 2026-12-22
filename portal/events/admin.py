@@ -16,6 +16,7 @@ from .models import (
     EventFunction,
     EventQuestion,
     EventType,
+    GuestProfile,
     Occurrence,
     OccurrenceTargetGroup,
     Participation,
@@ -71,9 +72,10 @@ class EventFunctionAdmin(CatalogAdmin):
 
 @admin.register(Event)
 class EventAdmin(PortalAdmin):
-    list_display = ("title", "department", "event_type")
+    list_display = ("title", "department", "event_type", "guests_welcome")
     list_filter = ("department",)
     search_fields = ("title",)
+    secret_fields = ("guest_token",)
 
     def get_readonly_fields(self, request: HttpRequest, obj: Any = None) -> Any:
         """Veranstalter steht fest; abgefragte Abteilungsfelder pflegt die Seite „Angaben“ (nur Felder des
@@ -193,6 +195,18 @@ class EventQuestionAdmin(PortalAdmin):
     search_fields = ("label", "event__title")
     list_select_related = ("event",)
     raw_id_fields = ("event",)
+
+
+@admin.register(GuestProfile)
+class GuestProfileAdmin(PortalAdmin):
+    """Gastdaten entstehen beim Eintragen eines Gastes im Portal (mit Rolle und Teilnahme); hier nur korrigieren."""
+
+    list_display = ("person", "home_club", "consent_at", "confirmed_at", "created_at")
+    search_fields = ("person__first_name", "person__last_name", "home_club")
+    list_select_related = ("person",)
+    raw_id_fields = ("person",)
+    secret_fields = ("token",)
+    allow_add = False
 
 
 @admin.register(Participation)

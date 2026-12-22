@@ -23,6 +23,8 @@ urlpatterns = [
     path("termine/<int:pk>/abmelden/<int:person_pk>/", views.occurrence_unregister, name="occurrence_unregister"),
     path("termine/<int:pk>/teilnehmer/", views.occurrence_participants, name="occurrence_participants"),
     path("termine/<int:pk>/teilnehmer/eintragen/", views.occurrence_participant_add, name="occurrence_participant_add"),
+    path("termine/<int:pk>/gaeste/neu/", views.occurrence_guest_add, name="occurrence_guest_add"),
+    path("termine/<int:pk>/gaeste/<int:person_pk>/", views.occurrence_guest_edit, name="occurrence_guest_edit"),
     path("termine/<int:pk>/uebungsleiter/", views.occurrence_trainers, name="occurrence_trainers"),
     path(
         "termine/<int:pk>/uebungsleiter/<int:participation_pk>/uebertragen/",
