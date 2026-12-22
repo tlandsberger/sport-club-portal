@@ -123,7 +123,7 @@ async function eventAdminPages(page: Page): Promise<Entry[]> {
   ];
 }
 
-/** Termine aus Sicht eines Übungsleiters: Übertragen, Austragen-Rückfrage, Meine Stunden, Tagesplan. */
+/** Termine aus Sicht eines Übungsleiters: Übertragen, Austragen-Rückfrage, Meine Abrechnung, Tagesplan. */
 async function trainerPages(page: Page): Promise<Entry[]> {
   await page.goto("/termine/");
   const occurrence = await hrefOf(page.getByRole("link", { name: "Lauftraining", exact: true }));
@@ -132,13 +132,16 @@ async function trainerPages(page: Page): Promise<Entry[]> {
   const name = DEMO.athleticsTrainer.name;
   const handOver = await hrefOf(page.getByRole("link", { name: `Funktion von ${name} übertragen` }));
   const withdraw = await hrefOf(page.getByRole("link", { name: `${name} austragen` }));
+  await page.goto("/abrechnung/");
+  const claim = await hrefOf(page.getByRole("link", { name: /^Abrechnung ansehen/ }));
   return [
     { path: "/termine/", heading: "Termine" },
     { path: "/termine/?ansicht=favoriten", heading: "Termine" },
     { path: occurrence, heading: "Lauftraining" },
     { path: handOver, heading: "Funktion übertragen" },
     { path: withdraw, heading: "Mich austragen" },
-    { path: "/stunden/", heading: "Meine Stunden" },
+    { path: "/abrechnung/", heading: "Meine Abrechnung" },
+    { path: claim, heading: /^Abrechnung / },
     { path: `/tagesplan/?tag=${day}`, heading: "Tagesplan" },
     { path: "/hilfe/uebungsleiter/", heading: "Übungsleiter" },
   ];
@@ -157,6 +160,23 @@ async function memberPages(page: Page): Promise<Entry[]> {
   ];
 }
 
+/** Stundensätze, Abrechnungen, Prüfansicht (Monat mit eingereichter Abrechnung) und eine Abrechnung aus Sicht der
+ * Abteilungsleiterin Leichtathletik (Menüpunkte führen zur eigenen Abteilung). */
+async function ratePages(page: Page): Promise<Entry[]> {
+  await page.goto("/abrechnungen/");
+  const claims = new URL(page.url()).pathname;
+  const submitted = page.getByRole("listitem").filter({ hasText: "eingereicht" });
+  const review = await hrefOf(submitted.getByRole("link", { name: /^Prüfansicht / }));
+  await page.goto(review);
+  const claim = await hrefOf(page.getByRole("link", { name: DEMO.athleticsTrainer.name, exact: true }));
+  return [
+    { path: "/stundensaetze/", heading: "Stundensätze – Leichtathletik" },
+    { path: claims, heading: "Abrechnungen – Leichtathletik" },
+    { path: review, heading: /^Prüfansicht / },
+    { path: claim, heading: /^Abrechnung / },
+  ];
+}
+
 /** Verein als Veranstalter: eine Frage bearbeiten und die Ferien des Vereins. */
 async function clubPages(page: Page): Promise<Entry[]> {
   await page.goto("/veranstaltungen/");
@@ -166,6 +186,8 @@ async function clubPages(page: Page): Promise<Entry[]> {
   return [
     { path: question, heading: "Frage „Was bringst du mit?“" },
     { path: "/veranstalter/verein/ferien-und-feiertage/", heading: /^Ferien und Feiertage/ },
+    { path: "/stundensaetze/verein/", heading: /^Stundensätze – / },
+    { path: "/abrechnungen/verein/", heading: /^Abrechnungen – / },
   ];
 }
 
@@ -259,6 +281,7 @@ for (const scheme of ["light", "dark"] as const) {
         { user: DEMO.athleticsAdmin, pages: eventAdminPages },
         { user: DEMO.athleticsTrainer, pages: trainerPages },
         { user: DEMO.athlete, pages: memberPages },
+        { user: DEMO.athleticsHead, pages: ratePages },
         { user: DEMO.clubHead, pages: clubPages },
       ];
       for (const { user, pages } of cases) {

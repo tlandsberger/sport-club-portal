@@ -334,7 +334,7 @@ def test_day_plan_only_own_organizers(turnen, athletics, users, client_for):
 
 def test_menu_for_trainers(users, client_for):
     text = client_for("trainer").get(reverse("home")).text
-    assert reverse("my_hours") in text and reverse("day_plan") in text
+    assert reverse("my_claims") in text and reverse("day_plan") in text
     other = client_for("athletics_member").get(reverse("home")).text
     assert reverse("day_plan") not in other
 

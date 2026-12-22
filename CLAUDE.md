@@ -104,7 +104,8 @@ eine Einrichtung voraus (ein Vereinsadministrator darf existieren).
 Abteilungen, Branding), `portal.people` (Personen, Rollen, Felder, Rechte, CSV-Import, „Meine Daten“, Demodaten),
 `portal.accounts` (Benutzer 1:1 zur Person, Einladungen, allauth), `portal.events` (Veranstaltungen, Termine,
 Zielgruppen, Teilnahme, Übungsleiter und Stunden, Ferien und Feiertage), `portal.notifications` (Push-Benachrichtigungen,
-Mail als Ersatz), `portal.help` (Hilfe). Mehr in `docs/ARCHITECTURE.md`.
+Mail als Ersatz), `portal.billing` (Stundensätze, Abrechnungen, Freigabe, PDF/CSV), `portal.help` (Hilfe). Mehr in
+`docs/ARCHITECTURE.md`.
 
 ## Vereinsneutralität
 
@@ -139,10 +140,15 @@ Logo, Farben, Kontakt) stehen im Portal (Modell `Club`), nie im Code. `scripts/c
   `targeting.py`, Teilnahme und Rechte am Termin über `registration.py`, `participants.py` und `trainers.py`,
   Veranstalter-Rechte in `rights.py`. Keine Teilnahme an Veranstaltungen fremder Abteilungen. Benachrichtigungen hängen
   über `portal/events/hooks.py` (nach dem Commit) an. Begriffe: „Funktion“ (nie „Rolle am Termin“), „Termin“,
-  „Veranstalter“, „Stunden bestätigen“, „Meine Stunden“, „Tagesplan“, „Ferien und Feiertage“, „Favorit“ (ADR 0008–0012).
+  „Veranstalter“, „Stunden bestätigen“, „Tagesplan“, „Ferien und Feiertage“, „Favorit“ (ADR 0008–0012).
   Gäste (Personen mit der Rolle Gast, ohne Benutzer) nur über `guests.py` anlegen, ändern und löschen, Mails an Gäste
   nur über `guest_mail.py`. Ein Schnellzugang gibt keine Rechte; das Kalender-Abo wird bei jedem Abruf geprüft.
   Begriffe: „Gast“, „Anmeldelink“, „Gast-Seite“, „Schnellzugang“, „Kalender-Abo“ (ADR 0013, 0014).
+- **Abrechnung:** Sätze, Einreichen, Freigabe und Sperre nur über `portal/billing/services.py`, `rates.py` und
+  `rights.py`. Freigaben nur durch Leiter über `people.rights.can_approve`, nie durch Administratoren. Anbindung an
+  `events` nur über Registrierungen; `events` importiert `billing` nie. Zeilen sind Schnappschüsse. Begriffe:
+  „Abrechnung“, „Stundensatz“, „Einreichen“, „Freigeben“, „Zurückgeben“, „Zurückziehen“, „Korrigierte Abrechnung“,
+  „Frist“, „Freibetrag“, „Meine Abrechnung“ (ADR 0015).
 - **Datenschutz:** Wer personenbezogene Daten ändert, protokolliert das mit `portal.core.audit.log` (bei Feldern mit
   `snapshot`/`diff`). `AuditEntry` bezieht sich über `person_id`/`user_id` (Integer, kein Fremdschlüssel).
 - **Technische Verwaltung:** jedes neue Modell in der `admin.py` seiner App registrieren, abgeleitet von

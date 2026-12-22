@@ -273,9 +273,9 @@ def test_can_lead_needs_active_organizer(turnen, users):
 
 @pytest.mark.parametrize("month", ["0001-01", "9999-12", "0000-01"])
 def test_my_hours_with_extreme_month(users, client_for, month):
+    # „Meine Stunden“ ist in „Meine Abrechnung“ aufgegangen; der alte Pfad leitet weiter, auch mit altem Monat.
     response = client_for("trainer").get(reverse("my_hours"), {"monat": month})
-    assert response.status_code == 200
-    assert response.context["month"] == timezone.localdate().replace(day=1)
+    assert response.status_code == 302 and response.url == reverse("my_claims")
 
 
 @pytest.mark.parametrize("day", ["0001-01-01", "9999-12-31"])
@@ -334,7 +334,7 @@ def test_closure_sync_keeps_modified_occurrence(turnen, users):
     ("name", "url_name", "chapter"),
     [
         ("trainer", "agenda", "termine"),
-        ("trainer", "my_hours", "uebungsleiter"),
+        ("trainer", "my_claims", "abrechnung"),
         ("trainer", "day_plan", "uebungsleiter"),
         ("turnen_head", "event_list", "veranstaltungen"),
     ],

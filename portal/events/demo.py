@@ -46,13 +46,32 @@ PRIVACY_TEXT = (
 )
 
 
+# Phasen der Demodaten (``people.demo.register``): erst Arten und Funktionen, dann – Phase 1 – was andere Apps dazu
+# brauchen (Stundensätze der Abrechnung), danach die Veranstaltungen mit eingeteilten Übungsleitern.
+CATALOG_PHASE = 0
+EVENTS_PHASE = 2
+
+
+def _organizers(departments: dict[str, Department]) -> tuple[tuple[Department | None, tuple[str, ...]], ...]:
+    return ((departments["Leichtathletik"], TYPES), (departments["Turnen"], TYPES), (None, CLUB_TYPES))
+
+
+def create_catalog(departments: dict[str, Department], persons: dict[str, Person]) -> None:
+    """Arten und Funktionen je Veranstalter."""
+    for department, names in _organizers(departments):
+        for name in names:
+            _type(department, name)
+        for name, billable in FUNCTIONS:
+            _function(department, name, billable)
+
+
 def create(departments: dict[str, Department], persons: dict[str, Person]) -> None:
     athletics, turnen = departments["Leichtathletik"], departments["Turnen"]
     types: dict[Department | None, dict[str, EventType]] = {}
     functions: dict[Department | None, dict[str, EventFunction]] = {}
-    for department, names in ((athletics, TYPES), (turnen, TYPES), (None, CLUB_TYPES)):
-        types[department] = {name: _type(department, name) for name in names}
-        functions[department] = {name: _function(department, name, billable) for name, billable in FUNCTIONS}
+    for department, _names in _organizers(departments):
+        types[department] = {item.name: item for item in EventType.objects.filter(department=department)}
+        functions[department] = {item.name: item for item in EventFunction.objects.filter(department=department)}
 
     today = timezone.localdate()
     pause = today + timedelta(days=56)
@@ -151,16 +170,18 @@ def _discipline_group(event: Event, department: Department, *, by: Any) -> None:
 
 
 def _past_hours(event: Event, persons: dict[str, Person], function: EventFunction, today: date) -> None:
-    """Zwei vergangene Termine mit Übungsleiter: einer mit bestätigten Stunden, einer noch offen."""
+    """Zwei vergangene Termine mit Übungsleiter: einer mit bestätigten Stunden, einer noch offen.
+
+    Beide liegen im laufenden Monat, damit die Demo-Abrechnungen der Vormonate (``billing.demo``) an jedem Tag gleich
+    aussehen: Am Monatsanfang rücken sie auf den Ersten, am Ersten selbst auf 00:00 Uhr (schon begonnen).
+    """
     ulf, head = persons["Ulf"], persons["Lena"].user
     for days, confirm in ((10, True), (3, False)):
-        day = today - timedelta(days=days)
+        day = max(today - timedelta(days=days), today.replace(day=1))
+        start, end = (time(18, 0), time(19, 30)) if day < today else (time(0, 0), time(1, 30))
         occurrence = services.add_occurrence(
             event,
-            {
-                "starts_at": schedules.local_datetime(day, time(18, 0)),
-                "ends_at": schedules.local_datetime(day, time(19, 30)),
-            },
+            {"starts_at": schedules.local_datetime(day, start), "ends_at": schedules.local_datetime(day, end)},
             head,
         )
         participation = trainers.set_function(occurrence, ulf, function, head)

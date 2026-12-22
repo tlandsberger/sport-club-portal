@@ -18,6 +18,7 @@ Jede Änderung wird mit Bezug auf die betroffene Person protokolliert.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date, time, timedelta
 from typing import Any, cast
@@ -36,7 +37,7 @@ from portal.people import rights
 from portal.people.models import Person
 
 from . import hooks, organizers, registration, schedules, visibility
-from .locks import locked_reason, register_lock
+from .locks import locked_reason, locked_reasons, register_lock
 from .models import (
     INACTIVE_STATUSES,
     Event,
@@ -61,6 +62,7 @@ __all__ = [
     "can_take_function",
     "cancel_after",
     "check_hours_right",
+    "clear_function_checks",
     "confirm",
     "confirmable",
     "day_plan",
@@ -71,19 +73,23 @@ __all__ = [
     "functions_for",
     "hand_over",
     "has_access",
-    "hours",
     "is_trainer",
     "leaves_without_billable",
     "locked_reason",
-    "month_range",
+    "locked_reasons",
+    "occurrence_day",
     "occurrence_locked",
     "open_confirmations",
+    "register_function_check",
     "register_lock",
     "remove_function",
     "remove_schedule_trainer",
+    "restore_function_checks",
     "save_schedule_trainer",
+    "schedule_trainers_by_day",
     "section",
     "set_function",
+    "snapshot_function_checks",
     "substitute",
     "trainers_without_access",
     "unconfirm",
@@ -133,8 +139,77 @@ def _function_unavailable(function: EventFunction, event: Event) -> str | None:
     return None
 
 
-def function_unavailable(person: Person, function: EventFunction, event: Event) -> str | None:
-    """Warum die Person die Funktion an der Veranstaltung nicht übernehmen darf (für die Oberfläche), sonst ``None``."""
+# Weitere Prüfungen, die andere Apps anmelden (Etappe 3: „Funktion nur mit Satz“); ``events`` kennt sie nicht.
+# Eine Prüfung bekommt Person, Funktion, Veranstaltung und den Termintag und liefert den Grund oder ``None``. Optional
+# prüft eine zweite Funktion viele Paare (Person, Funktion) an vielen Tagen auf einmal und liefert die Gründe je
+# (Person-ID, Funktions-ID, Tag), nur für die, die nicht gehen (Zeitpläne, Abschnitt „Übungsleiter“).
+FunctionCheck = Callable[[Person, EventFunction, Event, date], str | None]
+Pair = tuple[Person, EventFunction]
+BatchFunctionCheck = Callable[[list[Pair], Event, list[date]], dict[tuple[int, int, date], str]]
+FunctionCheckRegistration = tuple[FunctionCheck, BatchFunctionCheck | None]
+_function_checks: list[FunctionCheckRegistration] = []
+
+
+def register_function_check(check: FunctionCheck, batch: BatchFunctionCheck | None = None) -> None:
+    """Prüfung anmelden (in ``AppConfig.ready``), optional mit der Prüfung für viele Paare und Tage; doppeltes
+    Anmelden zählt einmal."""
+    if all(item != check for item, _ in _function_checks):
+        _function_checks.append((check, batch))
+
+
+def snapshot_function_checks() -> list[FunctionCheckRegistration]:
+    """Stand der Anmeldungen, für Tests."""
+    return list(_function_checks)
+
+
+def clear_function_checks() -> None:
+    _function_checks.clear()
+
+
+def restore_function_checks(saved: list[FunctionCheckRegistration]) -> None:
+    _function_checks.clear()
+    _function_checks.extend(saved)
+
+
+def _registered_reason(person: Person, function: EventFunction, event: Event, day: date) -> str | None:
+    for check, _ in list(_function_checks):
+        reason = check(person, function, event, day)
+        if reason:
+            return reason
+    return None
+
+
+def _registered_reasons(pairs: list[Pair], event: Event, days: list[date]) -> dict[tuple[int, int, date], str]:
+    """``_registered_reason`` für viele Paare und Tage: Gründe je (Person-ID, Funktions-ID, Tag), nur für die, die
+    nicht gehen. Prüfungen mit ``batch`` in fester Zahl Abfragen, die übrigen je Paar und Tag."""
+    found: dict[tuple[int, int, date], str] = {}
+    if not pairs or not days:
+        return found
+    for check, batch in list(_function_checks):
+        if batch is not None:
+            reasons = batch(pairs, event, days)
+        else:
+            reasons = {}
+            for person, function in pairs:
+                for day in days:
+                    reason = check(person, function, event, day)
+                    if reason:
+                        reasons[(person.pk, function.pk, day)] = reason
+        for key, reason in reasons.items():
+            if reason:
+                found.setdefault(key, reason)
+    return found
+
+
+def occurrence_day(occurrence: Occurrence) -> date:
+    """Termintag: lokales Datum des Beginns."""
+    return timezone.localdate(occurrence.starts_at)
+
+
+def function_unavailable(person: Person, function: EventFunction, event: Event, day: date | None = None) -> str | None:
+    """Warum die Person die Funktion an der Veranstaltung nicht übernehmen darf (für die Oberfläche), sonst ``None``.
+    ``day`` ist der Termintag für die angemeldeten Prüfungen (``register_function_check``); leer = heute (Zeitpläne,
+    neue Veranstaltungen)."""
     reason = _function_unavailable(function, event)
     if reason:
         return reason
@@ -142,11 +217,11 @@ def function_unavailable(person: Person, function: EventFunction, event: Event) 
         return f"{person} ist kein Übungsleiter des Veranstalters."
     if not has_access(person):
         return f"{person} hat keinen eingerichteten, aktiven Zugang."
-    return None
+    return _registered_reason(person, function, event, day or timezone.localdate())
 
 
-def can_take_function(person: Person, function: EventFunction, event: Event) -> bool:
-    return function_unavailable(person, function, event) is None
+def can_take_function(person: Person, function: EventFunction, event: Event, day: date | None = None) -> bool:
+    return function_unavailable(person, function, event, day) is None
 
 
 def functions_for(event: Event) -> list[EventFunction]:
@@ -171,29 +246,42 @@ def access_ids(person_ids: Any) -> set[int]:
     return set(set_up_users(users).values_list("person_id", flat=True))
 
 
-def available_schedule_trainers(schedule: Schedule) -> tuple[list[ScheduleTrainer], list[ScheduleTrainer]]:
-    """Feste Einteilungen des Zeitplans, aufgeteilt in die, für die ``function_unavailable`` nichts meldet, und die
-    übrigen (Rolle oder Zugang weg, Funktion deaktiviert …); feste Zahl Abfragen."""
+Split = tuple[list[ScheduleTrainer], list[ScheduleTrainer]]
+
+
+def schedule_trainers_by_day(schedule: Schedule, days: list[date]) -> dict[date, Split]:
+    """Feste Einteilungen des Zeitplans je Termintag, aufgeteilt in die, für die ``function_unavailable`` nichts
+    meldet, und die übrigen (Rolle oder Zugang weg, Funktion deaktiviert, angemeldete Prüfung schlägt am Termintag an
+    …). Die eingebauten Prüfungen in fester Zahl Abfragen, die angemeldeten gebündelt (``_registered_reasons``)."""
     event = schedule.event
-    entries = list(schedule.trainers.select_related("function").prefetch_related("function__event_types"))
+    entries = list(schedule.trainers.select_related("function", "person").prefetch_related("function__event_types"))
     if not entries:
-        return [], []
+        return {day: ([], []) for day in days}
     person_ids = [entry.person_id for entry in entries]
     roles = visibility.trainer_roles().filter(person_id__in=person_ids)
     if event.department_id is not None:
         roles = roles.filter(department_id=event.department_id)
     trainer_ids = set(roles.values_list("person_id", flat=True))
     allowed = access_ids(person_ids)
-    available: list[ScheduleTrainer] = []
-    unavailable: list[ScheduleTrainer] = []
-    for entry in entries:
-        ok = (
-            _function_unavailable(entry.function, event) is None
-            and entry.person_id in trainer_ids
-            and entry.person_id in allowed
-        )
-        (available if ok else unavailable).append(entry)
-    return available, unavailable
+    usable = [
+        entry
+        for entry in entries
+        if _function_unavailable(entry.function, event) is None
+        and entry.person_id in trainer_ids
+        and entry.person_id in allowed
+    ]
+    reasons = _registered_reasons([(entry.person, entry.function) for entry in usable], event, days)
+    result: dict[date, Split] = {}
+    for day in days:
+        available = [entry for entry in usable if (entry.person_id, entry.function_id, day) not in reasons]
+        result[day] = (available, [entry for entry in entries if entry not in available])
+    return result
+
+
+def available_schedule_trainers(schedule: Schedule, day: date | None = None) -> Split:
+    """``schedule_trainers_by_day`` für einen Tag (leer = heute)."""
+    day = day or timezone.localdate()
+    return schedule_trainers_by_day(schedule, [day])[day]
 
 
 def eligible_for(department: Any) -> list[Person]:
@@ -245,11 +333,23 @@ def _is_own(by: Any, person_id: int) -> bool:
 
 
 def occurrence_locked(occurrence: Occurrence) -> str | None:
-    """Grund, wenn eine Funktion am Termin gesperrt ist (dann keine Änderung der Zeit), sonst ``None``."""
-    for row in _active_rows(occurrence).filter(function__isnull=False).select_related("occurrence", "person"):
+    """Grund, wenn eine Funktion am Termin gesperrt ist (dann keine Änderung der Zeit), sonst ``None``. ``occurrence``
+    darf schon die neue, noch nicht gespeicherte Zeit tragen: Geprüft wird die Zeile mit der gespeicherten Zeit und,
+    als ungespeicherte Zeile, mit der neuen (ein Termin lässt sich nicht in einen gesperrten Monat verschieben)."""
+    rows = (
+        _active_rows(occurrence)
+        .filter(function__isnull=False)
+        .select_related("occurrence__event", "person", "function")
+    )
+    for row in rows:
         reason = locked_reason(row)
         if reason:
             return reason
+        if row.occurrence.starts_at != occurrence.starts_at:
+            moved = Participation(occurrence=occurrence, person=row.person, function=row.function, status=row.status)
+            reason = locked_reason(moved)
+            if reason:
+                return reason
     return None
 
 
@@ -273,7 +373,11 @@ def _assign(occurrence: Occurrence, person: Person, function: EventFunction, by:
     """Funktion setzen (in der Transaktion des Aufrufers): Eine Anmeldung als Teilnehmer wird umgestellt, eine
     abgemeldete Zeile wieder aktiv. Liefert die Teilnahme und ob ein Platz frei geworden ist."""
     existing = Participation.objects.filter(occurrence_id=occurrence.pk, person_id=person.pk).first()
-    _check_lock(existing or Participation(occurrence=occurrence, person=person))
+    if existing is not None:
+        _check_lock(existing)
+    # Die Sperre prüft auch die künftige Zeile (noch ungespeichert, mit der neuen Funktion): Ein gesperrter Monat
+    # nimmt keine neue abrechnungsrelevante Einteilung an.
+    _check_lock(Participation(occurrence=occurrence, person=person, function=function, status=REGISTERED))
     if existing is not None and existing.is_active and existing.function_id is not None:
         raise TrainerError(f"{person} ist bereits als {existing.function} eingetragen.")
     reactivated = existing is None or not existing.is_active
@@ -318,7 +422,7 @@ def set_function(occurrence: Occurrence, person: Person, function: EventFunction
             raise TrainerError(OVER)
     if occurrence.is_cancelled:
         raise TrainerError("Der Termin ist abgesagt.")
-    reason = function_unavailable(person, function, occurrence.event)
+    reason = function_unavailable(person, function, occurrence.event, occurrence_day(occurrence))
     if reason:
         raise TrainerError(reason)
     with transaction.atomic():
@@ -346,12 +450,13 @@ def _active_function_row(participation: Participation) -> Participation:
 
 
 def _withdraw(participation: Participation, by: Any) -> None:
-    participation = _active_function_row(participation)
-    _check_lock(participation)
-    if participation.confirmed_at is not None:
-        raise TrainerError(CONFIRMED)
     occurrence = _reload(participation.occurrence)
+    # Sperre in der schreibenden Transaktion prüfen (SQLite ``IMMEDIATE``): Ein Einreichen kommt nicht dazwischen.
     with transaction.atomic():
+        participation = _active_function_row(participation)
+        _check_lock(participation)
+        if participation.confirmed_at is not None:
+            raise TrainerError(CONFIRMED)
         had = _has_billable(occurrence)
         participation.status = CANCELLED
         participation.save(update_fields=["status", "updated_at"])
@@ -401,21 +506,23 @@ def leaves_without_billable(participation: Participation) -> bool:
 
 
 def _transfer(participation: Participation, to_person: Person, by: Any, *, action: str, verb: str) -> Participation:
-    participation = _active_function_row(participation)
-    function = cast(EventFunction, participation.function)
-    previous = participation.person
-    if to_person.pk == previous.pk:
-        raise TrainerError(f"{to_person} hat diese Funktion schon.")
-    occurrence = _reload(participation.occurrence)
-    if occurrence.is_cancelled:
-        raise TrainerError("Der Termin ist abgesagt.")
-    reason = function_unavailable(to_person, function, occurrence.event)
-    if reason:
-        raise TrainerError(reason)
-    _check_lock(participation)
-    if participation.confirmed_at is not None:
-        raise TrainerError(CONFIRMED)
+    # Alles in der schreibenden Transaktion (SQLite ``IMMEDIATE``): Ein Einreichen kommt nicht zwischen Prüfen und
+    # Schreiben.
     with transaction.atomic():
+        participation = _active_function_row(participation)
+        function = cast(EventFunction, participation.function)
+        previous = participation.person
+        if to_person.pk == previous.pk:
+            raise TrainerError(f"{to_person} hat diese Funktion schon.")
+        occurrence = _reload(participation.occurrence)
+        if occurrence.is_cancelled:
+            raise TrainerError("Der Termin ist abgesagt.")
+        reason = function_unavailable(to_person, function, occurrence.event, occurrence_day(occurrence))
+        if reason:
+            raise TrainerError(reason)
+        _check_lock(participation)
+        if participation.confirmed_at is not None:
+            raise TrainerError(CONFIRMED)
         had = _has_billable(occurrence)
         participation.status = CANCELLED
         participation.save(update_fields=["status", "updated_at"])
@@ -531,14 +638,15 @@ def confirmable(participation: Participation) -> bool:
 def confirm(participation: Participation, minutes: int, by: Any) -> None:
     """Stunden bestätigen."""
     check_hours_right(participation, by)
-    participation.refresh_from_db()
-    if not confirmable(participation):
-        raise TrainerError("Stunden lassen sich nur nach Beginn für abrechnungsrelevante Funktionen bestätigen.")
-    if participation.confirmed_at is not None:
-        raise TrainerError("Die Stunden sind schon bestätigt.")
-    _check_lock(participation)
-    _check_minutes(minutes)
+    # Sperre in der schreibenden Transaktion prüfen (SQLite ``IMMEDIATE``).
     with transaction.atomic():
+        participation.refresh_from_db()
+        if not confirmable(participation):
+            raise TrainerError("Stunden lassen sich nur nach Beginn für abrechnungsrelevante Funktionen bestätigen.")
+        if participation.confirmed_at is not None:
+            raise TrainerError("Die Stunden sind schon bestätigt.")
+        _check_lock(participation)
+        _check_minutes(minutes)
         participation.minutes = minutes
         participation.confirmed_at = timezone.now()
         participation.confirmed_by = by if getattr(by, "pk", None) else None
@@ -553,6 +661,8 @@ def confirm(participation: Participation, minutes: int, by: Any) -> None:
 
 
 def _confirmed_row(participation: Participation, by: Any) -> Participation:
+    """Bestätigte, nicht gesperrte Zeile neu laden; in der schreibenden Transaktion des Aufrufers (SQLite
+    ``IMMEDIATE``), damit kein Einreichen zwischen Prüfen und Schreiben kommt."""
     check_hours_right(participation, by)
     participation.refresh_from_db()
     if participation.confirmed_at is None:
@@ -563,8 +673,8 @@ def _confirmed_row(participation: Participation, by: Any) -> Participation:
 
 def unconfirm(participation: Participation, by: Any) -> None:
     """Bestätigung zurücknehmen, solange nicht gesperrt."""
-    participation = _confirmed_row(participation, by)
     with transaction.atomic():
+        participation = _confirmed_row(participation, by)
         before = participation.minutes
         participation.minutes = None
         participation.confirmed_at = None
@@ -582,11 +692,11 @@ def unconfirm(participation: Participation, by: Any) -> None:
 
 def adjust_minutes(participation: Participation, minutes: int, by: Any) -> None:
     """Bestätigte Minuten ändern, solange nicht gesperrt."""
-    participation = _confirmed_row(participation, by)
-    _check_minutes(minutes)
-    if participation.minutes == minutes:
-        return
     with transaction.atomic():
+        participation = _confirmed_row(participation, by)
+        _check_minutes(minutes)
+        if participation.minutes == minutes:
+            return
         before = participation.minutes
         participation.minutes = minutes
         participation.save(update_fields=["minutes", "updated_at"])
@@ -616,22 +726,6 @@ def open_confirmations(user: Any) -> list[Participation]:
             confirmed_at__isnull=True,
             occurrence__starts_at__lte=timezone.now(),
             occurrence__cancelled_at__isnull=True,
-        )
-    )
-
-
-def month_range(month: date) -> tuple[Any, Any]:
-    first = month.replace(day=1)
-    following = (first + timedelta(days=32)).replace(day=1)
-    return schedules.local_datetime(first, time.min), schedules.local_datetime(following, time.min)
-
-
-def hours(user: Any, month: date) -> list[Participation]:
-    """Bestätigte Stunden der eigenen und vertretenen Personen im Monat (nach Beginn des Termins, Ortszeit)."""
-    start, end = month_range(month)
-    return list(
-        _own_rows(user).filter(
-            confirmed_at__isnull=False, occurrence__starts_at__gte=start, occurrence__starts_at__lt=end
         )
     )
 
@@ -723,7 +817,7 @@ def section(user: Any, occurrence: Occurrence) -> TrainerSection:
     rows = list(
         _active_rows(occurrence)
         .filter(function__isnull=False)
-        .select_related("person", "function", "occurrence")
+        .select_related("person", "function", "occurrence__event")
         .order_by("function__position", "function__name", "person__last_name", "person__first_name", "pk")
     )
     has_function = own is not None and any(row.person_id == own.pk for row in rows)
@@ -737,9 +831,15 @@ def section(user: Any, occurrence: Occurrence) -> TrainerSection:
     not_over = occurrence.ends_at > now
     allowed = access_ids([row.person_id for row in rows] + ([own.pk] if own is not None else []))
     own_access = own is not None and own.pk in allowed
-    for row in rows:
+    # Funktionen, die die eigene Person an diesem Termin übernehmen darf (angemeldete Prüfungen mit dem Termintag)
+    offered: list[EventFunction] = []
+    if own is not None and is_trainer_here and own_access:
+        day = occurrence_day(occurrence)
+        reasons = _registered_reasons([(own, function) for function in functions], event, [day])
+        offered = [function for function in functions if (own.pk, function.pk, day) not in reasons]
+    for row, reason in zip(rows, locked_reasons(rows), strict=True):
         own_row = own is not None and row.person_id == own.pk
-        lock = locked_reason(row) or ""
+        lock = reason or ""
         changeable = row.confirmed_at is None and not lock
         function = cast(EventFunction, row.function)
         may_take = (
@@ -752,7 +852,7 @@ def section(user: Any, occurrence: Occurrence) -> TrainerSection:
             and own_access
             and is_trainer_here
             and function.is_active
-            and function in functions
+            and function in offered
         )
         result.rows.append(
             TrainerRow(
@@ -765,7 +865,7 @@ def section(user: Any, occurrence: Occurrence) -> TrainerSection:
             )
         )
     if own is not None and is_trainer_here and own_access and not has_function and open_ and not_over:
-        result.own_functions = functions
+        result.own_functions = offered
     if leads and open_:
         assigned = {row.person_id for row in rows}
         result.candidates = [person for person in eligible_trainers(event) if person.pk not in assigned]

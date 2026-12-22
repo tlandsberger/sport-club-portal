@@ -1,10 +1,18 @@
 {% load help %}
-<p>Unter <strong>Verein</strong> stellst du ein, wie das Portal für deinen Verein aussieht und was es anzeigt. Vereinsleiter sehen <strong>Allgemein</strong> und <strong>Abteilungen</strong>, ändern können sie dort nur die Abteilungen. <strong>Erscheinungsbild</strong>, <strong>E-Mail-Versand</strong> und <strong>Piktogramme</strong> sehen nur Vereinsadministratoren. Alles andere ändert der Vereinsadministrator.</p>
+<p>Unter <strong>Verein</strong> stellst du ein, wie das Portal für deinen Verein aussieht und was es anzeigt. Vereinsleiter sehen <strong>Allgemein</strong> und <strong>Abteilungen</strong>. Ändern können sie dort die Abteilungen sowie Frist und Freibetrag. <strong>Erscheinungsbild</strong>, <strong>E-Mail-Versand</strong> und <strong>Piktogramme</strong> sehen nur Vereinsadministratoren. Alles andere ändert der Vereinsadministrator.</p>
 
 <h2 id="allgemein">Allgemein</h2>
 <p>Der Reiter <strong>Allgemein</strong> enthält Name und Kurzname des Vereins, den Willkommenstext der Startseite, Kontakt-E-Mail, Ort, Website, Datenschutzerklärung, Impressum, den Absendernamen und die Fußzeile der E-Mails. Das Portal nutzt die Kontakt-E-Mail zum Beispiel unter „Fragen und Kontakt“. Der Kurzname steht unter dem App-Symbol auf dem Startbildschirm. Mit <strong>Speichern</strong> sicherst du die Änderungen.</p>
 <p>Dort steht auch der <strong>Datenschutzhinweis für Gäste</strong>. Er erscheint auf der öffentlichen Anmeldeseite für Gäste, und wer sich anmeldet, stimmt ihm zu. Beschreibe, welche Daten du erhebst, wozu und wie lange. Unbestätigte Anmeldungen löscht das Portal nach 24 Stunden, Gäste 90 Tage nach dem letzten Termin. Ohne Text lässt sich der Anmeldelink nicht nutzen.</p>
 {% screenshot 'verein-allgemein' 'Der Reiter „Allgemein“ der Vereinseinstellungen.' %}
+
+<h2 id="abrechnung">Abrechnung</h2>
+<p>Unten im Reiter <strong>Allgemein</strong> steht der Abschnitt <strong>Abrechnung</strong>. Ändern können ihn Vereinsadministrator und Vereinsleiter. Sichere mit <strong>Frist und Freibetrag speichern</strong>.</p>
+<ul>
+  <li><strong>Frist:</strong> Tag (1 bis 28) und Zahl der Folgemonate (1 bis 12). Bei Tag 5 und 3 Folgemonaten endet die Frist für Januar am 5. April. Beide leer: keine Frist.</li>
+  <li><strong>Freibetrag (€ im Jahr):</strong> Unter „Meine Abrechnung“ steht dann, wie viel im Kalenderjahr bisher abgerechnet ist. Leer: keine Anzeige.</li>
+</ul>
+<p>Darf eine eingereichte Abrechnung niemand freigeben, warnt der Reiter <strong>Allgemein</strong> und nennt die Zahl. Mehr unter <a href="{% url 'help_chapter' 'abrechnung' %}">Abrechnung</a>.</p>
 
 <h2 id="erscheinungsbild">Erscheinungsbild</h2>
 <p>Der Reiter <strong>Erscheinungsbild</strong> gilt für das ganze Portal:</p>
@@ -32,7 +40,7 @@
 <h2 id="abteilungen">Abteilungen</h2>
 <p>Der Reiter <strong>Abteilungen</strong> listet alle Abteilungen. Vereinsleiter und Vereinsadministratoren legen sie an (<strong>Abteilung anlegen</strong>), benennen sie um und sortieren sie; die Reihenfolge gilt für Auswahllisten und Übersichten. Gelöscht werden Abteilungen nicht: Eine inaktive Abteilung erscheint nirgends zur Auswahl, ihre Daten bleiben. Deaktivieren geht erst, wenn die Abteilung keine kommenden, nicht abgesagten Termine mehr hat; das Portal nennt sie. Erscheinungsbild und eigene Felder einer Abteilung richtet die Abteilung ein, siehe <a href="{% url 'help_chapter' 'abteilungen' %}">Abteilungen einrichten</a>.</p>
 <p>Hat der Verein genau eine aktive Abteilung, blendet das Portal Abteilungsauswahl, -spalten und -filter aus. Mit der zweiten Abteilung erscheinen sie.</p>
-<p>Über der Liste warnt das Portal, wenn in einer Abteilung nicht jede Abrechnung freigegeben werden kann. Dann ernenne einen Vereinsleiter, einen zweiten Abteilungsleiter oder erlaube dem Abteilungsleiter, eigene Abrechnungen freizugeben. Die Abrechnung selbst kommt in einer späteren Ausbaustufe ins Portal; die Einstellung lässt sich schon jetzt vorbereiten.</p>
+<p>Über der Liste warnt das Portal, wenn in einer Abteilung nicht jede Abrechnung freigegeben werden kann. Dann ernenne einen Vereinsleiter, einen zweiten Abteilungsleiter oder erlaube dem Abteilungsleiter, eigene Abrechnungen freizugeben.</p>
 
 <h2 id="piktogramme">Piktogramme</h2>
 <p>Der Reiter <strong>Piktogramme</strong> sammelt eigene Bilder mit Namen für Abteilungen. Am besten nimmst du ein einfarbiges Motiv auf transparentem Hintergrund (PNG oder WebP, quadratisch): Das Portal zeigt es in der Schriftfarbe auf einem Kreis in der Leitfarbe. <strong>Hinzufügen</strong> legt eins an, die Pfeile sortieren, und ein Piktogramm lässt sich löschen. Nutzen es der Verein oder Abteilungen, nennt die Rückfrage sie („Wird verwendet von: …“); dort fällt das Piktogramm nach dem Löschen weg. Ordne es im Erscheinungsbild des Vereins oder der Abteilung zu.</p>

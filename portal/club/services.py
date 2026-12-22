@@ -61,6 +61,21 @@ def deactivation_error(department: Department) -> str:
     return f"Die Abteilung lässt sich noch nicht deaktivieren. {' '.join(reasons)}" if reasons else ""
 
 
+_club_warnings: list[Callable[[], list[str]]] = []
+
+
+def register_club_warning(provider: Callable[[], list[str]]) -> None:
+    """Fach-Apps melden (in ``AppConfig.ready``) Warnungen für die Seite „Verein“ an (z. B. Abrechnungen, die niemand
+    freigeben darf); doppeltes Anmelden zählt einmal."""
+    if provider not in _club_warnings:
+        _club_warnings.append(provider)
+
+
+def club_warnings() -> list[str]:
+    """Warnungen der Fach-Apps für die Seite „Verein“."""
+    return [warning for provider in _club_warnings for warning in provider()]
+
+
 def mail_sender() -> str:
     """Absender aller Mails: Absendername des Vereins mit der Absenderadresse aus den Mail-Einstellungen."""
     address = MailSettings.load().from_address or parseaddr(str(settings.DEFAULT_FROM_EMAIL))[1]

@@ -3,6 +3,8 @@ from typing import Any
 from django import forms
 from django.contrib import admin, messages
 from django.core.exceptions import ValidationError
+from django.db import transaction
+from django.db.models import ProtectedError
 from django.http import HttpRequest
 
 from portal.core.admin import PortalAdmin, ReadOnlyAdmin
@@ -162,6 +164,15 @@ class OccurrenceAdmin(PortalAdmin):
         fields = super().get_readonly_fields(request, obj)
         return (*fields, *self.service_fields) if obj else fields
 
+    def remove(self, request: HttpRequest, obj: Any) -> None:
+        """Löschen wie üblich; Teilnahmen eingereichter oder freigegebener Abrechnungen sind geschützt, dann eine
+        Meldung statt Fehler 500 (Sicherheitsnetz)."""
+        try:
+            with transaction.atomic():
+                super().remove(request, obj)
+        except ProtectedError:
+            messages.error(request, registration.OCCURRENCE_IN_USE)
+
     def save_model(self, request: HttpRequest, obj: Any, form: forms.ModelForm, change: bool) -> None:
         """Zählen Übungsleiter nicht mehr zur Höchstzahl, rücken Wartende nach (wie ``services.update_occurrence``)."""
         super().save_model(request, obj, form, change)
@@ -278,7 +289,10 @@ class ParticipationAdmin(ReadOnlyAdmin):
     list_select_related = ("person", "occurrence__event", "function")
 
     def remove(self, request: HttpRequest, obj: Any) -> None:
-        registration.delete_participation(obj, request.user)
+        try:
+            registration.delete_participation(obj, request.user)
+        except ValidationError as error:  # Teilnahme einer eingereichten oder freigegebenen Abrechnung
+            messages.error(request, " ".join(error.messages))
 
 
 @admin.register(ScheduleTrainer)

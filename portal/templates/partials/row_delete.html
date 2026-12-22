@@ -1,13 +1,13 @@
-{# Mülleimer mit Rückfrage in einer Listenzeile. Erwartet pk, name, kind (z. B. „Interesse“), url, blocked (Grund, leer = löschbar), confirm (ID des Eintrags, dessen Dialog offen steht, ohne JavaScript), optional warning (Hinweis im Dialog, z. B. wer den Eintrag nutzt). #}
+{# Mülleimer mit Rückfrage in einer Listenzeile. Erwartet pk, name, kind (z. B. „Interesse“), url, blocked (Grund, leer = löschbar), confirm (ID des Eintrags, dessen Dialog offen steht, ohne JavaScript), optional warning (Hinweis im Dialog, z. B. wer den Eintrag nutzt), delete_title (Titel des Dialogs statt „kind „name“ löschen?“) und delete_label (Name des Mülleimers statt „„name“ löschen“). #}
 {% if blocked %}
-<span title="{{ blocked }}"><button type="button" class="btn btn-ghost btn-sm btn-square" disabled aria-label="„{{ name }}“ löschen (nicht möglich)"><i class="bi bi-trash" aria-hidden="true"></i></button></span>
+<span title="{{ blocked }}"><button type="button" class="btn btn-ghost btn-sm btn-square" disabled aria-label="{% if delete_label %}{{ delete_label }}{% else %}„{{ name }}“ löschen{% endif %} (nicht möglich)"><i class="bi bi-trash" aria-hidden="true"></i></button></span>
 {% else %}
 <form method="post" action="{{ url }}" data-confirm-dialog="loeschen-{{ pk }}">{% csrf_token %}
   <input type="hidden" name="from_list" value="1">
-  <button type="submit" class="btn btn-ghost btn-sm btn-square" aria-label="„{{ name }}“ löschen" title="Löschen"><i class="bi bi-trash" aria-hidden="true"></i></button>
+  <button type="submit" class="btn btn-ghost btn-sm btn-square" aria-label="{% if delete_label %}{{ delete_label }}{% else %}„{{ name }}“ löschen{% endif %}" title="Löschen"><i class="bi bi-trash" aria-hidden="true"></i></button>
   <dialog id="loeschen-{{ pk }}" class="modal" aria-labelledby="loeschen-titel-{{ pk }}"{% if confirm == pk %} open{% endif %}>
     <div class="modal-box">
-      <h3 id="loeschen-titel-{{ pk }}" class="text-lg font-bold">{{ kind }} „{{ name }}“ löschen?</h3>
+      <h3 id="loeschen-titel-{{ pk }}" class="text-lg font-bold">{% if delete_title %}{{ delete_title }}{% else %}{{ kind }} „{{ name }}“ löschen?{% endif %}</h3>
       {% if warning %}<div class="alert alert-soft alert-error mt-4" role="alert"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i><span>{{ warning }}</span></div>{% endif %}
       <p class="py-4">Das lässt sich nicht rückgängig machen.</p>
       <div class="modal-action">

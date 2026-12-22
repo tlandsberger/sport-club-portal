@@ -104,7 +104,7 @@ def test_unconfirm_and_adjust_respect_lock(turnen, users):
         trainers.adjust_minutes(row, 30, by=theo)  # nicht bestätigt
 
 
-def test_open_confirmations_and_hours(turnen, users, client_for):
+def test_open_confirmations_and_my_claims(turnen, users, client_for):
     function = billable(turnen)
     theo = users["trainer"]
     kid = trainer(turnen, first="Kai")
@@ -118,16 +118,12 @@ def test_open_confirmations_and_hours(turnen, users, client_for):
     assert trainers.open_confirmations(theo) == [second, first]
     trainers.confirm(first, 60, by=theo)
     assert trainers.open_confirmations(theo) == [second]
-    month = first.occurrence.starts_at.astimezone(services.timezone.get_default_timezone()).date().replace(day=1)
-    assert first in trainers.hours(theo, month)
-    assert trainers.hours(stranger, month) == []
-    response = client_for("trainer").get(reverse("my_hours"))
-    assert response.status_code == 200
+    # „Meine Stunden“ leitet nach „Meine Abrechnung“ weiter; dort stehen offene und bestätigte Einsätze.
+    response = client_for("trainer").get(reverse("my_hours"), follow=True)
+    assert response.status_code == 200 and response.redirect_chain == [(reverse("my_claims"), 302)]
     assert "Vorgestern" in response.text and "Kai Muster" in response.text and "Fremd" not in response.text
-    month_param = f"{month:%Y-%m}"
-    response = client_for("trainer").get(f"{reverse('my_hours')}?monat={month_param}")
     assert "Gestern" in response.text and "1:00" in response.text
-    assert client_for("trainer").get(f"{reverse('my_hours')}?monat=kaputt").status_code == 200
+    assert client_for("trainer").get(f"{reverse('my_hours')}?monat=kaputt").status_code == 302
 
 
 def test_hours_view_actions(turnen, users, client_for):

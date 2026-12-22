@@ -5,7 +5,7 @@
 <p>Das Portal gibt keine Arten und keine Funktionen vor. Abteilungs- und Vereinsadministratoren legen sie unter „Weitere Aktionen“ an: <strong>Arten</strong> und <strong>Funktionen</strong>, je Veranstalter.</p>
 <ul>
   <li><strong>Arten</strong> sind optional. Ohne Arten gibt es das Feld <strong>Art</strong> nicht.</li>
-  <li><strong>Funktionen</strong> sind die Aufgaben der Übungsleiter. Ohne Funktion lässt sich niemand einteilen. Je Funktion legst du fest, für welche Arten sie gilt (<strong>Veranstaltungsarten</strong>) und ob sie <strong>Abrechnungsrelevant</strong> ist.</li>
+  <li><strong>Funktionen</strong> sind die Aufgaben der Übungsleiter. Ohne Funktion lässt sich niemand einteilen. Je Funktion legst du fest, für welche Arten sie gilt (<strong>Veranstaltungsarten</strong>) und ob sie <strong>Abrechnungsrelevant</strong> ist. Abrechnungsrelevante Funktionen übernimmt nur, wer einen Stundensatz hat, siehe <a href="{% url 'help_chapter' 'abrechnung' %}#saetze">Abrechnung</a>. Eine Funktion mit Sätzen lässt sich nicht löschen, nur deaktivieren.</li>
   <li>Unter den Funktionen steht <strong>Übungsleiter ohne Zugang</strong>: Sie lassen sich erst einteilen, wenn sie einen eingerichteten Zugang haben.</li>
   <li>Was verwendet wird, lässt sich nur deaktivieren, nicht löschen.</li>
 </ul>
@@ -25,7 +25,7 @@
 <p>Auf der Seite der Veranstaltung legst du unter „Weitere Aktionen“ einen weiteren Zeitplan an (<strong>Zeitplan anlegen</strong>). Der <strong>Rhythmus</strong> ist <strong>Alle x Wochen</strong> oder <strong>Einmal im Monat</strong> (zum Beispiel am letzten Wochentag). Unter <strong>Fällt aus in</strong> wählst du Ferien und Feiertage.</p>
 <p>Änderst du einen Zeitplan, entstehen zukünftige Termine neu. Abgesagte und geänderte Termine und Termine mit Anmeldungen bleiben, wie sie sind; das Portal nennt sie. Beim Löschen eines Zeitplans bleiben vergangene und solche Termine stehen.</p>
 <h3 id="fest">Fest eingeteilte Übungsleiter</h3>
-<p><strong>Übungsleiter</strong> am Zeitplan öffnet die Seite <strong>Fest eingeteilte Übungsleiter</strong>. Die Person steht mit ihrer Funktion an allen neuen und künftigen Terminen des Zeitplans. <strong>Entfernen</strong> hebt das auf: Sie wird aus den künftigen Terminen ausgetragen, ohne Nachricht an sie. War sie dort die einzige abrechnungsrelevante Person, sind diese Termine als „Übungsleiter fehlt“ markiert.</p>
+<p><strong>Übungsleiter</strong> am Zeitplan öffnet die Seite <strong>Fest eingeteilte Übungsleiter</strong>. Die Person steht mit ihrer Funktion an allen neuen und künftigen Terminen des Zeitplans. Bei abrechnungsrelevanten Funktionen braucht sie dafür heute einen Stundensatz; an Termine ohne Satz am Termintag kommt sie nicht. <strong>Entfernen</strong> hebt das auf: Sie wird aus den künftigen Terminen ausgetragen, ohne Nachricht an sie. War sie dort die einzige abrechnungsrelevante Person, sind diese Termine als „Übungsleiter fehlt“ markiert.</p>
 
 <h2 id="termine">Termine ändern und absagen</h2>
 <ul>

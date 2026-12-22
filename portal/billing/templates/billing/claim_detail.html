@@ -1,0 +1,95 @@
+{% extends "layouts/page.html" %}
+{% load events billing static %}
+{% block title %}Abrechnung {{ claim.month|date:"F Y" }} – {{ claim.person.display_name }}{% endblock %}
+{% block back_url %}{{ back_url }}{% endblock %}
+{% block back_label %}{{ back_label }}{% endblock %}
+{% block heading %}Abrechnung {{ claim.month|date:"F Y" }}{% endblock %}
+{% block heading_extra %}
+{% if claim.status == "returned" %}<span class="badge badge-soft badge-error">zurückgegeben</span>{% else %}<span class="badge badge-ghost">{{ claim.get_status_display }}</span>{% endif %}
+{% if claim.is_late %}<span class="badge badge-soft badge-error">verspätet</span>{% endif %}
+{% endblock %}
+{% block primary %}{% if can_approve %}<button type="submit" form="freigeben" class="btn btn-primary"><i class="bi bi-check-lg" aria-hidden="true"></i> Freigeben</button>{% endif %}{% endblock %}
+{% block more %}{% if claim.status == "approved" %}
+<li><a href="{% url 'billing_claim_pdf' claim.pk %}" download><i class="bi bi-file-earmark-pdf" aria-hidden="true"></i> PDF</a></li>
+{% endif %}{% if can_decide %}
+<li><button type="submit" form="zurueckgeben-oeffnen"><i class="bi bi-arrow-return-left" aria-hidden="true"></i> Zurückgeben</button></li>
+{% endif %}{% endblock %}
+{% block more_forms %}{% if can_decide %}
+{% if can_approve %}<form id="freigeben" method="post" action="{% url 'billing_claim_approve' claim.pk %}">{% csrf_token %}</form>{% endif %}
+<form id="zurueckgeben-oeffnen" method="get" action="{% url 'billing_claim_return' claim.pk %}" data-confirm-dialog="zurueckgeben"></form>
+<form method="post" action="{% url 'billing_claim_return' claim.pk %}">{% csrf_token %}
+  <dialog id="zurueckgeben" class="modal" aria-labelledby="zurueckgeben-titel"{% if confirm_return %} open{% endif %}>
+    <div class="modal-box flex flex-col gap-4">
+      <h3 id="zurueckgeben-titel" class="text-lg font-bold">{% if claim.status == "approved" %}Freigegebene Abrechnung zurückgeben?{% else %}Abrechnung zurückgeben{% endif %}</h3>
+      {% if claim.status == "approved" %}
+      <div class="alert alert-soft alert-error" role="alert"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i><span>Die Abrechnung ist schon freigegeben, das PDF kann bereits weitergegeben sein. Nach erneuter Freigabe heißt sie „Korrigierte Abrechnung – ersetzt die Freigabe vom {{ claim.decided_at|date:"d.m.Y" }}“.</span></div>
+      {% endif %}
+      <p>{{ claim.person.display_name }} kann den Monat danach ändern und erneut einreichen.</p>
+      {{ return_form }}
+      <div class="modal-action">
+        <a class="btn" href="{% url 'billing_claim' claim.pk %}" data-dialog-cancel>Abbrechen</a>
+        <button class="btn btn-error" type="submit" name="confirmed" value="1">Zurückgeben</button>
+      </div>
+    </div>
+  </dialog>
+</form>
+{% endif %}{% endblock %}
+{% block intro %}{{ claim.person.display_name }} · {{ claim.department|organizer_name }}{% endblock %}
+{% block page %}
+<div class="flex flex-col gap-6">
+  {% if nobody_can_approve %}
+  <div role="alert" class="alert alert-soft alert-error"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i><span>Für diese Abrechnung gibt es niemanden, der freigeben darf.</span></div>
+  {% endif %}
+  {% if claim.status == "approved" and claim.corrected_from %}
+  <div role="note" class="alert alert-soft"><i class="bi bi-info-circle" aria-hidden="true"></i><span>Korrigierte Abrechnung – ersetzt die Freigabe vom {{ claim.corrected_from|date:"d.m.Y" }}</span></div>
+  {% endif %}
+  {% if claim.status == "returned" and claim.feedback %}
+  <div role="alert" class="alert alert-soft alert-error"><i class="bi bi-arrow-return-left" aria-hidden="true"></i><span>Rückmeldung: {{ claim.feedback }}</span></div>
+  {% endif %}
+
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-angaben"><div class="card-body">
+    <h2 class="card-title" id="h-angaben">Angaben</h2>
+    <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+      <dt class="text-base-content/70">Übungsleiter</dt><dd>{{ claim.person.display_name }}</dd>
+      <dt class="text-base-content/70">Veranstalter</dt><dd>{{ claim.department|organizer_name }}</dd>
+      <dt class="text-base-content/70">Monat</dt><dd>{{ claim.month|date:"F Y" }}</dd>
+      <dt class="text-base-content/70">Eingereicht</dt><dd>{{ claim.submitted_at|date:"d.m.Y, H:i" }}{% if claim.submitted_by_name %} von {{ claim.submitted_by_name }}{% endif %}{% if claim.submitted_as == "representative" %} (Vertreter){% endif %}{% if claim.is_late %} · verspätet eingereicht{% endif %}</dd>
+      {% if claim.status == "approved" %}<dt class="text-base-content/70">Freigegeben</dt><dd>{{ claim.decided_at|date:"d.m.Y, H:i" }}{% if claim.decided_by_name %} von {{ claim.decided_by_name }}{% endif %}{% if claim.self_approved %} · eigene Freigabe{% endif %}</dd>{% endif %}
+      {% if claim.status == "returned" %}<dt class="text-base-content/70">Zurückgegeben</dt><dd>{{ claim.decided_at|date:"d.m.Y, H:i" }}{% if claim.decided_by_name %} von {{ claim.decided_by_name }}{% endif %}</dd>{% endif %}
+      {% if claim.corrected_from and claim.status != "approved" %}<dt class="text-base-content/70">Korrektur</dt><dd>ersetzt die Freigabe vom {{ claim.corrected_from|date:"d.m.Y" }}</dd>{% endif %}
+    </dl>
+  </div></section>
+
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-uebersicht"><div class="card-body">
+    <h2 class="card-title" id="h-uebersicht">Übersicht</h2>
+    <div class="overflow-x-auto">
+      <table class="table table-sm">
+        <caption class="sr-only">Übersicht je Funktion und Satz</caption>
+        <thead class="text-base-content/70"><tr><th scope="col">Funktion</th><th scope="col" class="text-right">Satz</th><th scope="col" class="text-right">Stunden</th><th scope="col" class="text-right">Betrag</th></tr></thead>
+        <tbody>
+          {% for row in view.overview %}
+          <tr><th scope="row" class="font-normal">{{ row.function_name }}</th><td class="text-right">{{ row.rate|euro }}</td><td class="text-right">{{ row.minutes|duration }}</td><td class="text-right">{{ row.amount|euro }}</td></tr>
+          {% endfor %}
+        </tbody>
+        <tfoot class="text-base-content/70"><tr><th scope="row">Summe</th><td></td><td class="text-right">{{ view.total_minutes|duration }}</td><td class="text-right">{{ view.total_amount|euro }}</td></tr></tfoot>
+      </table>
+    </div>
+  </div></section>
+
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-einsaetze"><div class="card-body">
+    <h2 class="card-title" id="h-einsaetze">Einsätze ({{ view.lines|length }})</h2>
+    <div class="overflow-x-auto">
+      <table class="table table-sm">
+        <caption class="sr-only">Einsätze chronologisch</caption>
+        <thead class="text-base-content/70"><tr><th scope="col">Datum</th><th scope="col">Zeit</th><th scope="col">Veranstaltung</th><th scope="col">Funktion</th><th scope="col" class="text-right">Stunden</th><th scope="col" class="text-right">Betrag</th></tr></thead>
+        <tbody>
+          {% for line in view.lines %}
+          <tr><td>{{ line.starts_at|date:"D, d.m.Y" }}</td><td>{{ line.starts_at|date:"H:i" }}–{{ line.ends_at|date:"H:i" }}</td><th scope="row" class="font-normal">{{ line.event_title }}</th><td>{{ line.function_name }}</td><td class="text-right">{{ line.minutes|duration }}</td><td class="text-right">{{ line.amount|euro }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div></section>
+</div>
+{% endblock %}
+{% block scripts %}{% if can_decide %}<script src="{% static 'js/confirm-dialog.js' %}" defer></script>{% endif %}{% endblock %}

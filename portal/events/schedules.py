@@ -145,27 +145,33 @@ def generate(schedule: Schedule, today: date | None = None) -> int:
 
 def _add_trainers(schedule: Schedule, days: list[date]) -> None:
     """Die fest eingeteilten Übungsleiter des Zeitplans mit ihrer Funktion an neuen Terminen eintragen, soweit sie die
-    Funktion noch übernehmen dürfen (``trainers.function_unavailable``). Fällt dadurch jeder abrechnungsrelevante weg,
-    bekommen die neuen, nicht abgesagten Termine „Übungsleiter fehlt“ (wie ``trainers._update_missing``, ohne
-    Nachricht; die Erinnerung vor dem Termin folgt). Protokolliert ist die feste Einteilung selbst
-    (``trainers.save_schedule_trainer``)."""
+    Funktion am Termintag noch übernehmen dürfen (``trainers.schedule_trainers_by_day``). Fällt dadurch an einem
+    Termin jeder abrechnungsrelevante weg, bekommt er „Übungsleiter fehlt“, sofern er nicht abgesagt ist (wie
+    ``trainers._update_missing``, ohne Nachricht; die Erinnerung vor dem Termin folgt). Protokolliert ist die feste
+    Einteilung selbst (``trainers.save_schedule_trainer``)."""
     from . import trainers
 
-    if not days:
+    if not days or not schedule.trainers.exists():
         return
-    available, unavailable = trainers.available_schedule_trainers(schedule)
-    if not available and not unavailable:
-        return
-    created = list(schedule.occurrences.filter(scheduled_on__in=days).values_list("pk", flat=True))
-    Participation.objects.bulk_create(
-        Participation(occurrence_id=pk, person_id=entry.person_id, function_id=entry.function_id)
-        for pk in created
-        for entry in available
-    )
-    lost_billable = any(entry.function.is_billable for entry in unavailable)
-    if lost_billable and not any(entry.function.is_billable for entry in available):
+    by_day = trainers.schedule_trainers_by_day(schedule, sorted(set(days)))
+    created = list(schedule.occurrences.filter(scheduled_on__in=days).values_list("pk", "scheduled_on"))
+    rows: list[Participation] = []
+    missing: list[int] = []
+    for pk, day in created:
+        if day is None:  # erzeugte Termine haben immer ``scheduled_on``
+            continue
+        available, unavailable = by_day[day]
+        rows += [
+            Participation(occurrence_id=pk, person_id=entry.person_id, function_id=entry.function_id)
+            for entry in available
+        ]
+        lost_billable = any(entry.function.is_billable for entry in unavailable)
+        if lost_billable and not any(entry.function.is_billable for entry in available):
+            missing.append(pk)
+    Participation.objects.bulk_create(rows)
+    if missing:
         now = timezone.now()
-        Occurrence.objects.filter(pk__in=created, cancelled_at__isnull=True, starts_at__gt=now).update(
+        Occurrence.objects.filter(pk__in=missing, cancelled_at__isnull=True, starts_at__gt=now).update(
             trainer_missing_since=now
         )
 

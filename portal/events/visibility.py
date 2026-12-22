@@ -113,7 +113,7 @@ def trainer_roles() -> QuerySet[RoleAssignment]:
 
 def trainer_person_ids(user: Any) -> set[int]:
     """Eigene und vertretene Personen mit Rolle Übungsleiter (``trainer_roles``), in einer Abfrage; für Menü
-    („Tagesplan“, „Meine Stunden“) und Hilfe."""
+    („Tagesplan“, „Meine Abrechnung“) und Hilfe."""
     own = rights.person_of(user)
     if own is None:
         return set()

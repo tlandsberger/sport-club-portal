@@ -1,0 +1,79 @@
+{% load help %}
+<p>Übungsleiter rechnen ihre bestätigten Stunden je Monat und Veranstalter ab. Die Leiter des Veranstalters prüfen und geben frei. Ausgezahlt wird außerhalb des Portals. Veranstalter ist eine Abteilung oder der Verein.</p>
+
+<h2 id="meine-abrechnung">Meine Abrechnung</h2>
+<p><strong>Meine Abrechnung</strong> im Menü zeigt deine Monate und die der Personen, die du vertrittst.</p>
+{% screenshot 'meine-abrechnung' 'Die Seite „Meine Abrechnung“ mit offenen Bestätigungen und den Monaten.' %}
+
+<h3 id="bestaetigen">Noch bestätigen</h3>
+<p>Oben stehen die begonnenen Termine mit abrechnungsrelevanter Funktion, deren Stunden noch fehlen. Prüfe die <strong>Minuten</strong> und tippe auf <strong>Bestätigen</strong>. Das machst du selbst oder wer dich vertritt, nicht die Leitung.</p>
+
+<h3 id="monate">Monate</h3>
+<p>Darunter steht je Monat und Veranstalter eine Karte mit <strong>Stunden</strong>, <strong>Betrag</strong>, der Übersicht je Funktion und Satz und den <strong>Einsätzen</strong>. Ändert sich dein Satz mitten im Monat, gibt es dafür zwei Zeilen. Der Status ist <strong>offen</strong>, <strong>eingereicht</strong>, <strong>freigegeben</strong> oder <strong>zurückgegeben</strong>, dazu gegebenenfalls <strong>korrigiert</strong> oder <strong>verspätet</strong>.</p>
+<p>Solange ein Monat offen ist, kannst du unter <strong>Einsätze</strong> die Stunden <strong>Anpassen</strong> oder <strong>Zurücknehmen</strong>.</p>
+
+<h3 id="einreichen">Einreichen</h3>
+<p><strong>Einreichen</strong> geht ab dem Ersten des Folgemonats, durch dich oder deinen Vertreter. Dafür muss gelten:</p>
+<ul>
+  <li>Mindestens ein Einsatz ist bestätigt.</li>
+  <li>Alle vergangenen Einsätze des Monats bei diesem Veranstalter sind bestätigt.</li>
+  <li>Für jeden Einsatz gibt es am Termintag einen Stundensatz. Fehlt einer, steht dort <strong>kein Satz</strong>; wende dich an die Leitung.</li>
+</ul>
+<p>Beim Einreichen hält das Portal Termine, Stunden, Sätze und Beträge fest. Spätere Änderungen wirken nicht mehr darauf.</p>
+<p>Ist die Abrechnung eingereicht oder freigegeben, ist der ganze Monat bei diesem Veranstalter gesperrt. Du kannst dann nichts ändern und nicht nachtragen. Das geht erst, wenn die Leitung die Abrechnung zurückgibt.</p>
+
+<h3 id="frist">Frist und verspätet</h3>
+<p>Hat der Verein eine Frist eingestellt, steht sie beim Monat unter <strong>Frist</strong>. Danach kannst du weiter einreichen. Die Abrechnung ist dann <strong>verspätet</strong> und bleibt es, auch nach einem Zurückgeben. Wer freigibt, entscheidet über die Ausnahme.</p>
+
+<h3 id="zurueckgegeben">Zurückgegeben und Zurückziehen</h3>
+<p>Bei einer zurückgegebenen Abrechnung steht die <strong>Rückmeldung</strong> der Leitung beim Monat. Ändere, was nötig ist, und tippe wieder auf <strong>Einreichen</strong>.</p>
+<p>Sind in dem Monat keine Stunden mehr bestätigt, gibt es stattdessen <strong>Zurückziehen</strong>. Nach der Rückfrage wird die zurückgegebene Abrechnung gelöscht.</p>
+
+<h3 id="pdf">PDF</h3>
+<p>Ist die Abrechnung freigegeben, lädst du beim Monat oder unter <strong>Abrechnung ansehen</strong> → „Weitere Aktionen“ das <strong>PDF</strong> herunter, den „Tätigkeitsnachweis Übungsleiter“. Es enthält personenbezogene Daten.</p>
+
+<h3 id="freibetrag">Freibetrag</h3>
+<p>Hat der Verein einen Freibetrag eingestellt, steht oben <strong>Bisher abgerechnet … € von … €</strong>. Gezählt werden deine eingereichten und freigegebenen Abrechnungen im Kalenderjahr, über alle Veranstalter. Das Portal zeigt den Betrag nur an und sperrt nichts.</p>
+
+<h2 id="saetze">Stundensätze</h2>
+<p><strong>Stundensätze</strong> im Menü pflegen Abteilungsleiter für ihre Abteilung und Vereinsleiter für alle Veranstalter. Administratoren pflegen keine Sätze.</p>
+{% screenshot 'stundensaetze' 'Die Seite „Stundensätze“ mit Sätzen je Übungsleiter und Funktion.' %}
+<ul>
+  <li>Ein Satz gilt je Person, Funktion und <strong>Gültig ab</strong>. Am Termintag zählt der jüngste Satz, der dann schon gilt.</li>
+  <li><strong>Satz hinzufügen:</strong> <strong>Übungsleiter</strong>, <strong>Funktion</strong>, <strong>Gültig ab</strong> und <strong>Betrag je Stunde (€)</strong> wählen, dann <strong>Hinzufügen</strong>.</li>
+  <li>Ändern kannst du einen Satz nur durch einen neuen. Löschen geht, solange keine eingereichte oder freigegebene Abrechnung ihn nutzt.</li>
+  <li><strong>Eigener Satz:</strong> Deinen Satz und den einer Person, die du vertrittst, pflegst du nur, wenn an deiner Rolle Abteilungsleiter dieser Abteilung die Einstellung <strong>Darf eigene Abrechnungen und Nachweise freigeben</strong> an ist. Vereinsleiter pflegen ihren eigenen Satz nur, wenn sie zugleich Abteilungsleiter mit der Einstellung in dieser Abteilung sind; bei Vereinsfunktionen nie. Kann niemand den Satz einer Person pflegen, warnt die Seite.</li>
+</ul>
+<p><strong>Funktion nur mit Satz:</strong> Eine abrechnungsrelevante Funktion übernimmt nur, wer am Termintag einen Satz dafür hat. Ohne Satz bietet der Termin sie dir nicht an. Einteilen, Übertragen und Vertreten lehnt das Portal dann ab. Bestehende Einteilungen bleiben.</p>
+
+<h2 id="pruefen">Abrechnungen prüfen</h2>
+<p><strong>Abrechnungen</strong> im Menü sehen Abteilungsleiter für ihre Abteilung und Vereinsleiter für alle Veranstalter. Die Liste zeigt je Monat, wie viele Abrechnungen eingereicht, freigegeben, zurückgegeben und offen sind. Offen heißt: Stunden sind bestätigt, aber nicht eingereicht. Ein Tipp auf den Monat öffnet die <strong>Prüfansicht</strong>.</p>
+{% screenshot 'abrechnung-pruefen' 'Die Prüfansicht eines Monats mit Abrechnungen und Einsätzen nach Termin.' %}
+<p>Oben stehen die Abrechnungen, darunter die <strong>Einsätze nach Termin</strong>. Schau dir vor der Freigabe die Markierungen an:</p>
+<ul>
+  <li><strong>Termin abgesagt</strong></li>
+  <li><strong>mehr Minuten als der Termin dauert</strong>, in der Zeile als <strong>zu lang</strong></li>
+  <li><strong>mehrere Übungsleiter mit derselben Funktion</strong></li>
+  <li><strong>unterschiedliche Dauern</strong> der Übungsleiter am selben Termin</li>
+</ul>
+<p>Eine Markierung ist ein Hinweis, keine Sperre.</p>
+
+<h3 id="freigeben">Freigeben</h3>
+<p>Tippe in der Prüfansicht oder in der Abrechnung auf <strong>Freigeben</strong>. Bei Terminen des Vereins geben nur Vereinsleiter frei. Administratoren geben nie frei.</p>
+{% screenshot 'abrechnung-detail' 'Eine Abrechnung mit Angaben, Übersicht und Einsätzen.' %}
+<p><strong>Eigene Freigabe:</strong> Deine Abrechnung und die einer Person, die du vertrittst, gibst du nur frei, wenn an deiner Rolle Abteilungsleiter dieser Abteilung die Einstellung <strong>Darf eigene Abrechnungen und Nachweise freigeben</strong> an ist. Die Abrechnung trägt dann den Vermerk <strong>eigene Freigabe</strong>, auch in PDF und CSV.</p>
+<p><strong>Niemand kann freigeben:</strong> Dann steht in der Abrechnung „Für diese Abrechnung gibt es niemanden, der freigeben darf.“ und unter <strong>Verein</strong> eine Warnung. Es braucht einen Vereinsleiter, einen weiteren Abteilungsleiter oder diese Einstellung. Bei Abrechnungen des Vereins braucht es einen weiteren Vereinsleiter.</p>
+
+<h3 id="zurueckgeben">Zurückgeben</h3>
+<p><strong>Zurückgeben</strong> verlangt eine <strong>Rückmeldung</strong>. Sie steht bei der Person unter „Meine Abrechnung“. Der Monat ist danach wieder offen. In der Abrechnung findest du <strong>Zurückgeben</strong> unter „Weitere Aktionen“.</p>
+<p><strong>Korrektur nach der Freigabe:</strong> Auch eine freigegebene Abrechnung kannst du zurückgeben. Das Portal fragt nach, weil das PDF schon weitergegeben sein kann. Nach erneuter Freigabe steht dort „Korrigierte Abrechnung – ersetzt die Freigabe vom …“.</p>
+
+<h3 id="csv">CSV</h3>
+<p><strong>CSV</strong> lädt alle freigegebenen Abrechnungen eines Monats beim Veranstalter herunter, eine Zeile je Abrechnung. Du findest es in der Monatsliste und in der Prüfansicht unter „Weitere Aktionen“. Vereinsleiter haben dort auch <strong>CSV aller Veranstalter</strong>. Die Datei enthält personenbezogene Daten. Gib sie nur weiter, wenn es nötig ist, und lösche sie danach.</p>
+
+<h2 id="nachrichten">Benachrichtigungen</h2>
+<ul>
+  <li>Eingereicht: an alle, die freigeben dürfen.</li>
+  <li>Freigegeben oder zurückgegeben: an die Person bzw. ihre Vertreter.</li>
+  <li>Am Ersten eines Monats: Erinnerung an den nicht eingereichten Vormonat und an Monate, deren Frist in diesem Monat endet.</li>
+</ul>

@@ -328,12 +328,12 @@ def _ask_for_hours(participation: Participation, *, lead: str = "", exclude: Any
         f"confirm:{occurrence.pk}:{person.pk}",
         "Stunden bestätigen",
         f"{lead}{question}",
-        reverse("my_hours"),
+        reverse("my_claims"),
         kind="confirm",
         department=occurrence.event.department,
         actions=[
             Action(ACTION_CONFIRM, "Bestätigen", {"p": participation.pk}),
-            Action("adjust", "Anpassen", url=reverse("my_hours")),
+            Action("adjust", "Anpassen", url=reverse("my_claims")),
         ],
         exclude=exclude,
     )
@@ -673,16 +673,16 @@ def action_unregister(user: User, data: dict[str, Any]) -> ActionResult:
 def action_confirm_hours(user: User, data: dict[str, Any]) -> ActionResult:
     participation = _own_participation(user, data)
     if participation is None:
-        return ActionResult(False, FAILED, reverse("my_hours"))
+        return ActionResult(False, FAILED, reverse("my_claims"))
     if participation.confirmed_at is not None:
         return ActionResult(True, "Die Stunden sind schon bestätigt.")
     minutes = trainers.default_minutes(participation.occurrence)
     try:
         trainers.confirm(participation, minutes, user)
     except PermissionDenied:
-        return ActionResult(False, FAILED, reverse("my_hours"))
+        return ActionResult(False, FAILED, reverse("my_claims"))
     except trainers.TrainerError as error:
-        return ActionResult(False, str(error), reverse("my_hours"))
+        return ActionResult(False, str(error), reverse("my_claims"))
     return ActionResult(True, f"Danke, {participation.occurrence.event.title} ist bestätigt ({minutes} Minuten).")
 
 

@@ -276,6 +276,14 @@ def effective(department: Department | None, *, club: Club | None = None) -> Bra
     )
 
 
+def print_logo(department: Department | None, *, club: Club) -> Any:
+    """Logodatei für Gedrucktes (weißes Papier, also das helle Logo), aufgelöst wie ``effective``: das der Abteilung,
+    sonst das des Vereins; ``None`` ohne Logo."""
+    if department is not None and club.allow_department_branding and department.logo_light:
+        return department.logo_light
+    return club.logo_light or None
+
+
 def theme_color(club: Club | None = None) -> str:
     """Farbe der Browserleiste und des App-Rahmens: Neutralfarbe des Vereins (hell)."""
     club = club or Club.load()

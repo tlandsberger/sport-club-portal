@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+from decimal import Decimal
 from typing import Any
 
 from django import forms
@@ -64,6 +66,61 @@ class ClubGeneralForm(forms.ModelForm):
         if read_only:
             for field in self.fields.values():
                 field.disabled = True
+
+
+THOUSANDS = re.compile(r"^\d{1,3}(\.\d{3})+$")
+
+
+class EuroField(forms.DecimalField):
+    """Betrag in deutscher Schreibweise, auch mit Tausenderpunkt („3.000,00“, „3.000“)."""
+
+    def to_python(self, value: Any) -> Any:
+        if isinstance(value, str):
+            text = value.strip().replace(" ", "").removesuffix("€")
+            if "," in text or THOUSANDS.match(text):
+                text = text.replace(".", "")
+            value = text
+        return super().to_python(value)
+
+
+class ClubBillingForm(forms.ModelForm):
+    """Abrechnung: Frist und Freibetrag (Vereinsadministrator und Vereinsleiter, Spec 5.5)."""
+
+    layout = (("billing_deadline_day", "billing_deadline_months"),)
+
+    tax_free_allowance = EuroField(
+        label="Freibetrag (€ im Jahr)",
+        required=False,
+        max_digits=9,
+        decimal_places=2,
+        min_value=Decimal("0.01"),
+        localize=True,
+        help_text="Unter „Meine Abrechnung“ steht dann, wie viel im Kalenderjahr bisher abgerechnet ist. "
+        "Leer: keine Anzeige.",
+    )
+
+    class Meta:
+        model = Club
+        fields = ("billing_deadline_day", "billing_deadline_months", "tax_free_allowance")
+        help_texts = {
+            "billing_deadline_day": "Tag 1 bis 28, z. B. 5.",
+            "billing_deadline_months": "1 bis 12. Bei Tag 5 und 3 Folgemonaten endet die Frist für Januar am 5. April. "
+            "Beide leer: keine Frist.",
+        }
+
+    def __init__(self, *args: Any, read_only: bool = False, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        if read_only:
+            for field in self.fields.values():
+                field.disabled = True
+
+    def clean(self) -> dict[str, Any]:
+        data = super().clean() or {}
+        day, months = data.get("billing_deadline_day"), data.get("billing_deadline_months")
+        invalid = self.has_error("billing_deadline_day") or self.has_error("billing_deadline_months")
+        if (day is None) != (months is None) and not invalid:
+            raise forms.ValidationError("Gib für die Frist Tag und Folgemonate an oder lass beide leer.")
+        return data
 
 
 class BrandingForm(forms.Form):

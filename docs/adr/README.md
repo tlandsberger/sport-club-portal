@@ -21,3 +21,4 @@ als Nachtrag am Ende des ADRs.
 | [0012](0012-favoriten.md) | Favoriten je Person | angenommen |
 | [0013](0013-gaeste-als-personen.md) | Gäste als Personen mit Anmeldelink und Gast-Seite | angenommen |
 | [0014](0014-schnellzugang-kalender-anhaenge-export.md) | Schnellzugang, Kalender-Abo, Anhänge und Excel-Export | angenommen |
+| [0015](0015-uebungsleiterabrechnung.md) | Übungsleiterabrechnung | angenommen |

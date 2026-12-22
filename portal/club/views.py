@@ -27,6 +27,7 @@ from portal.people import rights
 from . import branding, services
 from .forms import (
     ClubAppearanceForm,
+    ClubBillingForm,
     ClubGeneralForm,
     DepartmentBrandingForm,
     DepartmentForm,
@@ -110,17 +111,25 @@ def pictogram_image(request: HttpRequest, pk: int) -> FileResponse:
 
 
 GENERAL_FIELDS = ClubGeneralForm.Meta.fields
+BILLING_FIELDS = ClubBillingForm.Meta.fields
 
 
 @rights_required(rights.is_club_manager)
 def settings_general(request: HttpRequest) -> HttpResponse:
-    """Allgemein: Vereinsadministrator ändert, Vereinsleiter sieht nur."""
+    """Allgemein: Vereinsadministrator ändert, Vereinsleiter sieht nur. Abschnitt „Abrechnung“ (Frist, Freibetrag):
+    Vereinsadministrator und Vereinsleiter (Spec 5.5); erkennbar am Feld ``abschnitt=abrechnung``."""
     club = Club.load()
     can_edit = rights.is_club_admin(request.user)
-    if request.method == "POST" and not can_edit:
+    can_edit_billing = can_edit or rights.is_club_head(request.user)
+    billing_post = request.method == "POST" and request.POST.get("abschnitt") == "abrechnung"
+    general_post = request.method == "POST" and not billing_post
+    if (general_post and not can_edit) or (billing_post and not can_edit_billing):
         raise PermissionDenied
-    form = ClubGeneralForm(request.POST or None, instance=club, read_only=not can_edit)
-    if request.method == "POST":
+    form = ClubGeneralForm(request.POST if general_post else None, instance=club, read_only=not can_edit)
+    billing_form = ClubBillingForm(
+        request.POST if billing_post else None, instance=club, read_only=not can_edit_billing
+    )
+    if general_post:
         before = audit.snapshot(club, GENERAL_FIELDS)
         if form.is_valid():
             with transaction.atomic():
@@ -135,10 +144,36 @@ def settings_general(request: HttpRequest) -> HttpResponse:
                 branding.bump_version()
             messages.success(request, "Einstellungen gespeichert.")
             return redirect("club_settings")
+    if billing_post:
+        before = audit.snapshot(club, BILLING_FIELDS)
+        if billing_form.is_valid():
+            with transaction.atomic():
+                billing_form.save()
+                changes = audit.diff(
+                    before, audit.snapshot(club, BILLING_FIELDS), audit.labels_for(Club, BILLING_FIELDS)
+                )
+                if changes:
+                    audit.log(
+                        Area.CLUB,
+                        "club_billing_settings",
+                        "Frist und Freibetrag der Abrechnung geändert",
+                        actor=request.user,
+                        changes=changes,
+                    )
+            messages.success(request, "Frist und Freibetrag gespeichert.")
+            return redirect("club_settings")
     return render(
         request,
         "club/settings_general.html",
-        {"form": form, "can_edit": can_edit, "gaps": services.approval_gaps(), **_tabs(request, "general")},
+        {
+            "form": form,
+            "billing_form": billing_form,
+            "can_edit": can_edit,
+            "can_edit_billing": can_edit_billing,
+            "gaps": services.approval_gaps(),
+            "club_warnings": services.club_warnings(),
+            **_tabs(request, "general"),
+        },
     )
 
 

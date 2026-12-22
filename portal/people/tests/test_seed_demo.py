@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import datetime
+from decimal import Decimal
 from io import StringIO
 from pathlib import Path
 
@@ -13,6 +15,9 @@ from django.utils import timezone
 from portal.accounts import setup
 from portal.accounts.models import User
 from portal.accounts.services import is_set_up
+from portal.billing import demo as billing_demo
+from portal.billing import rates, services
+from portal.billing.models import Claim, ClaimLine, ClaimStatus, HourlyRate
 from portal.club.models import Club, Department
 from portal.events import guests, participants
 from portal.events.models import (
@@ -136,9 +141,9 @@ def test_creates_upcoming_and_past_occurrences_with_registrations(settings):
     for title in ("Kinderturnen", "Lauftraining", "Vereinsfest"):
         assert Occurrence.objects.filter(event__title=title, starts_at__gt=now, cancelled_at__isnull=True).exists()
     past = Occurrence.objects.filter(starts_at__lt=now)
-    assert past.count() == 2
-    assert Participation.objects.filter(occurrence__in=past, confirmed_at__isnull=False).count() == 1
-    assert Participation.objects.filter(occurrence__in=past, confirmed_at__isnull=True).count() == 1
+    assert past.count() == 8  # zwei aktuelle der Leichtathletik, sechs in abgelaufenen Monaten
+    assert Participation.objects.filter(occurrence__in=past, confirmed_at__isnull=False).count() == 6
+    assert Participation.objects.filter(occurrence__in=past, confirmed_at__isnull=True).count() == 2
     assert EventQuestion.objects.count() == 1
     club = Participation.objects.filter(occurrence__event__title="Vereinsfest")
     assert club.filter(status=ParticipationStatus.REGISTERED).count() == 2
@@ -190,6 +195,9 @@ def test_second_run_changes_nothing(settings):
             Closure,
             TargetGroup,
             EventAttachment,
+            HourlyRate,
+            Claim,
+            ClaimLine,
         )
         return [model.objects.count() for model in models]
 
@@ -230,3 +238,62 @@ def test_child_has_phone_number(settings):
     settings.DEBUG = True
     seed()
     assert Person.objects.get(first_name="Mia", last_name="Meyer").phone == "0170 1234567"
+
+
+def test_creates_rates_for_the_demo_trainers_before_their_first_occurrence(settings):
+    seed(force=True)
+    trainers = {
+        (rate.person.first_name, rate.function.department.name, rate.function.name): rate.amount
+        for rate in HourlyRate.objects.select_related("person", "function__department")
+    }
+    assert trainers == {
+        ("Ulf", "Leichtathletik", "Trainer"): Decimal("15.00"),
+        ("Ulf", "Leichtathletik", "Co-Trainer"): Decimal("10.00"),
+        ("Paula", "Turnen", "Trainer"): Decimal("15.00"),
+        ("Paula", "Turnen", "Co-Trainer"): Decimal("10.00"),
+    }
+    # Jede abrechnungsrelevante Einteilung der Demo hat am Termintag einen Satz.
+    rows = Participation.objects.filter(function__is_billable=True).select_related("occurrence")
+    assert rows.exists()
+    for row in rows:
+        day = timezone.localdate(row.occurrence.starts_at)
+        assert rates.rate_for(row.person_id, row.function_id, day) is not None
+
+
+def test_creates_an_approved_and_a_submitted_claim_and_open_hours(settings):
+    seed(force=True)
+    club = Club.load()
+    assert (club.billing_deadline_day, club.billing_deadline_months) == (5, 3)
+    assert club.tax_free_allowance == Decimal("3000.00")
+    current = timezone.localdate().replace(day=1)
+    previous = billing_demo.month_before(current)
+    claims = [(c.person.first_name, c.month, c.status, c.total_amount) for c in Claim.objects.order_by("month")]
+    assert claims == [
+        ("Ulf", billing_demo.month_before(previous), ClaimStatus.APPROVED, Decimal("45.00")),
+        ("Ulf", previous, ClaimStatus.SUBMITTED, Decimal("45.00")),
+    ]
+    assert ClaimLine.objects.count() == 4
+    ulf = Person.objects.get(first_name="Ulf")
+    opened = [view for view in services.months_for(ulf) if view.claim is None]
+    assert any(view.month == current and view.lines for view in opened)
+    paula = Person.objects.get(first_name="Paula")
+    (view,) = [view for view in services.months_for(paula) if view.month == previous]
+    assert view.claim is None and len(view.lines) == 1 and len(view.unconfirmed) == 1
+
+
+@pytest.mark.parametrize("day", ["2027-01-01", "2027-01-03", "2027-01-06", "2027-01-10", "2027-01-11", "2027-03-31"])
+def test_claims_do_not_depend_on_the_day_of_the_month(settings, monkeypatch, day):
+    """Immer Vorvormonat freigegeben und Vormonat eingereicht, nie verspätet; der offene Einsatz liegt im laufenden
+    Monat."""
+    moment = timezone.make_aware(datetime.fromisoformat(f"{day}T12:00"))
+    monkeypatch.setattr(timezone, "now", lambda: moment)
+    seed(force=True)
+    current = timezone.localdate().replace(day=1)
+    previous = billing_demo.month_before(current)
+    assert [(c.month, c.status, c.is_late, c.lines.count()) for c in Claim.objects.order_by("month")] == [
+        (billing_demo.month_before(previous), ClaimStatus.APPROVED, False, 2),
+        (previous, ClaimStatus.SUBMITTED, False, 2),
+    ]
+    ulf = Participation.objects.filter(person__first_name="Ulf", occurrence__starts_at__lte=moment)
+    (unconfirmed,) = ulf.filter(confirmed_at__isnull=True)
+    assert timezone.localdate(unconfirmed.occurrence.starts_at).replace(day=1) == current

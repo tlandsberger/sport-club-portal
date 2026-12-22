@@ -6,7 +6,8 @@ from portal.club.models import Club, Department, Pictogram
 from portal.core.models import AuditEntry
 
 QUERY_BUDGET = (
-    14  # Sitzung, Benutzer, Rechte, Verein (View und Kontext), Piktogramme, Menü (mit Übungsleiter), Hilfe-Link
+    15  # Sitzung, Benutzer, Rechte, Verein (View und Kontext), Piktogramme, Menü (mit Übungsleiter und Stundensätzen),
+    # Hilfe-Link
 )
 
 # Ausgeliefertes Branding
