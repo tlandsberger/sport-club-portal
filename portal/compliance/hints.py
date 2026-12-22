@@ -18,7 +18,7 @@ MISSING = (status.State.OPEN, status.State.REJECTED)
 def missing_pairs(pairs: Sequence[tuple[Person, Department | None]]) -> list[list[str]]:
     """Je Paar (Person, Veranstalter) die Namen der fehlenden oder abgelaufenen Vorlagen des Veranstalters und des
     Vereins (nach Namen). Feste Zahl Abfragen."""
-    entries = status.for_persons(list({person.pk: person for person, _ in pairs}.values()))
+    entries = status.for_persons(list({person.pk: person for person, _ in pairs}.values()), kinds=status.TRAINER_KINDS)
     result = []
     for person, department in pairs:
         wanted = {None, department.pk if department else None}

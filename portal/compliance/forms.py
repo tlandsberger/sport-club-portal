@@ -6,10 +6,9 @@ from django import forms
 
 from portal.club.models import Department
 
-from .models import MAX_REMINDER_DAYS, Cycle, Feature, Kind, Template
+from .models import MAX_REMINDER_DAYS, Audience, Cycle, Feature, Kind, Template
 
-# Einwilligungen folgen in 4b.
-KINDS = [(Kind.DECLARATION.value, Kind.DECLARATION.label), (Kind.PROOF.value, Kind.PROOF.label)]
+KINDS = [(kind.value, kind.label) for kind in (Kind.DECLARATION, Kind.CONSENT, Kind.PROOF)]
 
 
 class TemplateForm(forms.Form):
@@ -18,6 +17,13 @@ class TemplateForm(forms.Form):
 
     kind = forms.ChoiceField(label="Art", choices=KINDS)
     name = forms.CharField(label="Name", max_length=120)
+    audience = forms.MultipleChoiceField(
+        label="Zielgruppe",
+        choices=Audience.choices,
+        widget=forms.CheckboxSelectMultiple,
+        required=False,
+        help_text="Nur für Einwilligungen. Erklärungen und Nachweise fragen die Übungsleiter.",
+    )
     cycle = forms.ChoiceField(label="Turnus", choices=Cycle.choices, help_text="Nur für Erklärungen.", required=False)
     validity_months = forms.IntegerField(
         label="Gültigkeit in Monaten",
@@ -43,6 +49,7 @@ class TemplateForm(forms.Form):
     is_active = forms.BooleanField(label="Aktiv", required=False, initial=True)
 
     ONLY = {
+        "audience": Kind.CONSENT,
         "cycle": Kind.DECLARATION,
         "validity_months": Kind.PROOF,
         "allows_attachment": Kind.PROOF,
@@ -65,17 +72,29 @@ class TemplateForm(forms.Form):
         if department is None:
             features.insert(1, Feature.POLICE_CERTIFICATE)
         self.fields["feature"].choices = [(item.value, item.label) for item in features]  # type: ignore[attr-defined]
+        audiences = [item for item in Audience if department is None or item != Audience.CLUB_MEMBERS]
+        self.fields["audience"].choices = [(item.value, item.label) for item in audiences]  # type: ignore[attr-defined]
         if template is not None:
             del self.fields["kind"]
             for name, kind in self.ONLY.items():
                 if template.kind != kind:
                     del self.fields[name]
+            if template.kind == Kind.CONSENT:
+                del self.fields["feature"]  # Merkmale gibt es nur bei Erklärungen und Nachweisen
+                self.fields["audience"].required = True
+                self.fields["audience"].help_text = ""
             if in_use:  # auf die Vorlage wurde schon geantwortet
                 # Deaktivierte Felder behalten den gespeicherten Wert (``catalog.update_template``).
                 for name in ("feature", "cycle"):
                     if name in self.fields:
                         self.fields[name].disabled = True
                         self.fields[name].help_text = "Nach der ersten Antwort nicht mehr änderbar."
+
+    def clean(self) -> dict[str, Any]:
+        data = super().clean() or {}
+        if data.get("kind") == Kind.CONSENT and not data.get("audience") and "audience" not in self.errors:
+            self.add_error("audience", "Wähle eine Zielgruppe.")
+        return data
 
 
 class PaperForm(forms.Form):

@@ -15,7 +15,7 @@ from portal.people import rights
 from portal.people.models import Person, Representation, RoleAssignment, RoleKind
 
 from . import audience
-from .models import Kind, Proof, Template
+from .models import Audience, Kind, Proof, Template
 
 
 def can_manage_templates(user: Any, department: Department | None) -> bool:
@@ -168,3 +168,21 @@ def template_organizers(user: Any) -> list[Department | None]:
     if manager:
         found += list(Department.objects.filter(is_active=False, compliance_templates__isnull=False).distinct())
     return found
+
+
+def can_record_consent(user: Any, template: Template, person: Person) -> bool:
+    """Einwilligung oder Widerruf auf Papier erfassen (Spec 5.4): Leiter und Administratoren des Veranstalters, bei
+    Vereinsvorlagen Vereinsleiter und -administratoren, dazu Leiter und Administratoren einer Abteilung für deren
+    Personen (als Übungsleiter, Mitglied oder Gast, wie die Übersicht nach Ruling R14). Ob die Vorlage sich an die
+    Person richtet, prüft ``consents``."""
+    if rights.is_club_manager(user):
+        return True
+    managed = set(rights.managed_departments(user).values_list("pk", flat=True))
+    if not managed:
+        return False
+    if template.department_id is not None:
+        return template.department_id in managed
+    found = audience.groups(
+        [Audience.TRAINERS, Audience.DEPARTMENT_MEMBERS, Audience.GUESTS], timezone.localdate(), [person.pk]
+    )
+    return bool(managed & found.departments_of(person.pk))

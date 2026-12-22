@@ -111,7 +111,7 @@ def entry_for(person: Person, template: Template, today: date | None = None) -> 
     """Stand des Nachweises, wenn er von der Person verlangt wird."""
     if template.kind != Kind.PROOF:
         return None
-    return next((e for e in status.for_person(person, today) if e.template.pk == template.pk), None)
+    return next((e for e in status.for_person(person, today, [Kind.PROOF]) if e.template.pk == template.pk), None)
 
 
 # Rechte am einzelnen Nachweis

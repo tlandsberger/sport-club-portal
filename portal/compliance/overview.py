@@ -46,8 +46,9 @@ def rows(user: Any, department: Department | None, today: date | None = None) ->
     wanted = Q(department=department)
     if department is not None:
         wanted |= Q(department__isnull=True)
+    # Einwilligungen bekommen eine eigene Darstellung (Etappe 4b, Übersicht); bis dahin nur Erklärungen und Nachweise.
     templates = sorted(
-        Template.objects.filter(wanted, is_active=True).order_by("kind", "name", "pk"),
+        Template.objects.filter(wanted, is_active=True, kind__in=status.TRAINER_KINDS).order_by("kind", "name", "pk"),
         key=lambda template: department is not None and template.department_id is None,
     )
     found = {template.pk: Row(template) for template in templates}

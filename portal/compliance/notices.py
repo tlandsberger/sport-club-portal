@@ -142,7 +142,11 @@ def daily(now: datetime | None = None) -> None:
 
 def _remind(local: datetime) -> None:
     today = local.date()
-    entries = [e for e in status.for_templates(today=today) if e.state in MISSING or e.state == status.State.EXPIRING]
+    entries = [
+        e
+        for e in status.for_templates(today=today, kinds=status.TRAINER_KINDS)
+        if e.state in MISSING or e.state == status.State.EXPIRING
+    ]
     if not entries:
         return
     month = f"{today:%Y-%m}"
@@ -215,7 +219,11 @@ def weekly(now: datetime | None = None) -> None:
             "version__template"
         )
     )
-    missing = [e for e in status.for_templates(today=today) if e.template.kind == Kind.PROOF and e.state in MISSING]
+    missing = [
+        e
+        for e in status.for_templates(today=today, kinds=[Kind.PROOF])
+        if e.template.kind == Kind.PROOF and e.state in MISSING
+    ]
     if not pending and not missing:
         return
     organizers = audience.organizers_of(today)

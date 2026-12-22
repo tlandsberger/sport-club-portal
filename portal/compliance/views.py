@@ -26,7 +26,7 @@ from portal.people.models import Person
 
 from . import catalog, declarations, overview, proofs, rights, status
 from .forms import AcceptForm, PaperForm, ProofForm, RejectForm, TemplateForm, VersionForm
-from .models import Declaration, Feature, Kind, Proof, ProofStatus, Template, TemplateVersion
+from .models import Audience, Declaration, Feature, Kind, Proof, ProofStatus, Template, TemplateVersion
 
 
 def _require(request: HttpRequest, department: Department | None) -> None:
@@ -115,6 +115,8 @@ def _form_page(
         context["confirm"] = int(confirm) if confirm.isascii() and confirm.isdigit() else None
         context["url"] = reverse("compliance_template", args=[template.pk])
         context["versions"] = versions
+        if template.kind == Kind.CONSENT:
+            context["audience_labels"] = ", ".join(Audience(value).label for value in template.audience)
     return render(request, "compliance/template_form.html", context)
 
 
@@ -123,9 +125,12 @@ def template_new(request: HttpRequest, scope: str) -> HttpResponse:
     department = _organizer(request, scope)
     form = TemplateForm(request.POST or None, department=department)
     if request.method == "POST" and form.is_valid():
-        # In 4a richten sich Erklärungen und Nachweise nur an Übungsleiter, die Zielgruppe steht fest.
+        # Erklärungen und Nachweise richten sich nur an Übungsleiter; die Zielgruppe wählt man bei Einwilligungen.
+        data = form.cleaned_data
+        if data["kind"] != Kind.CONSENT:
+            data = data | {"audience": [Audience.TRAINERS]}
         try:
-            template = catalog.create_template(department, form.cleaned_data | {"audience": ["trainers"]}, request.user)
+            template = catalog.create_template(department, data, request.user)
         except catalog.CatalogError as problem:
             form.add_error(None, str(problem))
         else:
@@ -172,7 +177,9 @@ def version_new(request: HttpRequest, pk: int) -> HttpResponse:
     current = catalog.current_version(template)
     initial = {"text": current.text if current else ""}
     form = VersionForm(
-        request.POST or None, initial=initial, ask_change=current is not None and template.kind == Kind.DECLARATION
+        request.POST or None,
+        initial=initial,
+        ask_change=current is not None and template.kind in (Kind.DECLARATION, Kind.CONSENT),
     )
     if request.method == "POST" and form.is_valid():
         data = form.cleaned_data

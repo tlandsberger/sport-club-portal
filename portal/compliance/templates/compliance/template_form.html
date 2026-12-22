@@ -5,7 +5,7 @@
 {% block back_url %}{{ list_url }}{% endblock %}
 {% block back_label %}Vorlagen{% endblock %}
 {% block heading %}{% if template %}Vorlage „{{ template.name }}“{% else %}Vorlage anlegen{% endif %}{% endblock %}
-{% block intro %}Für {{ department|organizer_name }}{% if template %} · {{ template.get_kind_display }}{% endif %}. Gefragt werden die Übungsleiter.{% endblock %}
+{% block intro %}Für {{ department|organizer_name }}{% if template %} · {{ template.get_kind_display }}. {% if audience_labels %}Gefragt werden: {{ audience_labels }}.{% else %}Gefragt werden die Übungsleiter.{% endif %}{% else %}. Erklärungen und Nachweise fragen die Übungsleiter; bei Einwilligungen wählst du die Zielgruppe.{% endif %}{% endblock %}
 {% block primary %}{% if template %}<a class="btn btn-primary" href="{% url 'compliance_version_new' template.pk %}"><i class="bi bi-plus-lg" aria-hidden="true"></i> Neue Version</a>{% endif %}{% endblock %}
 {% block page %}
 <div class="flex flex-col gap-6">
