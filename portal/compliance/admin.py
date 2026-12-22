@@ -136,6 +136,7 @@ class ProofAdmin(ReadOnlyAdmin):
         "submitted_at",
         "submitted_by_name",
         "reject_reason",
+        "rejected_at",
         "police_seen_on",
     )
     readonly_fields = fields

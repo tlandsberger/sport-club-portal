@@ -14,7 +14,7 @@ class ComplianceConfig(AppConfig):
         from portal.events import services as event_services
         from portal.events import trainers
 
-        from . import audience, catalog, declarations, hints, notices, proofs, status
+        from . import audience, catalog, declarations, hints, notices, proofs, retention, status
         from .models import Kind, Proof
 
         catalog.register_usage(declarations.answered_versions)
@@ -23,6 +23,8 @@ class ComplianceConfig(AppConfig):
         status.register_answers(Kind.PROOF, proofs.answers)
         post_delete.connect(proofs.remove_file, sender=Proof)
         scheduler.register_daily(audience.record_activity)
+        # Nach ``record_activity``: der Löschjob braucht den heute festgehaltenen letzten Tag (Ruling R5).
+        scheduler.register_daily(retention.daily)
         scheduler.register_periodic(notices.daily)
         scheduler.register_periodic(notices.weekly)
         trainers.register_assign_hint(hints.assign_hint, hints.assign_hints)

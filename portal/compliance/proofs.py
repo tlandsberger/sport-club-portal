@@ -341,12 +341,13 @@ def reject(proof: Proof, by: Any, reason: str) -> None:
     if not reason:
         raise ProofError("Gib eine Begründung an.")
     _open_reviews(proof, by)
+    now = timezone.now()
     changed = Proof.objects.filter(pk=proof.pk, status=ProofStatus.SUBMITTED).update(
-        status=ProofStatus.REJECTED, reject_reason=reason
+        status=ProofStatus.REJECTED, reject_reason=reason, rejected_at=now
     )
     if not changed:
         raise ProofError("Der Nachweis ist schon geprüft.")
-    proof.status, proof.reject_reason = ProofStatus.REJECTED, reason
+    proof.status, proof.reject_reason, proof.rejected_at = ProofStatus.REJECTED, reason, now
     _log("proof_reject", "abgelehnt", proof, by)
     notices.proof_rejected(proof)
 
@@ -462,23 +463,29 @@ def proofs_of(person: Person, template: Template) -> list[Proof]:
 
 
 def export_person(person: Any) -> list[dict[str, Any]]:
+    """Nachweise mit Prüfungen, ohne Dateiinhalt (nur der Dateiname). Beim Führungszeugnis „eingesehen am“, ohne
+    Datei und Ablehnungsgrund."""
     rows = _with_reviews(Proof.objects.filter(person=person)).order_by("submitted_at", "pk")
-    return [
-        {
+    exported = []
+    for row in rows:
+        entry: dict[str, Any] = {
             "Vorlage": row.version.template.name,
             "Version": row.version.number,
+            "Stand": row.get_status_display(),
             "Ausgestellt am": row.issued_on.isoformat(),
             "Gültig bis": row.valid_until.isoformat() if row.valid_until else None,
-            "Stand": row.get_status_display(),
             "Eingereicht am": timezone.localtime(row.submitted_at).isoformat(),
             "Eingereicht von": row.submitted_by_name,
-            "Datei": row.filename,
-            "Eingesehen am": row.police_seen_on.isoformat() if row.police_seen_on else None,
-            "Ablehnungsgrund": row.reject_reason,
-            "Prüfungen": [
-                {"Von": review.reviewer_name, "Am": timezone.localtime(review.reviewed_at).isoformat()}
-                for review in row.reviews.all()
-            ],
         }
-        for row in rows
-    ]
+        if is_police(row.version.template):
+            entry["Eingesehen am"] = row.police_seen_on.isoformat() if row.police_seen_on else None
+        else:
+            entry["Datei"] = row.filename
+            entry["Ablehnungsgrund"] = row.reject_reason
+            entry["Abgelehnt am"] = timezone.localtime(row.rejected_at).isoformat() if row.rejected_at else None
+        entry["Prüfungen"] = [
+            {"Von": review.reviewer_name, "Am": timezone.localtime(review.reviewed_at).isoformat()}
+            for review in row.reviews.all()
+        ]
+        exported.append(entry)
+    return exported

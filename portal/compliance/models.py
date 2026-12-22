@@ -213,6 +213,7 @@ class Proof(models.Model):
     submitted_at = models.DateTimeField("Eingereicht am")
     submitted_by_name = models.CharField("Eingereicht von (Name)", max_length=200, blank=True)
     reject_reason = models.TextField("Ablehnungsgrund", blank=True)
+    rejected_at = models.DateTimeField("Abgelehnt am", null=True, blank=True)
     police_seen_on = models.DateField("Eingesehen am", null=True, blank=True)
 
     class Meta:
