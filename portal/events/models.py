@@ -7,6 +7,7 @@ Formulare), weil SQLite ``nulls_distinct`` nicht kennt. Die Kataloge haben keine
 from __future__ import annotations
 
 import secrets
+from pathlib import Path
 from typing import Any
 
 from django.conf import settings
@@ -446,6 +447,43 @@ class EventFavorite(models.Model):
 
     def __str__(self) -> str:
         return f"{self.person} – {self.event}"
+
+
+# Anhänge (Spec 6.12)
+
+
+def attachment_path(instance: Any, filename: str) -> str:
+    """Zufälliger Name je Veranstaltung; vom hochgeladenen Namen bleibt nur die Endung des bereinigten Namens."""
+    return f"anhaenge/{instance.event_id}/{secrets.token_hex(16)}{Path(instance.filename).suffix.lower()}"
+
+
+class EventAttachment(models.Model):
+    """Datei an einer Veranstaltung. Ausgeliefert wird nur über Views mit Rechteprüfung; Prüfung und Pflege in
+    ``attachments``. ``filename`` ist der bereinigte Name für Anzeige und Download, nie der Speichername."""
+
+    event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name="attachments", verbose_name="Veranstaltung")
+    title = models.CharField("Bezeichnung", max_length=200)
+    file = models.FileField("Datei", upload_to=attachment_path, max_length=200)
+    filename = models.CharField("Dateiname", max_length=150)
+    size = models.PositiveIntegerField("Größe in Byte")
+    public = models.BooleanField("Für Gäste sichtbar", default=False)
+    uploaded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        verbose_name="Hochgeladen von",
+    )
+    uploaded_at = models.DateTimeField("Hochgeladen am", auto_now_add=True)
+
+    class Meta:
+        ordering = ["title", "pk"]
+        verbose_name = "Anhang"
+        verbose_name_plural = "Anhänge"
+
+    def __str__(self) -> str:
+        return self.title
 
 
 # Teilnahme und Angaben bei der Anmeldung

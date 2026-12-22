@@ -23,6 +23,23 @@ urlpatterns = [
     path("gaeste/anmelden/<str:token>/", views.guest_signup, name="guest_signup"),
     path("gast/<str:token>/", views.guest_page, name="guest_page"),
     path("gast/<str:token>/daten/", views.guest_data, name="guest_data"),
+    path("veranstaltungen/<int:pk>/anhaenge/neu/", views.attachment_create, name="attachment_create"),
+    path(
+        "veranstaltungen/<int:pk>/anhaenge/<int:attachment_pk>/",
+        views.attachment_download,
+        name="attachment_download",
+    ),
+    path(
+        "veranstaltungen/<int:pk>/anhaenge/<int:attachment_pk>/freigabe/",
+        views.attachment_public,
+        name="attachment_public",
+    ),
+    path(
+        "veranstaltungen/<int:pk>/anhaenge/<int:attachment_pk>/loeschen/",
+        views.attachment_delete,
+        name="attachment_delete",
+    ),
+    path("extern/<str:token>/anhaenge/<int:attachment_pk>/", views.guest_attachment, name="guest_attachment"),
     path("veranstaltungen/<int:pk>/anmeldelink/", views.event_guest_link, name="event_guest_link"),
     path("termine/", views.agenda, name="agenda"),
     path("termine/kalender/", views.calendar_subscribe, name="calendar_subscribe"),

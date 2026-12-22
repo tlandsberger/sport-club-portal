@@ -7,12 +7,15 @@ class EventsConfig(AppConfig):
     verbose_name = "Veranstaltungen"
 
     def ready(self) -> None:
+        from django.db.models.signals import post_delete
+
         from portal.club import services as club_services
         from portal.core import scheduler
         from portal.people import demo as demo_data
         from portal.people import rights
 
-        from . import demo, guests, notices, services
+        from . import attachments, demo, guests, notices, services
+        from .models import EventAttachment
 
         club_services.register_deactivation_check(services.upcoming_blockers)
         notices.register_hooks()
@@ -22,3 +25,4 @@ class EventsConfig(AppConfig):
         rights.register_department_persons(guests.department_guests)
         scheduler.register_periodic(guests.cleanup_unconfirmed_job)
         scheduler.register_daily(guests.cleanup_job)
+        post_delete.connect(attachments.remove_file, sender=EventAttachment)

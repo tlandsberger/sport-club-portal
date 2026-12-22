@@ -11,7 +11,7 @@ from django.utils import timezone
 from portal.club.models import Department
 from portal.people.models import FieldDefinition, FieldType, Gender, Person
 
-from . import closures, organizers, schedules, services, targeting, trainers
+from . import attachments, closures, organizers, schedules, services, targeting, trainers
 from .models import (
     MAX_HOURS_BEFORE,
     Closure,
@@ -326,6 +326,21 @@ class ClosureImportForm(forms.Form):
         except closures.ClosureFileError as error:
             raise forms.ValidationError(str(error)) from error
         return upload
+
+
+class AttachmentForm(forms.Form):
+    """Datei an einer Veranstaltung; Endung und Größe prüft ``attachments.add``."""
+
+    file = forms.FileField(
+        label="Datei (PDF, JPG, PNG, DOCX, XLSX oder ODT, höchstens 10 MB)",
+        widget=forms.FileInput(attrs={"accept": ",".join(sorted(attachments.ALLOWED))}),
+    )
+    title = forms.CharField(
+        label="Bezeichnung", max_length=attachments.TITLE_LENGTH, required=False, help_text="Leer = Dateiname."
+    )
+    public = forms.BooleanField(
+        label="Für Gäste sichtbar", required=False, help_text="Gäste sehen die Datei auch ohne Anmeldung."
+    )
 
 
 class ScheduleForm(forms.ModelForm):

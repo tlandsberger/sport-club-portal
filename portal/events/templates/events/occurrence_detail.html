@@ -45,6 +45,13 @@
   {% if event.description %}<p class="whitespace-pre-line">{{ event.description }}</p>{% endif %}
 </div></section>
 
+{% if attachments %}
+<section class="card bg-base-100 shadow-sm" aria-labelledby="h-anhaenge"><div class="card-body">
+  <h2 class="card-title" id="h-anhaenge">Anhänge</h2>
+  {% include "events/_attachments.html" with items=attachments %}
+</div></section>
+{% endif %}
+
 {% include "events/_trainers.html" with next=request.get_full_path %}
 
 {% if rows %}

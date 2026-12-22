@@ -44,6 +44,13 @@
 </section>
 {% endif %}
 
+{% if attachments %}
+<section class="flex flex-col gap-2" aria-labelledby="h-anhaenge">
+  <h2 class="text-lg font-semibold" id="h-anhaenge">Anhänge</h2>
+  {% include "events/_attachments.html" with items=attachments show_event=True %}
+</section>
+{% endif %}
+
 <section class="flex flex-col gap-2" aria-labelledby="h-daten">
   <h2 class="text-lg font-semibold" id="h-daten">Deine Daten</h2>
   <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">

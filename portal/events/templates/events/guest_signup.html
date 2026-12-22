@@ -6,6 +6,12 @@
   <p class="mt-1 text-base-content/70">{{ event.title }}{% if event.location %} · {{ event.location }}{% endif %}</p>
 </div>
 {% if event.description %}<p class="whitespace-pre-line">{{ event.description }}</p>{% endif %}
+{% if attachments %}
+<section class="flex flex-col gap-2" aria-labelledby="h-anhaenge">
+  <h2 class="font-semibold" id="h-anhaenge">Anhänge</h2>
+  {% include "events/_attachments.html" with items=attachments %}
+</section>
+{% endif %}
 {% if not occurrence_choices %}
 <p class="text-base-content/70">Gerade ist für keinen Termin eine Anmeldung offen. Schau später noch einmal vorbei.</p>
 {% else %}

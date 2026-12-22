@@ -7,6 +7,7 @@ verwaltet → 404, verwaltet ohne Recht zum Einrichten → 403.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Any
@@ -17,7 +18,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import Min, Q
 from django.forms import ModelForm
-from django.http import Http404, HttpRequest, HttpResponse, HttpResponseNotAllowed
+from django.http import Http404, HttpRequest, HttpResponse, HttpResponseBase, HttpResponseNotAllowed
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import formats, timezone
@@ -35,8 +36,8 @@ from portal.people import rights
 from portal.people.models import DepartmentProfile, Person
 
 from . import agenda as agenda_service
-from . import calendar as calendar_service
 from . import (
+    attachments,
     closures,
     guests,
     organizers,
@@ -49,7 +50,9 @@ from . import (
     trainers,
     visibility,
 )
+from . import calendar as calendar_service
 from .forms import (
+    AttachmentForm,
     CancelForm,
     CancelRangeForm,
     ClosureImportForm,
@@ -76,6 +79,7 @@ from .models import (
     ClosurePeriod,
     Criteria,
     Event,
+    EventAttachment,
     EventFunction,
     EventQuestion,
     EventType,
@@ -506,6 +510,8 @@ def event_detail(request: HttpRequest, pk: int) -> HttpResponse:
             "confirm_event": confirm == "veranstaltung",
             "confirm": int(confirm) if confirm.isdigit() else None,
             "quick": _quick_access(event, "event_qr") if can_manage else None,
+            "attachments": _attachment_items(event.attachments.all(), "attachment_download", event.pk),
+            "confirm_attachment": confirm,
         },
     )
 
@@ -1060,6 +1066,7 @@ def occurrence_detail(request: HttpRequest, pk: int) -> HttpResponse:
             "can_manage": rights.can_manage_events(request.user, event.department),
             "can_lead": can_lead,
             "quick": _quick_access(occurrence, "occurrence_qr") if can_lead else None,
+            "attachments": _attachment_items(event.attachments.all(), "attachment_download", event.pk),
             "can_add_guest": guests.can_add_guest(request.user, occurrence),
             "can_add_occurrence": trainers.can_add_occurrence(request.user, event),
             "trainers": trainers.section(request.user, occurrence),
@@ -1737,6 +1744,7 @@ def guest_signup(request: HttpRequest, token: str) -> HttpResponse:
                     request, "events/guest_signup_done.html", {**context, "done": True}, department=department
                 )
     context["privacy_text"] = Club.load().guest_privacy_text
+    context["attachments"] = _attachment_items(attachments.signup_attachments(event), "guest_attachment", token)
     return _guest_render(request, "events/guest_signup.html", context, department=department)
 
 
@@ -1789,6 +1797,7 @@ def guest_page(request: HttpRequest, token: str) -> HttpResponse:
         "pending": pending,
         "further": [] if pending else guests.further_occurrences(profile),
         "can_edit": guests.can_edit_own(profile),
+        "attachments": _attachment_items(attachments.guest_attachments(profile), "guest_attachment", profile.token),
     }
     return _guest_render(request, "events/guest_page.html", context, department=guests.page_department(profile))
 
@@ -1840,6 +1849,95 @@ def event_guest_link(request: HttpRequest, pk: int) -> HttpResponse:
     guests.renew_signup_link(event, request.user)
     messages.success(request, "Neuer Anmeldelink erzeugt. Der bisherige Link gilt nicht mehr.")
     return redirect("event_detail", event.pk)
+
+
+# Anhänge
+
+
+def _attachment_items(rows: Iterable[EventAttachment], url: str, key: Any) -> list[dict[str, Any]]:
+    """Zeilen für ``_attachments.html``; ``url`` bekommt ``key`` (Veranstaltung oder Schlüssel) und den Anhang."""
+    return [
+        {
+            "attachment": row,
+            "url": reverse(url, args=[key or row.event_id, row.pk]),
+            "dialog": f"anhang-{row.pk}",
+        }
+        for row in rows
+    ]
+
+
+def _managed_attachment(request: HttpRequest, pk: int, attachment_pk: int) -> EventAttachment:
+    return get_object_or_404(EventAttachment, pk=attachment_pk, event=_attachment_event(request, pk))
+
+
+def _attachment_event(request: HttpRequest, pk: int) -> Event:
+    """Veranstaltung für die Pflege der Anhänge: ohne Sicht 404, ohne Recht 403."""
+    event = get_object_or_404(Event.objects.select_related("department"), pk=pk)
+    if not rights.can_manage_events(request.user, event.department):
+        if attachments.can_view(request.user, event):
+            raise PermissionDenied
+        raise Http404
+    return event
+
+
+@login_required
+def attachment_create(request: HttpRequest, pk: int) -> HttpResponse:
+    event = _attachment_event(request, pk)
+    posted = request.method == "POST"
+    form = AttachmentForm(request.POST if posted else None, request.FILES if posted else None)
+    if posted and form.is_valid():
+        data = form.cleaned_data
+        try:
+            attachment = attachments.add(event, data["file"], data["title"], data["public"], request.user)
+        except ValidationError as problem:
+            form.add_error("file", problem)
+        else:
+            messages.success(request, f"Anhang „{attachment}“ hochgeladen.")
+            return redirect("event_detail", event.pk)
+    return render(request, "events/attachment_form.html", {"form": form, "event": event})
+
+
+@require_safe
+@login_required
+def attachment_download(request: HttpRequest, pk: int, attachment_pk: int) -> HttpResponseBase:
+    event = get_object_or_404(Event.objects.select_related("department"), pk=pk)
+    if not attachments.can_view(request.user, event):
+        raise Http404
+    return attachments.response(get_object_or_404(EventAttachment, pk=attachment_pk, event=event))
+
+
+@require_POST
+@login_required
+def attachment_public(request: HttpRequest, pk: int, attachment_pk: int) -> HttpResponse:
+    attachment = _managed_attachment(request, pk, attachment_pk)
+    public = request.POST.get("public") == "1"
+    attachments.set_public(attachment, public, request.user)
+    state = "jetzt" if public else "nicht mehr"
+    messages.success(request, f"Anhang „{attachment}“ ist {state} für Gäste sichtbar.")
+    return redirect("event_detail", pk)
+
+
+@login_required
+def attachment_delete(request: HttpRequest, pk: int, attachment_pk: int) -> HttpResponse:
+    attachment = _managed_attachment(request, pk, attachment_pk)
+    detail = reverse("event_detail", args=[pk])
+    if request.method != "POST" or "confirmed" not in request.POST:  # ohne JavaScript: erst die Rückfrage zeigen
+        return redirect(f"{detail}?loeschen=anhang-{attachment.pk}")
+    title = attachment.title
+    attachments.delete(attachment, request.user)
+    messages.success(request, f"Anhang „{title}“ gelöscht.")
+    return redirect(detail)
+
+
+@require_safe
+def guest_attachment(request: HttpRequest, token: str, attachment_pk: int) -> HttpResponseBase:
+    """Anhang für Gäste (Gast-Schlüssel oder Anmeldelink statt Anmeldung)."""
+    attachment = attachments.guest_attachment(token, attachment_pk)
+    if attachment is None:
+        raise Http404
+    result = attachments.response(attachment)
+    result["X-Robots-Tag"] = NOINDEX
+    return result
 
 
 # Schnellzugang per Code und QR-Code

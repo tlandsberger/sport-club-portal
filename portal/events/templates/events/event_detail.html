@@ -90,6 +90,17 @@
   {% endif %}
 </div></section>
 
+{% if can_manage or attachments %}
+<section class="card bg-base-100 shadow-sm" aria-labelledby="h-anhaenge"><div class="card-body">
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <h2 class="card-title" id="h-anhaenge">Anhänge</h2>
+    {% if can_manage %}<a class="btn btn-outline btn-sm" href="{% url 'attachment_create' event.pk %}"><i class="bi bi-upload" aria-hidden="true"></i> Anhang hochladen</a>{% endif %}
+  </div>
+  {% if attachments %}{% include "events/_attachments.html" with items=attachments manage=can_manage %}
+  {% else %}<p class="text-base-content/70">Noch keine Anhänge.</p>{% endif %}
+</div></section>
+{% endif %}
+
 {% if schedules %}
 <section class="card bg-base-100 shadow-sm" aria-labelledby="h-zeitplaene"><div class="card-body">
   <h2 class="card-title" id="h-zeitplaene">Zeitpläne</h2>

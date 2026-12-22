@@ -7,13 +7,14 @@ from django.http import HttpRequest
 
 from portal.core.admin import PortalAdmin, ReadOnlyAdmin
 
-from . import closures, registration, services, trainers
+from . import attachments, closures, registration, services, trainers
 from .models import (
     CalendarFeed,
     CalendarHint,
     Closure,
     ClosurePeriod,
     Event,
+    EventAttachment,
     EventFavorite,
     EventFunction,
     EventQuestion,
@@ -103,6 +104,22 @@ class EventAdmin(PortalAdmin):
             services.delete_event(obj, request.user)
         except ValidationError as error:  # Sammellöschung aus der Liste
             messages.error(request, " ".join(error.messages))
+
+
+@admin.register(EventAttachment)
+class EventAttachmentAdmin(PortalAdmin):
+    """Hochladen nur im Portal (Prüfung von Endung und Größe); Löschen läuft über ``attachments.delete``."""
+
+    list_display = ("title", "event", "filename", "public", "uploaded_at")
+    list_filter = ("event__department", "public")
+    search_fields = ("title", "filename", "event__title")
+    list_select_related = ("event",)
+    allow_add = False
+    exclude = ("file",)
+    readonly_fields = ("event", "filename", "size", "uploaded_by", "uploaded_at")
+
+    def remove(self, request: HttpRequest, obj: Any) -> None:
+        attachments.delete(obj, request.user)
 
 
 @admin.register(Schedule)
