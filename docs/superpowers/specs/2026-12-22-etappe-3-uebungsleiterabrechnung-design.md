@@ -118,7 +118,8 @@ Funktionen am Termin heißen weiter „Funktion“ (Etappe 2), auch im PDF (der 
   „Verein“ steht eine Warnung mit der Zahl solcher Abrechnungen.
 - **Prüfansicht:** je Veranstalter und Monat alle eingereichten und freigegebenen Zeilen über alle Übungsleiter, nach
   Termin gruppiert. Markiert: abgesagte Termine, mehr Minuten als der Termin dauert, mehrere Übungsleiter mit derselben
-  Funktion am selben Termin. Von dort Abrechnung öffnen, freigeben, zurückgeben.
+  Funktion am selben Termin, **unterschiedliche Dauern der Übungsleiter am selben Termin** *(Ergänzung des
+  Maintainers, 22.12.2026)*. Von dort Abrechnung öffnen, freigeben, zurückgeben.
 
 ### 5.4 Ausgabe
 
