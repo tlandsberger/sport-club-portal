@@ -537,14 +537,13 @@ def link_representative(representative: Person, represented: Person, by: User | 
     return rep
 
 
-def unlink_representative(rep: Representation, by: User | None) -> None:
+def unlink_representative(rep: Representation, by: User | None, *, how: str = "") -> None:
     representative, represented = rep.representative, rep.represented
+    text = f"{representative} ist nicht mehr Vertreter von {represented}{_how(how)}"
     with transaction.atomic():
         rep.delete()
-        _log("representative_unlink", f"{representative} ist nicht mehr Vertreter von {represented}", represented, by)
-        _log(
-            "representative_unlink", f"{representative} ist nicht mehr Vertreter von {represented}", representative, by
-        )
+        _log("representative_unlink", text, represented, by)
+        _log("representative_unlink", text, representative, by)
 
 
 def _active_user(person: Person) -> User | None:
