@@ -1,0 +1,9 @@
+{% extends "email/base.html" %}
+{% block greeting %}{{ greeting }}{% endblock %}
+{% block content %}
+      <p style="margin:0 0 16px;font-size:16px;line-height:1.5;">{% if own %}für deine Daten im Vereinsportal von {{ club.name }} gibt es keinen Grund für die Speicherung mehr, zum Beispiel weil du aus dem Verein ausgetreten bist. Deshalb werden sie am <strong>{{ due }}</strong> gelöscht, mit allem, was dazugehört.{% else %}für die Daten von {{ name }} im Vereinsportal von {{ club.name }} gibt es keinen Grund für die Speicherung mehr, zum Beispiel weil {{ name }} aus dem Verein ausgetreten ist. Deshalb werden sie am <strong>{{ due }}</strong> gelöscht, mit allem, was dazugehört.{% endif %}</p>
+      {% if can_sign_in %}<p style="margin:0 0 16px;font-size:16px;line-height:1.5;">Bis dahin siehst du unter „Meine Daten“, was gespeichert ist.</p>
+      {% include "email/_button.html" with label="Meine Daten" %}{% endif %}
+      <p style="margin:0 0 16px;font-size:14px;color:#5c5c5c;line-height:1.5;">Eine Auskunft über die Daten kannst du {% if can_sign_in %}auch{% else %}bis dahin{% endif %} beim Verein anfragen{% if club.contact_email %} (<a href="mailto:{{ club.contact_email }}" style="color:#1d4ed8;">{{ club.contact_email }}</a>){% endif %}.</p>
+      <p style="margin:0;font-size:14px;color:#5c5c5c;line-height:1.5;">Ändert sich bis dahin etwas, zum Beispiel durch einen erneuten Eintritt, bleiben die Daten erhalten.</p>
+{% endblock %}

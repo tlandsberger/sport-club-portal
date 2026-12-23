@@ -15,6 +15,7 @@ class Area(models.TextChoices):
     BILLING = "billing", "Abrechnung"
     COMPLIANCE = "compliance", "Erklärungen und Nachweise"
     NOTIFICATIONS = "notifications", "Benachrichtigungen"
+    PRIVACY = "privacy", "Datenschutz"
     ADMIN = "admin", "Technische Verwaltung"
 
 
