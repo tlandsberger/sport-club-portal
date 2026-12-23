@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from django.conf import settings
 from django.db import models
 from django.utils import timezone
@@ -55,3 +57,23 @@ class SentNotification(models.Model):
 
     def __str__(self) -> str:
         return f"{self.kind} an {self.user} ({self.get_channel_display()})"
+
+
+class VapidKeys(models.Model):
+    """Schlüsselpaar für Push-Benachrichtigungen (Singleton, ``pk=1``), einmalig erzeugt, wenn die Variablen fehlen.
+    Ein neues Paar beendet alle Abos; Zugriff nur über ``services.vapid_keys``."""
+
+    public_key = models.CharField("Öffentlicher Schlüssel", max_length=200)
+    private_key = models.CharField("Privater Schlüssel", max_length=200)
+    created_at = models.DateTimeField("Erzeugt am", default=timezone.now)
+
+    class Meta:
+        verbose_name = "Schlüssel für Push-Benachrichtigungen"
+        verbose_name_plural = "Schlüssel für Push-Benachrichtigungen"
+
+    def __str__(self) -> str:
+        return "Schlüssel für Push-Benachrichtigungen"
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        self.pk = 1
+        super().save(*args, **kwargs)

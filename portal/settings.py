@@ -10,6 +10,8 @@ from pathlib import Path
 from django.core.exceptions import ImproperlyConfigured
 from django.utils.csp import CSP
 
+from portal.core import secret_key
+
 
 def env(name: str, default: str | None = None) -> str | None:
     value = os.environ.get(f"PORTAL_{name}")
@@ -30,9 +32,13 @@ DATA_DIR = Path(env("DATA_DIR", str(BASE_DIR / "data")) or "data")
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 
 DEBUG = env_bool("DEBUG", False)
-SECRET_KEY = env("SECRET_KEY") or ("dev-only-secret-key" if DEBUG else None)
-if not SECRET_KEY:
-    raise ImproperlyConfigured("PORTAL_SECRET_KEY muss gesetzt sein (oder PORTAL_DEBUG=true für die Entwicklung).")
+# PORTAL_SECRET_KEY hat Vorrang; sonst die Datei ``secret_key`` im Datenverzeichnis, beim ersten Start erzeugt.
+# Mit PORTAL_DEBUG=true ohne Variable gilt ein fester Entwicklungsschlüssel. Herkunft: "env", "file" oder "debug".
+SECRET_KEY_FILE = DATA_DIR / "secret_key"
+try:
+    SECRET_KEY, SECRET_KEY_SOURCE = secret_key.resolve(env("SECRET_KEY"), debug=DEBUG, path=SECRET_KEY_FILE)
+except secret_key.SecretKeyError as error:
+    raise ImproperlyConfigured(str(error)) from None
 
 # Öffentliche Adresse, z. B. https://portal.example.org – für Links in Mails und CSRF.
 BASE_URL = (env("BASE_URL", "http://localhost:8000") or "").rstrip("/")
@@ -138,8 +144,8 @@ IMPORT_DIR = DATA_DIR / "imports"
 BACKUP_KEEP_DAYS = int(env("BACKUP_KEEP_DAYS", "14") or 14)
 BACKUP_HOUR = int(env("BACKUP_HOUR", "2") or 2)
 
-# Push-Benachrichtigungen per Web Push. Ohne Schlüssel sind sie aus, alles geht per Mail.
-# Erzeugen: python manage.py generate_vapid_keys
+# Push-Benachrichtigungen per Web Push. Ohne die beiden Variablen erzeugt das Portal einmalig ein Schlüsselpaar und
+# speichert es in der Datenbank; Zugriff nur über ``notifications.services.vapid_keys``.
 VAPID_PUBLIC_KEY = env("VAPID_PUBLIC_KEY", "") or ""
 VAPID_PRIVATE_KEY = env("VAPID_PRIVATE_KEY", "") or ""
 VAPID_SUBJECT = env("VAPID_SUBJECT", "mailto:portal@localhost") or "mailto:portal@localhost"

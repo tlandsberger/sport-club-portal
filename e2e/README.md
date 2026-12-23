@@ -7,7 +7,7 @@ Screenshot-Vergleiche lokal und in der CI identisch sind.
 docker build -t sport-club-portal:local .
 mkdir -p /tmp/portal-data/mails && chmod -R 777 /tmp/portal-data
 docker run -d --name portal-e2e -p 8000:8000 -v /tmp/portal-data:/data \
-  -e PORTAL_SECRET_KEY=test -e PORTAL_BASE_URL=http://localhost:8000 -e PORTAL_SECURE_COOKIES=false \
+  -e PORTAL_BASE_URL=http://localhost:8000 -e PORTAL_SECURE_COOKIES=false \
   -e PORTAL_WEBAUTHN_ALLOW_INSECURE_ORIGIN=true -e PORTAL_TEST_MAIL_DIR=/data/mails \
   -e PORTAL_VAPID_PUBLIC_KEY=BG6yQHN5Y2DVbAZArgr83tLM0z-31Qa4vy1sJyJiypo2yQB595zpBIaz7yNjRFQ2y4rGgK67YM0uTLmhpXyKm4k \
   -e PORTAL_VAPID_PRIVATE_KEY=NpBS-KO1521c1ZzXKhffFK06MqwASAsF49FmBaA4XJk \
@@ -25,6 +25,8 @@ docker exec portal-e2e python manage.py seed_demo --force
 $PLAYWRIGHT $IMAGE npx playwright test
 ```
 
+- Ohne `PORTAL_SECRET_KEY` (Standardweg wie im Betrieb) legt das Portal den Geheimschlüssel beim Start als
+  `secret_key` im Datenverzeichnis an; „Verein“ → „Schlüssel“ zeigt dann Exportieren und Importieren.
 - Jeder Lauf braucht einen frischen Container mit leerem Datenverzeichnis (die Einrichtung geht nur bei einem Portal
   ohne Benutzer, die Specs ändern Daten). `manage.py setup_code` gibt bei leerem Portal nur den Code auf stdout aus.
 - **Projekte:** `einrichtung` (`einrichtung.spec.ts`, braucht `PORTAL_SETUP_CODE`, läuft getrennt und ohne die Variable

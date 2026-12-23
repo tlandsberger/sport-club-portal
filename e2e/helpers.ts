@@ -116,6 +116,17 @@ export async function loginWithPassword(page: Page, email: string, password: str
   await expect(page).not.toHaveURL(/\/anmeldung\//);
 }
 
+/** Seite hinter „Erneut anmelden“ (allauth, z. B. „Verein“ → „Schlüssel“): Passwort noch einmal eingeben, danach
+ * führt allauth zurück zur Seite. Ohne Abfrage (Anmeldung noch frisch) bleibt es bei der Seite. */
+export async function gotoReauthenticated(page: Page, path: string, password: string = ADMIN.password) {
+  await page.goto(path);
+  if (new URL(page.url()).pathname.startsWith("/anmeldung/reauthenticate/")) {
+    await page.locator('input[name="password"]').fill(password);
+    await page.getByRole("button", { name: "Bestätigen" }).click();
+  }
+  await expect(page).toHaveURL(new RegExp(`${path}$`));
+}
+
 export async function logout(page: Page) {
   // Abmelden ist die Hauptaktion auf „Meine Anmeldung“
   await page.goto("/zugang/anmeldung/");

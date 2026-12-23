@@ -193,6 +193,8 @@ Logo, Farben, Kontakt) stehen im Portal (Modell `Club`), nie im Code. `scripts/c
 - **Konfiguration:** Betrieb nur über `PORTAL_*`-Umgebungsvariablen (`portal/settings.py`, `docs/betrieb.md`);
   Vereinsinhalte nur im Portal. Mail-Versand (unter „Verein“ → „E-Mail-Versand“) und der erste Vereinsadministrator
   (Einrichtungsseite mit Code aus dem Log) sind Vereinseinstellungen im Portal, keine Variablen (ADR 0007).
+  Geheimschlüssel und VAPID-Schlüssel erzeugt das Portal selbst (Datei `secret_key` im Datenverzeichnis bzw.
+  Datenbank); die Variablen sind optional und haben Vorrang (ADR 0019).
 - **Abhängigkeiten:** Python in `pyproject.toml`/`uv.lock`, Frontend-Bibliotheken in `package.json`
   (kopiert bzw. gebaut von `npm run vendor`). Renovate hält alles aktuell.
 - **Produktion:** Es gibt noch keinen Stack. Er kommt später als eigener Schritt mit Freigabe des Maintainers ins Repo

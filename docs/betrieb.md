@@ -15,13 +15,13 @@ sie stellt der Vereinsadministrator im Portal unter „Verein“ ein.
 
 | Variable | Pflicht | Beispiel / Standard | Bedeutung |
 |---|---|---|---|
-| `PORTAL_SECRET_KEY` | ja | `openssl rand -base64 48` | Geheimschlüssel (Sitzungen, Tokens). Ohne ihn startet das Portal nur mit `PORTAL_DEBUG=true` |
+| `PORTAL_SECRET_KEY` | – | automatisch: Datei `/data/secret_key` | Geheimschlüssel (Sitzungen, Tokens, verschlüsseltes SMTP-Passwort). Ohne Variable erzeugt das Portal ihn beim ersten Start selbst, siehe „Geheimschlüssel“. Gesetzt hat die Variable Vorrang |
 | `PORTAL_BASE_URL` | ja | `https://portal.example.org` | Öffentliche Adresse (Links in Mails, CSRF, Anmeldelink und Gast-Seite, Kalender-Abo, QR-Codes). Standard `http://localhost:8000` |
 | `PORTAL_ALLOWED_HOSTS` | ja | `portal.example.org` | erlaubte Hostnamen, kommagetrennt; `localhost` und `127.0.0.1` sind immer erlaubt (Healthcheck) |
 | `PORTAL_TEST_MAIL_DIR` | – | `/data/mails` | **nur für Tests und E2E:** Mails als Dateien in dieses Verzeichnis (muss für das Portal beschreibbar sein; Django legt es an, wenn der übergeordnete Ordner beschreibbar ist); die Mail-Einstellungen des Vereins gelten dann nicht. In Produktion nicht setzen |
-| `PORTAL_VAPID_PUBLIC_KEY` / `PORTAL_VAPID_PRIVATE_KEY` | – | `manage.py generate_vapid_keys` | Schlüssel für Push-Benachrichtigungen; ohne sie geht alles per Mail |
+| `PORTAL_VAPID_PUBLIC_KEY` / `PORTAL_VAPID_PRIVATE_KEY` | – | automatisch: in der Datenbank | Schlüssel für Push-Benachrichtigungen. Ohne Variablen erzeugt das Portal das Paar beim ersten Bedarf und speichert es in der Datenbank; gesetzt haben beide Vorrang (`manage.py generate_vapid_keys`) |
 | `PORTAL_VAPID_SUBJECT` | – | `mailto:portal@example.org` | Kontakt für Push-Dienste; Standard `mailto:portal@localhost` |
-| `PORTAL_DATA_DIR` | – | `/data` | Datenbank (`portal.sqlite3`), Backups (`backups/`), hochgeladene Bilder, Anhänge und Nachweise (`uploads/`) und CSV-Dateien eines laufenden Imports (`imports/`, nach dem Import bzw. spätestens nach einem Tag gelöscht) |
+| `PORTAL_DATA_DIR` | – | `/data` | Geheimschlüssel (`secret_key`, beim Import die bisherige Datei als `secret_key.bak`), Datenbank (`portal.sqlite3`), Backups (`backups/`), hochgeladene Bilder, Anhänge und Nachweise (`uploads/`) und CSV-Dateien eines laufenden Imports (`imports/`, nach dem Import bzw. spätestens nach einem Tag gelöscht) |
 | `PORTAL_BACKUP_HOUR` / `PORTAL_BACKUP_KEEP_DAYS` | – | `2` / `14` | nächtliches Backup: Uhrzeit (volle Stunde) und Aufbewahrung in Tagen |
 | `PORTAL_SECURE_COOKIES` | – | `true` (ohne `PORTAL_DEBUG`) | nur für lokale Tests ohne HTTPS auf `false`; schaltet auch HSTS ein bzw. aus |
 | `PORTAL_TRUSTED_PROXIES` | – | private Netze | Reverse-Proxys, deren `X-Forwarded-For` als echte Client-IP gilt |
@@ -29,11 +29,12 @@ sie stellt der Vereinsadministrator im Portal unter „Verein“ ein.
 | `PORTAL_DEBUG` | – | `false` | nur Entwicklung |
 | `PORTAL_VERSION` | – | aus dem Image | setzt der Release-Workflow beim Bauen; steht in der Fußzeile (Link auf die Release-Notes) |
 
-Den Mail-Versand (SMTP) und den ersten Vereinsadministrator stellst du nicht über Variablen ein, sondern im Portal (siehe „Erster Start“ und „Mail“). `PORTAL_SECRET_KEY` verschlüsselt außerdem das SMTP-Passwort in der Datenbank: Wechselt der Schlüssel, musst du das Passwort unter „Verein“ → „E-Mail-Versand“ neu eingeben.
+Den Mail-Versand (SMTP) und den ersten Vereinsadministrator stellst du nicht über Variablen ein, sondern im Portal (siehe „Erster Start“ und „Mail“). Geheime Variablen braucht ein neues Portal nicht: Geheimschlüssel und Schlüssel für Push-Benachrichtigungen erzeugt es selbst ([ADR 0019](adr/0019-schluessel-automatisch.md)). Der Geheimschlüssel verschlüsselt außerdem das SMTP-Passwort in der Datenbank: Wechselt er, musst du das Passwort unter „Verein“ → „E-Mail-Versand“ neu eingeben.
 
 ## Erster Start
 
-1. Container mit den Variablen oben starten (später als Stack auf der Container-Plattform).
+1. Container mit den Variablen oben starten (später als Stack auf der Container-Plattform). Geheime Variablen sind
+   nicht nötig; den Geheimschlüssel legt das Portal unter `/data/secret_key` an.
 2. Der Container sichert vor offenen Migrationen die Datenbank, migriert und führt `manage.py setup_code` aus. Solange
    es keinen Benutzer gibt, erzeugt das einen **Einrichtungscode** (`XXXX-XXXX-XXXX`) und schreibt ihn ins Container-Log.
    Jeder Neustart erzeugt einen neuen Code, der alte gilt dann nicht mehr.
@@ -122,6 +123,42 @@ Die Fristen sind fest im Code, es gibt keine Variablen dafür ([ADR 0018](adr/00
 - Ist der Mail-Versand gestört, warten Löschungen mit Empfänger. In der Personenliste steht dann „Löschung wartet auf
   Zustellung der Nachricht“. Das Portal versucht es jede Nacht erneut.
 
+## Geheimschlüssel
+
+- **Woher:** Ist `PORTAL_SECRET_KEY` gesetzt, gilt die Variable. Sonst liest das Portal `/data/secret_key`
+  (`PORTAL_DATA_DIR`). Fehlt die Datei, erzeugt es beim Start einen zufälligen Schlüssel und legt ihn mit Rechten 600
+  an; starten mehrere Prozesse gleichzeitig, entsteht genau einer. Mit `PORTAL_DEBUG=true` ohne Variable gilt ein
+  fester Entwicklungsschlüssel. Ist das Datenverzeichnis nicht beschreibbar oder die Datei ungültig, startet das Portal
+  nicht und nennt den Grund im Log (nie den Schlüssel).
+- **Wozu:** Sitzungen, Links in Mails (Einladung, Anmeldecode) und das verschlüsselte SMTP-Passwort hängen am
+  Schlüssel. Ein neuer Schlüssel meldet alle ab, alte Links gelten nicht mehr, und das SMTP-Passwort muss neu
+  eingegeben werden. Die Datenbank allein hilft also nicht weiter: Zu einer alten Datenbank gehört ihr Schlüssel.
+- **Im Portal:** Unter „Verein“ → „Schlüssel“ sieht der Vereinsadministrator nach erneuter Anmeldung, woher der
+  Schlüssel kommt (nie den Schlüssel selbst). **Exportieren** lädt ihn als `secret-key-JJJJ-MM-TT.txt` herunter;
+  bewahre die Datei sicher und getrennt von den Backups auf. **Importieren** schreibt einen exportierten Schlüssel
+  nach `/data/secret_key` (die bisherige Datei bleibt als `secret_key.bak`). Danach startet das Portal sich selbst
+  neu: Es schickt Gunicorn ein `SIGHUP`, der Worker startet neu und lädt den Schlüssel (Container und Volume bleiben,
+  alle werden abgemeldet; `PORTAL_GUNICORN_MASTER_PID` setzt Gunicorn dafür selbst, nicht von Hand setzen). Das geht
+  nur unter Gunicorn wie im Image; sonst (z. B. `runserver`) fordert die Seite zum Neustart von Hand auf. Bis der neue
+  Schlüssel geladen ist, ist der Export gesperrt. Export, Import und Neustart stehen im Änderungsprotokoll, ohne den
+  Schlüssel. Kommt der Schlüssel aus der Variable oder aus dem Entwicklungsmodus, sind beide gesperrt.
+- **Backups:** Das Volume-Backup enthält `/data/secret_key` und damit Schlüssel und verschlüsseltes Passwort beisammen;
+  schütze es entsprechend. Die Datenbank-Backups unter `/data/backups/` enthalten den Schlüssel nicht.
+- **Variable trotzdem setzen**, wenn der Schlüssel bewusst außerhalb des Volumes und seiner Backups liegen soll (etwa
+  als Secret der Container-Plattform), wenn mehrere Container mit eigenen Volumes denselben Schlüssel brauchen, oder
+  in Tests und der CI. Erzeugen zum Beispiel mit `openssl rand -base64 48`. Wer von der Variable auf die Datei
+  wechseln will, schreibt den bisherigen Wert vorher nach `/data/secret_key` (Rechte 600) und entfernt dann die
+  Variable; sonst gilt ein neuer Schlüssel.
+- **Alte Datenbank in neuem Container:**
+  1. Im alten Portal unter „Verein“ → „Schlüssel“ **Exportieren** (oder `secret_key` aus dem Volume-Backup nehmen).
+  2. Neuen Container ohne `PORTAL_SECRET_KEY` mit leerem Volume starten und einrichten, oder gleich die alte
+     Datenbank nach `/data/portal.sqlite3` legen (Wiederherstellen wie unter „Backup und Wiederherstellung“).
+  3. Unter „Verein“ → „Schlüssel“ die Datei **importieren**, alternativ die Datei als `/data/secret_key` (Rechte 600)
+     ins Volume legen.
+  4. Das Portal startet nach dem Import von selbst neu; nur wenn die Datei von Hand ins Volume gelegt wurde, den
+     Container neu starten. Danach gelten der alte Schlüssel, das gespeicherte SMTP-Passwort und noch gültige Links
+     wieder; alle melden sich neu an.
+
 ## Backup und Wiederherstellung
 
 - Täglich um 02:00 schreibt die App `portal-JJJJ-MM-TT.sqlite3` nach `/data/backups/` (14 Tage). Sofort-Backup:
@@ -133,6 +170,8 @@ Die Fristen sind fest im Code, es gibt keine Variablen dafür ([ADR 0018](adr/00
   personenbezogene Dokumente; schütze es entsprechend. Löschen und Aufbewahrungsfristen des Portals wirken nicht
   rückwirkend auf Backups: Gelöschte Daten stehen darin, bis das Backup abläuft. Lege die Aufbewahrung des
   Volume-Backups fest und nenne sie in der Datenschutzerklärung. Die Datenbank sichert auch die Texte und Farben des Vereins.
+- Den Geheimschlüssel (`/data/secret_key`) enthält nur das Volume-Backup, nicht `backup_db`. Wer nur eine Datenbank
+  wiederherstellt, braucht den passenden Schlüssel dazu (Export unter „Verein“ → „Schlüssel“, siehe „Geheimschlüssel“).
 - Vor Migrationen: Startet ein neues Image mit offenen Datenbank-Migrationen, schreibt der Container vorher
   `portal-vor-migration-<Zeitpunkt>-<Version>.sqlite3` nach `/data/backups/`. Ohne offene Migrationen
   (normaler Neustart) entsteht keins. Sobald danach ein reguläres Backup geschrieben ist (nachts oder per
@@ -188,15 +227,17 @@ vertrauenswürdigen Netzen und setzt es sonst selbst.
 
 ## Push-Benachrichtigungen (VAPID)
 
-Push-Benachrichtigungen brauchen ein Schlüsselpaar. Einmal erzeugen und als `PORTAL_VAPID_PUBLIC_KEY` und
-`PORTAL_VAPID_PRIVATE_KEY` setzen:
+Push-Benachrichtigungen brauchen ein Schlüsselpaar. Ohne Variablen erzeugt das Portal es beim ersten Bedarf und
+speichert es in der Datenbank; es wandert mit Datenbank-Backups mit und lässt sich nicht exportieren. Nur wenn das
+Paar bewusst außerhalb der Datenbank liegen soll, einmal erzeugen und als `PORTAL_VAPID_PUBLIC_KEY` und
+`PORTAL_VAPID_PRIVATE_KEY` setzen (beide haben dann Vorrang):
 
 ```bash
 docker exec portal python manage.py generate_vapid_keys
 ```
 
-Den privaten Schlüssel nie ins Repo legen. Wechselt das Paar, funktionieren die bisherigen Abos nicht mehr; die Benutzer
-schalten sie unter „Meine Anmeldung“ neu ein. Ohne Schlüssel kommt alles per Mail.
+Den privaten Schlüssel nie ins Repo legen. Wechselt das Paar (auch beim Wechsel zwischen Variablen und Datenbank),
+funktionieren die bisherigen Abos nicht mehr; die Benutzer schalten sie unter „Meine Anmeldung“ neu ein.
 
 ## Mail
 
@@ -208,8 +249,8 @@ Die Absenderadresse muss beim Mail-Anbieter erlaubt sein. Der Absendername und d
 
 - **Testmail:** „Testmail senden“ im Menü „Weitere Aktionen“ schickt eine Mail an die Adresse des Vereinsadministrators und
   zeigt die Fehlermeldung des Servers.
-- **Passwort:** liegt verschlüsselt in der Datenbank (Schlüssel aus `PORTAL_SECRET_KEY`) und wird nie angezeigt. Nach einem
-  Wechsel von `PORTAL_SECRET_KEY` gehen keine Mails raus, bis das Passwort neu eingegeben ist; die Seite weist darauf hin.
+- **Passwort:** liegt verschlüsselt in der Datenbank (mit dem Geheimschlüssel) und wird nie angezeigt. Nach einem
+  Wechsel des Geheimschlüssels gehen keine Mails raus, bis das Passwort neu eingegeben ist; die Seite weist darauf hin.
 - **Fehler im Alltag:** Ein nicht erreichbarer Server bricht nichts ab. Das Portal vermerkt den Fehler im Container-Log
   („Mail-Versand fehlgeschlagen“), die Mail geht verloren. Ausnahme: Die Nachricht zur Löschung holt das Portal nach
   (siehe „Fristen und Löschen“).
@@ -217,7 +258,7 @@ Die Absenderadresse muss beim Mail-Anbieter erlaubt sein. Der Absendername und d
   die Konsole.
 - **Tests:** `PORTAL_TEST_MAIL_DIR` schreibt Mails als Dateien und ignoriert die Einstellung des Vereins.
 - **Datenbank-Backup:** Es enthält das verschlüsselte Passwort; zum Wiederherstellen auf einem anderen Server wird
-  derselbe `PORTAL_SECRET_KEY` gebraucht.
+  derselbe Geheimschlüssel gebraucht (Export und Import unter „Verein“ → „Schlüssel“, siehe „Geheimschlüssel“).
 
 ## Überwachung
 
