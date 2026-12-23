@@ -1,5 +1,5 @@
 """Anzeige an Personenliste und Personenseite (Spec 5.2): Vormerkung mit Datum, Grund und Löschsperre, Filter
-„Löschung vorgemerkt“ und der Menüeintrag „Person löschen“. Angemeldet über die Registrierungen in
+„Löschung vorgemerkt“ und die Menüeinträge „Auskunft“ und „Person löschen“. Angemeldet über die Registrierungen in
 ``people.services`` (``apps.PrivacyConfig.ready``); wer die Person sieht, sieht auch die Vormerkung."""
 
 from __future__ import annotations
@@ -60,7 +60,12 @@ def scheduled(persons: QuerySet[Person]) -> QuerySet[Person]:
 
 
 def actions(request: HttpRequest, person: Person) -> list[PersonAction]:
+    """„Auskunft“ für die Vereinsleitung (Person und Vertreter finden sie unter „Meine Daten“), „Person löschen“."""
+    result = []
+    if people_rights.is_club_manager(request.user) and rights.can_export(request.user, person):
+        url = reverse("privacy:export", args=[person.pk])
+        result.append(PersonAction("Auskunft", url, icon="bi-file-earmark-text"))
     if rights.can_delete(request.user, person):
         url = reverse("privacy:person_delete", args=[person.pk])
-        return [PersonAction("Person löschen", url, icon="bi-trash", danger=True)]
-    return []
+        result.append(PersonAction("Person löschen", url, icon="bi-trash", danger=True))
+    return result

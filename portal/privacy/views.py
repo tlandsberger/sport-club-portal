@@ -1,19 +1,26 @@
-"""„Person löschen“ auf Wunsch (Spec 5.3). Person außerhalb der Sicht → 404, sichtbar ohne Recht → 403; bei
-eigener Person ist das Recht nicht da, beim letzten Vereinsadministrator und bei einer Löschsperre nennt die Seite den
-Grund und ein POST endet mit 403."""
+"""„Person löschen“ auf Wunsch (Spec 5.3) und Auskunft (Spec 5.6).
+
+Löschen: Person außerhalb der Sicht → 404, sichtbar ohne Recht → 403; bei eigener Person ist das Recht nicht da, beim
+letzten Vereinsadministrator und bei einer Löschsperre nennt die Seite den Grund und ein POST endet mit 403.
+Auskunft: ohne ``rights.can_export`` immer 404 (auch wenn die Person sichtbar ist); jeder Abruf wird protokolliert."""
 
 from __future__ import annotations
+
+import json
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.template.loader import render_to_string
+from django.urls import reverse
+from django.utils import timezone
 
 from portal.people import rights as people_rights
-from portal.people.models import Person
+from portal.people.models import Person, Representation
 
-from . import deletion, rights
+from . import deletion, export, pdf, rights
 
 CONFIRM_MISSING = "Bitte bestätige, dass du das Löschen nicht rückgängig machen kannst."
 
@@ -45,3 +52,75 @@ def person_delete(request: HttpRequest, pk: int) -> HttpResponse:
                 return redirect("people:list")
     context = {"person": person, "preview": deletion.preview(person), "blocked": blocked, "error": error}
     return render(request, "privacy/delete_confirm.html", context)
+
+
+# Auskunft
+
+
+def _export_subject(request: HttpRequest, pk: int) -> Person:
+    person = get_object_or_404(Person, pk=pk)
+    if not rights.can_export(request.user, person):
+        raise Http404
+    return person
+
+
+def _no_store(response: HttpResponse) -> HttpResponse:
+    response["Cache-Control"] = "private, no-store"
+    return response
+
+
+def _download(content: bytes, content_type: str, filename: str) -> HttpResponse:
+    response = HttpResponse(content, content_type=content_type)
+    response["Content-Disposition"] = f'attachment; filename="{filename}"'
+    return _no_store(response)
+
+
+@login_required
+def export_page(request: HttpRequest, pk: int) -> HttpResponse:
+    person = _export_subject(request, pk)
+    today = timezone.localdate()
+    data = export.collect(person, today)
+    export.log_access(person, request.user, "page")
+    own = people_rights.person_of(request.user)
+    mine = own is not None and (
+        own.pk == person.pk or Representation.objects.filter(representative=own, represented=person).exists()
+    )
+    if mine:
+        back_url, back_label = f"{reverse('people:my_data')}?person={person.pk}", "Meine Daten"
+    else:
+        back_url, back_label = reverse("people:detail", args=[person.pk]), person.display_name or "Person"
+    context = {
+        "person": person,
+        "today": today,
+        "blocks": export.blocks(data),
+        "back_url": back_url,
+        "back_label": back_label,
+    }
+    return _no_store(render(request, "privacy/export.html", context))
+
+
+@login_required
+def export_pdf(request: HttpRequest, pk: int) -> HttpResponse:
+    person = _export_subject(request, pk)
+    today = timezone.localdate()
+    content = pdf.render(person, export.collect(person, today), today)
+    export.log_access(person, request.user, "pdf")
+    return _download(content, pdf.CONTENT_TYPE, export.filename(person, today, "pdf"))
+
+
+@login_required
+def export_json(request: HttpRequest, pk: int) -> HttpResponse:
+    person = _export_subject(request, pk)
+    today = timezone.localdate()
+    content = json.dumps(export.collect(person, today), ensure_ascii=False, indent=2).encode()
+    export.log_access(person, request.user, "json")
+    return _download(content, "application/json; charset=utf-8", export.filename(person, today, "json"))
+
+
+def my_data_section(request: HttpRequest, person: Person) -> str | None:
+    """Abschnitt „Auskunft“ unter „Meine Daten“ (``people.services.register_my_data_section``)."""
+    if not rights.can_export(request.user, person):
+        return None
+    own = people_rights.person_of(request.user)
+    context = {"person": person, "own": own is not None and own.pk == person.pk}
+    return render_to_string("privacy/_my_data_export.html", context, request)
