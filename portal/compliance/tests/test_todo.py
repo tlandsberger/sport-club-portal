@@ -83,3 +83,71 @@ def test_reviews_for_club_templates(turnen, athletics):
     admin = f.user_of(f.member(first="Ada"))
     f.role(admin.person, RoleKind.CLUB_ADMIN)
     assert rows(admin) == []
+
+
+def _club_head():
+    club = f.user_of(f.member(first="Clara"))
+    f.role(club.person, RoleKind.CLUB_HEAD)
+    return club
+
+
+def _listed(user, url) -> int:
+    """Zahl der Nachweise, die die verlinkte Prüfliste zeigt (ohne die schon selbst geprüften)."""
+    response = f.client_of(user).get(url, follow=True)
+    assert response.status_code == 200
+    return len([item for item in response.context["items"] if not item.reviewed_by_me])
+
+
+def test_reviews_of_deactivated_department_stay_findable(turnen, athletics):
+    """Fix-Welle B M2: Offene Nachweise einer deaktivierten Abteilung: Die Vereinsleitung findet sie über „Zu tun“
+    in der Prüfliste mit Filter auf die Abteilung „(deaktiviert)“, und die Zahl passt."""
+    proof_template(None, "Vereinskurs")  # Prüfliste gibt es, sobald eine aktive Vorlage im Prüfbereich ist
+    made = proof_template(athletics, "Kampfrichterkurs")
+    submitted(trainer(athletics), made)
+    athletics.is_active = False
+    athletics.save()
+    club = _club_head()
+    found = [row for row in rows(club) if "prüfen" in row[0]]
+    review = reverse("compliance_review", args=["verein"])
+    assert found == [("Nachweis prüfen", "Leichtathletik", "verein", f"{review}?abteilung={athletics.pk}")]
+    page = f.client_of(club).get(found[0][3])
+    choices = {choice.value: choice for choice in page.context["department_filter"].choices}
+    assert choices[str(athletics.pk)].selected and choices[str(athletics.pk)].label == "Leichtathletik (deaktiviert)"
+    assert _listed(club, found[0][3]) == 1
+    # Ohne offene Nachweise erscheint die deaktivierte Abteilung nicht im Filter
+    Proof.objects.update(status=ProofStatus.ACCEPTED)
+    page = f.client_of(club).get(review)
+    assert str(athletics.pk) not in {choice.value for choice in page.context["department_filter"].choices}
+
+
+def test_review_counts_match_filtered_lists(turnen, athletics):
+    """Fix-Welle B T6-1: Der Eintrag einer Abteilung zählt, was ihre Prüfliste zeigt – auch Vereinsvorlagen ihrer
+    Übungsleiter; der Eintrag „Verein“ alle Vereinsvorlagen (Überschneidung gewollt)."""
+    club_made = proof_template(None, "Vereinskurs")
+    own_made = proof_template(turnen)
+    theo = trainer(turnen)
+    submitted(theo, club_made)
+    submitted(theo, own_made)
+    both = trainer(turnen, first="Bea")
+    f.role(both, RoleKind.TRAINER, athletics)
+    submitted(both, club_made)
+    submitted(trainer(athletics, first="Ali"), proof_template(athletics, "Kampfrichterkurs"))
+
+    club = _club_head()
+    found = {row[1]: row for row in rows(club) if "prüfen" in row[0]}
+    assert set(found) == {"Verein", "Turnen", "Leichtathletik"}
+    for label, row in found.items():
+        count = int(row[0].split()[0]) if row[0][0].isdigit() else 1
+        assert count == _listed(club, row[3]), label
+    assert found["Verein"][0] == "2 Nachweise prüfen"
+    assert found["Turnen"][0] == "3 Nachweise prüfen"  # eigener und zwei Vereinsvorlagen
+    assert found["Leichtathletik"][0] == "2 Nachweise prüfen"  # eigener und Beas Vereinsvorlage
+
+    # Abteilungsleiter ohne Verein: Vereinsvorlagen in jeder geleiteten Abteilung, in der die Person Übungsleiter ist
+    head = leader(turnen)
+    f.role(head.person, RoleKind.DEPARTMENT_HEAD, athletics)
+    found = {row[1]: row for row in rows(head) if "prüfen" in row[0]}
+    assert set(found) == {"Turnen", "Leichtathletik"}
+    for label, row in found.items():
+        count = int(row[0].split()[0]) if row[0][0].isdigit() else 1
+        assert count == _listed(head, row[3]), label

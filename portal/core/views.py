@@ -42,12 +42,18 @@ def area_overview(request: HttpRequest, scope: str) -> HttpResponse:
         raise Http404
     viewer = areas.request_viewer(request)
     items = [item for item in areas.menu(area, request.user, viewer) if item.tile]
+    todos = todo.for_area(todo.collect(request.user, viewer), scope)
+    # Im Verein der Filter „Abteilung“ (auch nach der Weiterleitung von der Übersicht einer Abteilung ohne Amt).
+    department_filter = None
+    if area.kind == "club":
+        department_filter = areas.department_filter(request, overview.club_organizers(todos))
     context = {
         "area": area,
         "labels": area.kind == "club",
-        "todos": todo.for_area(todo.collect(request.user, viewer), scope),
-        "figures": overview.figures(area, viewer),
+        "todos": overview.filter_todos(todos, department_filter),
+        "figures": overview.figures(area, viewer, department_filter),
         "items": items,
+        "department_filter": department_filter,
     }
     return render(request, "core/area_overview.html", context)
 

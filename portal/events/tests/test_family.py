@@ -46,7 +46,7 @@ def test_family_bar_without_self(turnen, athletics):
     user = user_of(parent)
     client = client_of(user)
     text = client.get(reverse("agenda")).text
-    assert bar(text) == ["Alle", "Ben", "Mia"] or bar(text) == ["Alle", "Mia", "Ben"]
+    assert bar(text) == ["Alle", "Ben", "Mia"]  # Reihenfolge von ``visibility.own_persons``: Nachname, Vorname
     assert "Petra" not in bar(text)
     assert 'aria-current="page">Alle' in text.replace("\n", "")
 
@@ -142,3 +142,129 @@ def test_messages_name_person(turnen):
     assert "Mia anmelden" in page
     text = client.post(reverse("occurrence_register", args=[taken.pk, mia.pk]), follow=True).text
     assert "Mia steht auf der Warteliste." in text
+
+
+def test_family_order_matches_my_data(turnen):
+    """Fix-Welle B M3: „Termine“ und „Meine Daten“ zeigen die Familie in derselben Reihenfolge (eigene Person, dann
+    die vertretenen nach Nachname und Vorname)."""
+    from portal.events import visibility
+
+    parent = member(turnen, first="Eva")
+    anna, bob = member(turnen, first="Anna"), member(turnen, first="Bob")
+    anna.last_name = "Zeller"
+    anna.save()
+    bob.last_name = "Abel"
+    bob.save()
+    represent(parent, anna, bob)
+    user = user_of(parent)
+    assert [person.first_name for person in visibility.own_persons(user)] == ["Eva", "Bob", "Anna"]
+    page = client_of(user).get(reverse("people:my_data"))
+    assert [person.first_name for person in page.context["persons"]] == ["Eva", "Bob", "Anna"]
+
+
+def test_single_person_sees_full_name_on_occurrence(turnen):
+    """Fix-Welle B M4: Ohne Familie steht auf der Terminseite der ganze Name, nicht nur der Vorname."""
+    single = member(turnen, first="Lea")
+    occ = occurrence(event_of(turnen))
+    user = user_of(single)
+    rows = agenda.occurrence_rows(user, occ)
+    assert [(row.name, row.named) for row in rows] == [("Lea Muster", False)]
+    detail = client_of(user).get(reverse("occurrence_detail", args=[occ.pk])).text
+    assert re.search(r'<div class="list-col-grow">\s*Lea Muster', detail)
+
+
+def test_person_switch_drops_hidden_filters(turnen, athletics):
+    """Fix-Welle B T5-1: Beim Wechsel der Person nimmt die Leiste den Filter „Veranstaltung“ nicht mit; ein
+    Veranstalter-Filter, den die Auswahl der neuen Person nicht hat, gilt nicht (kein unsichtbarer Filter)."""
+    parent = member(club=False, first="Petra")
+    mia, ben = member(turnen, first="Mia"), member(athletics, first="Ben")
+    represent(parent, mia, ben)
+    run = event_of(athletics, title="Lauftraining")
+    occurrence(run)
+    occurrence(event_of(turnen, title="Kinderturnen"))
+    client = client_of(user_of(parent))
+    response = client.get(
+        reverse("agenda"), {"person": ben.pk, "veranstalter": str(athletics.pk), "veranstaltung": run.pk}
+    )
+    links = dict((label, url) for label, url, _ in response.context["family_bar"])
+    assert "veranstaltung=" not in links["Mia"] and "veranstaltung=" not in links["Alle"]
+    switched = client.get(links["Mia"])
+    assert "Kinderturnen" in switched.text
+    assert switched.context["organizer"] == ""
+    assert [entry.occurrence.event.title for entry in switched.context["agenda"].entries] == ["Kinderturnen"]
+    # Kommt der Veranstalter in der Auswahl der Person vor, bleibt er.
+    kept = client.get(reverse("agenda"), {"person": mia.pk, "veranstalter": str(turnen.pk)})
+    assert kept.context["organizer"] == str(turnen.pk)
+
+
+def test_family_bar_counts_future_membership(turnen):
+    """Fix-Welle B T5-2: Wer erst künftig Mitglied wird (Eintritt in der Zukunft), sieht Termine ab dann und steht
+    deshalb in der Leiste."""
+    from datetime import timedelta
+
+    from portal.people.models import DepartmentMembership
+
+    from .factories import today
+
+    parent = member(club=False, first="Eva")
+    DepartmentMembership.objects.create(person=parent, department=turnen, joined_on=today() + timedelta(days=3))
+    represent(parent, member(turnen, first="Mia"))
+    occurrence(event_of(turnen), days=7)
+    names = [person.first_name for person in agenda.agenda(user_of(parent), AgendaFilter()).family]
+    assert names == ["Eva", "Mia"]
+
+
+def test_agenda_query_count_with_family(turnen, athletics):
+    """Fix-Welle B T5-3: Feste Zahl Abfragen für „Termine“ mit Familie und gewählter Person, unabhängig von der Zahl
+    der Personen und Termine."""
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    parent = member(club=False, first="Petra")
+    mia = member(turnen, first="Mia")
+    represent(parent, mia, member(athletics, first="Ben"))
+    occurrence(event_of(turnen, title="Kinderturnen"))
+    user = user_of(parent)
+    client = client_of(user)
+    client.get(reverse("agenda"))  # Termine der Zeitpläne erzeugen, Sitzung anlegen
+
+    def count() -> int:
+        with CaptureQueriesContext(connection) as queries:
+            response = client.get(reverse("agenda"), {"person": mia.pk, "veranstalter": str(turnen.pk)})
+        assert response.status_code == 200 and response.context["person"] == mia
+        return len(queries)
+
+    small = count()
+    for index in range(4):
+        represent(parent, member(turnen, athletics, first=f"Kind{index}"))
+        event = event_of(turnen, title=f"Kurs {index}")
+        for days in (3, 5, 9):
+            participation(occurrence(event, days=days), mia)
+    large = count()
+    assert large == small, (small, large)
+
+
+def test_waitlist_message_for_single_person(turnen):
+    """Fix-Welle B T5-4: Einzelperson auf der Warteliste: Meldung in Du-Form."""
+    single = member(turnen, first="Lea")
+    full = event_of(turnen, title="Voll")
+    full.capacity = 1
+    full.save()
+    taken = occurrence(full)
+    participation(taken, member(turnen, first="Ole"), status=ParticipationStatus.REGISTERED)
+    client = client_of(user_of(single))
+    text = client.post(reverse("occurrence_register", args=[taken.pk, single.pk]), follow=True).text
+    assert "Du stehst auf der Warteliste." in text
+
+
+def test_own_person_without_membership_shows_all(turnen):
+    """Fix-Welle B T5-4: ``?person=`` mit der eigenen Person, die nicht in der Leiste steht (ohne Mitgliedschaft),
+    zeigt „Alle“."""
+    parent = member(club=False, first="Petra")
+    represent(parent, member(turnen, first="Mia"), member(turnen, first="Ben"))
+    occurrence(event_of(turnen, title="Kinderturnen"))
+    response = client_of(user_of(parent)).get(reverse("agenda"), {"person": parent.pk})
+    assert response.status_code == 200
+    assert response.context["person"] is None
+    assert 'aria-current="page">Alle' in response.text.replace("\n", "")
+    assert "Kinderturnen" in response.text

@@ -1,17 +1,18 @@
 {% extends "layouts/page.html" %}
-{% block title %}{{ area.label }} · Übersicht{% endblock %}
+{% block title %}Übersicht{% endblock %}
 {% block heading %}Übersicht{% endblock %}
 {% block width %}wide{% endblock %}
 {% block page %}
+{% if department_filter.choices %}<div class="mb-6">{% include "partials/department_filter.html" %}</div>{% endif %}
 {# Im Verein stehen Aufgaben des Vereins und der Abteilungen ohne eigenes Amt: Etikett je Zeile. #}
 {% include "core/_todo.html" with labels=labels %}
 {% if figures %}
 <section class="mb-6" aria-labelledby="h-kennzahlen">
   <h2 class="sr-only" id="h-kennzahlen">Kennzahlen</h2>
-  <div class="stats stats-vertical bg-base-100 shadow-sm sm:stats-horizontal">
+  <div class="stats stats-vertical w-full bg-base-100 shadow-sm sm:stats-horizontal">
     {% for figure in figures %}
     {% if figure.url %}<a class="stat" href="{{ figure.url }}">{% else %}<div class="stat">{% endif %}
-      <div class="stat-title">{{ figure.label }}</div>
+      <div class="stat-title text-base-content/70">{{ figure.label }}</div>
       <div class="stat-value">{{ figure.value }}</div>
     {% if figure.url %}</a>{% else %}</div>{% endif %}
     {% endfor %}

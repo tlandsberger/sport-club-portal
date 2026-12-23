@@ -10,7 +10,6 @@ from dataclasses import dataclass
 from django.urls import reverse
 from django.utils import timezone
 
-from portal.club.models import Department
 from portal.core import areas
 from portal.core.areas import Viewer
 from portal.core.todo import Todo, count_text, personal_label
@@ -98,39 +97,51 @@ def records(viewer: Viewer) -> Iterator[Todo]:
 
 
 def reviews(viewer: Viewer) -> Iterator[Todo]:
-    """„Nachweise prüfen“ je Veranstalter der Vorlage (Leiter, nie Administratoren; ``proofs.review_list``), ohne
-    die, die der Benutzer schon geprüft hat und die auf die zweite Person warten. Vereinsvorlagen gehören zum Verein;
-    wer ihn nicht hat, prüft sie als Leiter einer Abteilung, in der die Person Übungsleiter ist – dort stehen sie."""
+    """„Nachweise prüfen“ je Veranstalter, mit derselben Zahl wie die verlinkte Prüfliste (Leiter, nie
+    Administratoren; ``proofs.review_list``), ohne die, die der Benutzer schon geprüft hat und die auf die zweite
+    Person warten. Der Eintrag „Verein“ zählt die Vereinsvorlagen (Filter „Verein“); der Eintrag einer Abteilung, was
+    ihre Prüfliste zeigt: ihre Vorlagen und Vereinsvorlagen ihrer Übungsleiter (Ruling R8, Überschneidung gewollt).
+    Abteilungen stehen dort, wo es Nachweise zu ihren Vorlagen gibt (auch deaktivierte, ``proofs.review_organizers``),
+    für Leiter ohne Verein auch dort, wo nur Vereinsvorlagen ihrer Übungsleiter warten – sonst fänden sie sie nicht."""
     offices = viewer.offices
     if not offices.club_head and not offices.heads:
         return
     items = [item for item in proofs.review_list(viewer.user) if not item.reviewed_by_me]
     if not items:
         return
-    counts: dict[int | None, int] = {}
+    offered = proofs.review_organizers(viewer.user)
+    offered_ids = {item.pk for item in offered if item is not None}
+    club = None in offered
+    own: dict[int | None, int] = {}  # Vereinsvorlagen beim Verein, sonst Vorlagen der Abteilung
+    trained: dict[int, int] = {}  # Vereinsvorlagen in den Prüflisten der Abteilungen ihrer Übungsleiter
     club_items = [item for item in items if item.proof.version.template.department_id is None]
     trains: dict[int, set[int | None]] = {}
-    if club_items and not offices.club_head:
+    if club_items:
         trains = audience.organizers_of(timezone.localdate(), {item.proof.person_id for item in club_items})
-    led = [department.pk for department in offices.departments if department.pk in offices.heads]
     for item in items:
         organizer = item.proof.version.template.department_id
-        if organizer is None and not offices.club_head:
-            found = trains.get(item.proof.person_id, set())
-            organizer = next((pk for pk in led if pk in found), None)
-            if organizer is None:
-                continue
-        counts[organizer] = counts.get(organizer, 0) + 1
-    departments = Department.objects.in_bulk([pk for pk in counts if pk is not None])
+        if organizer is not None:
+            if organizer in offered_ids:
+                own[organizer] = own.get(organizer, 0) + 1
+            continue
+        if club:
+            own[None] = own.get(None, 0) + 1
+        for department_id in trains.get(item.proof.person_id, set()):
+            if department_id in offered_ids:
+                trained[department_id] = trained.get(department_id, 0) + 1
+    keys = set(own) | (set() if club else set(trained))
+    departments = {item.pk: item for item in offered if item is not None}
 
     def order(key: int | None) -> tuple[bool, int, str]:
         department = departments.get(key) if key is not None else None
         return department is not None, department.position if department else 0, department.name if department else ""
 
-    for organizer in sorted(counts, key=order):
+    for organizer in sorted(keys, key=order):
         department = departments.get(organizer) if organizer is not None else None
+        count = own.get(organizer, 0) + (trained.get(organizer, 0) if organizer is not None else 0)
         # Im Verein nur die Vereinsvorlagen (Filter „Verein“), so wie gezählt.
         query = f"{areas.FILTER_PARAM}={areas.CLUB_SCOPE}" if organizer is None else ""
         url, scope = areas.area_link(viewer, "compliance_review", organizer, query=query)
-        text = count_text(counts[organizer], "Nachweis prüfen", "{count} Nachweise prüfen")
-        yield Todo(text, areas.organizer_label(department), url, scope)
+        text = count_text(count, "Nachweis prüfen", "{count} Nachweise prüfen")
+        key = areas.CLUB_SCOPE if organizer is None else str(organizer)
+        yield Todo(text, areas.organizer_label(department), url, scope, key)

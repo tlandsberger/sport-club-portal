@@ -22,7 +22,7 @@
   {% if agenda.family %}
   <nav aria-label="Person wählen">
     <div class="tabs tabs-box">
-      {% for label, url, current in family_bar %}<a class="tab{% if current %} tab-active{% endif %}" href="{{ url }}"{% if current %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+      {% for label, url, current in family_bar %}<a class="tab whitespace-nowrap{% if current %} tab-active{% else %} text-base-content/70{% endif %}" href="{{ url }}"{% if current %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
     </div>
   </nav>
   {% endif %}

@@ -22,7 +22,7 @@ from typing import Any
 
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
-from django.db.models import Prefetch, QuerySet
+from django.db.models import Exists, OuterRef, Prefetch, Q, QuerySet
 from django.http import FileResponse
 from django.urls import reverse
 from django.utils import timezone
@@ -438,6 +438,26 @@ def _with_reviews(rows: QuerySet[Proof]) -> QuerySet[Proof]:
     return rows.select_related("person", "version__template__department").prefetch_related(
         Prefetch("reviews", queryset=ProofReview.objects.order_by("reviewed_at", "pk"))
     )
+
+
+def review_organizers(user: Any) -> list[Department | None]:
+    """Veranstalter, deren Nachweise der Benutzer prüft (``ReviewScope``: Vereinsleiter den Verein und alle aktiven
+    Abteilungen, dazu deaktivierte mit offenen Nachweisen aus der Zeit davor – sonst fände sie niemand; Abteilungsleiter
+    ihre aktiven Abteilungen); leer ohne Prüfrecht. Für die Prüfliste (Segment, Filter „Abteilung“) und „Zu tun“."""
+    if not rights.reviews_any(user):
+        return []
+    scope = rights.ReviewScope.of(user)
+    if scope is None:
+        return []
+    if scope.club_head:
+        waiting = Proof.objects.filter(
+            status=ProofStatus.SUBMITTED,
+            version__template__is_active=True,
+            version__template__department=OuterRef("pk"),
+        )
+        departments = Department.objects.filter(Q(is_active=True) | Exists(waiting)).order_by("position", "name")
+        return [None, *departments]
+    return list(Department.objects.filter(pk__in=scope.led, is_active=True).order_by("position", "name"))
 
 
 def review_list(user: Any, today: date | None = None, *, department: Department | None = None) -> list[ReviewItem]:

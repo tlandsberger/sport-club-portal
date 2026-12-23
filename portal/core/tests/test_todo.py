@@ -12,7 +12,7 @@ from django.utils import timezone
 
 from portal.accounts.models import User
 from portal.billing.models import Claim, ClaimStatus
-from portal.billing.tests.conftest import billable, held, last_month, worked
+from portal.billing.tests.conftest import billable, held, last_month, rate_of, worked
 from portal.club.models import Club, Department
 from portal.compliance.models import Proof, ProofStatus
 from portal.compliance.tests.test_declarations import template as declaration_template
@@ -160,7 +160,9 @@ def test_todo_submit_with_deadline(users, turnen):
     club.save()
     trainer = users["trainer"]
     month = last_month()
-    worked(held(f.event_of(turnen), month + timedelta(days=2)), trainer.person, billable(turnen))
+    function = billable(turnen)
+    rate_of(trainer.person, function, month)
+    worked(held(f.event_of(turnen), month + timedelta(days=2)), trainer.person, function)
     due = services.deadline(month)
     assert rows(todo.collect(fresh(trainer))) == [
         (f"Abrechnung {month_text(month)} einreichen (Frist {due:%d.%m.%Y})", "", None)
@@ -200,6 +202,7 @@ def _add(index: int, head, function, event, club_proofs, turnen) -> None:
     kid = f.member(department, turnen, first=f"Kind{index}")
     f.role(kid, RoleKind.TRAINER, turnen)
     f.represent(own, kid)
+    rate_of(kid, function, last_month())
     worked(held(event, f.today() - timedelta(days=index + 1)), kid, function, minutes=None)
     worked(held(event, last_month() + timedelta(days=index)), kid, function)
     trainer = f.member(department, first=f"Theo{index}")
@@ -274,3 +277,54 @@ def test_area_overview_content(users, turnen, client_for):
     admin = client_for("turnen_admin").get(reverse("area_overview", args=[turnen.pk]))
     assert [figure.value for figure in admin.context["figures"]] == [1]
     assert areas.menu(areas.department_area(turnen), users["trainer"]) == []
+
+
+def test_area_overview_title_names_area_once(users, turnen, client_for):
+    """Fix-Welle B M1: Der Rahmen setzt den Bereich vor den Titel; die Übersicht nennt ihn nicht noch einmal."""
+    page = client_for("turnen_head").get(reverse("area_overview", args=[turnen.pk]))
+    assert "<title>Turnen · Übersicht – " in page.text
+    club = client_for("club_head").get(reverse("area_overview", args=["verein"]))
+    assert "<title>Verein · Übersicht – " in club.text
+
+
+def test_todo_has_no_snapshot_helpers():
+    """Fix-Welle B T6-3: ``snapshot``/``restore`` waren toter Code."""
+    assert not hasattr(todo, "snapshot") and not hasattr(todo, "restore")
+
+
+def test_club_overview_department_filter(users, turnen, athletics, client_for):
+    """Fix-Welle B T6-4: Die Vereinsübersicht wertet den Filter „Abteilung“ aus (z. B. nach der Weiterleitung von der
+    Übersicht einer Abteilung ohne Amt): Aufgaben und Kennzahlen nur dieser Abteilung, mit sichtbarem Filter."""
+    claim(users["trainer"].person, turnen)
+    claim(f.member(athletics, first="Lars"), athletics)
+    claim(f.member(first="Vera"), None)
+    scheduled()
+    f.occurrence(f.event_of(turnen), days=0)
+    f.occurrence(f.event_of(athletics), days=0)
+    f.occurrence(f.event_of(None), days=0)
+    client = client_for("club_head")
+    club_overview = reverse("area_overview", args=["verein"])
+
+    everything = client.get(club_overview)
+    assert {item.label for item in everything.context["todos"]} == {"Turnen", "Leichtathletik", "Verein"}
+    assert {fig.label: fig.value for fig in everything.context["figures"]}["Termine diese Woche"] == 3
+    assert everything.context["department_filter"].selected == ""
+
+    moved = client.get(reverse("area_overview", args=[turnen.pk]), follow=True)
+    assert moved.redirect_chain[-1][0] == f"{club_overview}?abteilung={turnen.pk}"
+    assert rows(moved.context["todos"]) == [("Abrechnung freigeben", "Turnen", "verein")]
+    figures = {fig.label: fig for fig in moved.context["figures"]}
+    assert figures["Termine diese Woche"].value == 1
+    assert figures["Termine diese Woche"].url.endswith(f"?abteilung={turnen.pk}")
+    assert "Löschung vorgemerkt" not in figures  # gehört zum Verein, nicht zu einer Abteilung
+    assert moved.context["department_filter"].selected == str(turnen.pk)
+    assert 'aria-label="Nach Abteilung filtern"' in moved.text
+
+    only_club = client.get(club_overview, {"abteilung": "verein"})
+    labels = [item.label for item in only_club.context["todos"]]
+    assert labels == ["Verein", "Verein"]  # Abrechnung und Löschung
+    figures = {fig.label: fig.value for fig in only_club.context["figures"]}
+    assert figures == {"Termine diese Woche": 1, "Löschung vorgemerkt": 1}
+    # In der Abteilung selbst gibt es keinen Filter
+    own = client_for("turnen_head").get(reverse("area_overview", args=[turnen.pk]))
+    assert own.context["department_filter"] is None

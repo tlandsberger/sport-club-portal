@@ -1107,13 +1107,16 @@ def agenda(request: HttpRequest) -> HttpResponse:
     )
     result = agenda_service.agenda(request.user, flt)
     person = result.person
+    if result.department != flt.department:
+        organizer = ""  # nicht in der Auswahl der gewählten Person (``Agenda.department``)
     return render(
         request,
         "events/agenda.html",
         {
             "agenda": result,
             "family_bar": [
-                (label, _agenda_url(request, person=pk), current)
+                # Die Veranstaltung fehlt vielleicht in der Auswahl der anderen Person: beim Wechsel nicht mitnehmen.
+                (label, _agenda_url(request, person=pk, veranstaltung=None), current)
                 for label, pk, current in [
                     ("Alle", None, person is None),
                     *((result.names[item.pk], item.pk, item == person) for item in result.family),

@@ -358,6 +358,18 @@ def leave_department(membership: DepartmentMembership, left_on: date, by: User |
         )
 
 
+def family_of(own: Person) -> list[Person]:
+    """Die eigene Person (zuerst) und die vertretenen Personen nach Nachname und Vorname: eine Reihenfolge für
+    „Meine Daten“, „Termine“ und „Zu tun“ (``events.visibility.own_persons``)."""
+    represented = (
+        Person.objects.filter(representatives__representative=own)
+        .exclude(pk=own.pk)
+        .distinct()
+        .order_by("last_name", "first_name", "pk")
+    )
+    return [own, *represented]
+
+
 def family_names(persons: Iterable[Person]) -> dict[int, str]:
     """Kurze Namen der Personen einer Familie (eigene und vertretene Personen) je ID für Reiter, Zeilen, Knöpfe und
     Meldungen: der Vorname; bei gleichem Vornamen in der Familie Vor- und Nachname; ohne Namen „Person“."""

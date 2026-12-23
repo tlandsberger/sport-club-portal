@@ -8,7 +8,7 @@
 {% if tabs %}
 <nav class="mb-6" aria-label="Person wählen">
   <div class="tabs tabs-box">
-    {% for item, name in tabs %}<a class="tab{% if item.pk == person.pk %} tab-active{% endif %}" href="{% url 'people:my_data' %}?person={{ item.pk }}"{% if item.pk == person.pk %} aria-current="page"{% endif %}>{{ name }}</a>{% endfor %}
+    {% for item, name in tabs %}<a class="tab whitespace-nowrap{% if item.pk == person.pk %} tab-active{% else %} text-base-content/70{% endif %}" href="{% url 'people:my_data' %}?person={{ item.pk }}"{% if item.pk == person.pk %} aria-current="page"{% endif %}>{{ name }}</a>{% endfor %}
   </div>
 </nav>
 {% endif %}

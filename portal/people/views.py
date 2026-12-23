@@ -894,8 +894,7 @@ def _my_persons(request: HttpRequest) -> list[Person]:
     own = rights.person_of(request.user)
     if own is None:
         raise PermissionDenied
-    represented = Person.objects.filter(representatives__representative=own).order_by("first_name", "pk")
-    return [own, *represented]
+    return services.family_of(own)
 
 
 def _my_profiles(person: Person) -> list[DepartmentProfile]:

@@ -24,12 +24,15 @@ from .areas import Viewer, viewer_areas
 class Todo:
     """Eine Aufgabe: ``text`` (z. B. „3 Abrechnungen freigeben“), ``label`` (Person der Familie, Abteilung oder
     „Verein“; leer, wenn es nichts zu unterscheiden gibt), ``url`` direkt in den Bereich und die Seite und
-    ``area_scope``, das Segment des Bereichs (``None`` für „Ich“, ``verein`` oder die ID der Abteilung)."""
+    ``area_scope``, das Segment des Bereichs (``None`` für „Ich“, ``verein`` oder die ID der Abteilung).
+    ``organizer``: Segment des Veranstalters, um den es geht (``verein`` oder die ID der Abteilung; ``None`` in
+    „Ich“), für den Filter „Abteilung“ der Vereinsübersicht."""
 
     text: str
     label: str
     url: str
     area_scope: str | None = None
+    organizer: str | None = None
 
 
 TodoSource = Callable[[Viewer], Iterable[Todo]]
@@ -40,14 +43,6 @@ def register(func: TodoSource) -> None:
     """Quelle anmelden (in ``AppConfig.ready``); doppeltes Anmelden zählt einmal."""
     if func not in _sources:
         _sources.append(func)
-
-
-def snapshot() -> list[TodoSource]:
-    return list(_sources)
-
-
-def restore(saved: list[TodoSource]) -> None:
-    _sources[:] = saved
 
 
 def collect(user: Any, viewer: Viewer | None = None) -> list[Todo]:

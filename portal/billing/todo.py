@@ -6,6 +6,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 
 from django.urls import reverse
+from django.utils import timezone
 
 from portal.club.models import Department
 from portal.core import areas
@@ -34,15 +35,17 @@ def hours(viewer: Viewer) -> Iterator[Todo]:
 
 
 def submissions(viewer: Viewer) -> Iterator[Todo]:
-    """„Abrechnung einreichen“ je Person: abgeschlossene Monate mit bestätigten, nicht eingereichten Stunden, mit der
-    nächsten Frist, wenn der Verein eine eingestellt hat."""
+    """„Abrechnung einreichen“ je Person: abgeschlossene Monate mit bestätigten, nicht eingereichten Stunden, die sich
+    heute einreichen lassen (fehlt eine Bestätigung, ist das „Stunden bestätigen“; fehlt ein Satz, kann die Person
+    nichts tun), mit der nächsten Frist, wenn der Verein eine eingestellt hat; liegt sie zurück, „Frist abgelaufen“."""
     persons = family.persons(viewer)
-    found = services.open_months([person.pk for person in persons])
+    found = services.open_months([person.pk for person in persons], submittable=True)
     if not found:
         return
     club = services.current_club()
     names = family.names(viewer)
     url = reverse("my_claims")
+    today = timezone.localdate()
     for person in persons:
         months = found.get(person.pk)
         if not months:
@@ -51,10 +54,13 @@ def submissions(viewer: Viewer) -> Iterator[Todo]:
         due = min((day for day in deadlines if day is not None), default=None)
         if len(months) == 1:
             text = f"Abrechnung {month_text(months[0][1])} einreichen"
-            text += f" (Frist {due:%d.%m.%Y})" if due else ""
+            hint = f"Frist {due:%d.%m.%Y}" if due else ""
         else:
             text = f"{len(months)} Abrechnungen einreichen"
-            text += f" (nächste Frist {due:%d.%m.%Y})" if due else ""
+            hint = f"nächste Frist {due:%d.%m.%Y}" if due else ""
+        if due is not None and due < today:
+            hint = "Frist abgelaufen"
+        text += f" ({hint})" if hint else ""
         yield Todo(text, personal_label(viewer, names, person.pk), url)
 
 
@@ -69,7 +75,8 @@ def approvals(viewer: Viewer) -> Iterator[Todo]:
         department = departments.get(department_id) if department_id is not None else None
         url, scope = areas.area_link(viewer, "billing_claims", department_id)
         text = count_text(count, "Abrechnung freigeben", "{count} Abrechnungen freigeben")
-        yield Todo(text, areas.organizer_label(department), url, scope)
+        organizer = areas.CLUB_SCOPE if department_id is None else str(department_id)
+        yield Todo(text, areas.organizer_label(department), url, scope, organizer)
 
 
 def _order(department_id: int | None, departments: dict[int, Department]) -> tuple[bool, int, str]:

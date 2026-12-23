@@ -21,7 +21,7 @@ from django.utils import timezone
 
 from portal.club.models import Department
 from portal.people import services as people_services
-from portal.people.models import Person
+from portal.people.models import ClubMembership, DepartmentMembership, Person
 
 from . import registration, visibility
 from .models import (
@@ -62,8 +62,8 @@ class AgendaRow:
     Übungsleiter; ``action``: ``register`` (Anmelden), ``unregister`` (Abmelden), ``leader_only`` („Nur durch Übungs-
     oder Abteilungsleitung“) oder leer. ``needs_answers``: Die Veranstaltung fragt bei der Anmeldung etwas ab.
     ``missing``: Bei „vielleicht“ fehlt ein Wert, ``self`` (selbst unter „Meine Daten“ nachtragen) oder ``other``.
-    ``name``: kurzer Name in der Familie (``people.services.family_names``); ``named``: Knöpfe nennen die Person (die
-    Familie hat mehr als eine Person, Spec 5.3)."""
+    ``name``: kurzer Name in der Familie (``people.services.family_names``), ohne Familie der ganze Name; ``named``:
+    Knöpfe nennen die Person (die Familie hat mehr als eine Person, Spec 5.3)."""
 
     person: Person
     match: Match
@@ -118,6 +118,8 @@ class Agenda:
     family: list[Person] = field(default_factory=list)
     person: Person | None = None
     names: dict[int, str] = field(default_factory=dict)
+    # Der Veranstalter-Filter, der gilt (``AgendaFilter.department``, ohne einen, den die Auswahl der Person nicht hat).
+    department: int | None = None
 
 
 def _participations(persons: list[Person], occurrences: list[Occurrence]) -> dict[tuple[int, int], Participation]:
@@ -177,7 +179,8 @@ def _rows(
             continue
         favorite = (person.pk, occurrence.event_id) in favorites
         row = AgendaRow(person, match(occurrence, person, ctx), favorite, named=named)
-        row.name = (names or {}).get(person.pk) or person.display_name
+        # Kurzer Name nur in der Familie (zum Unterscheiden); allein der ganze Name wie bisher.
+        row.name = ((names or {}).get(person.pk) if named else None) or person.display_name
         row.needs_answers = occurrence.event_id in (asking or set())
         if row.match == Match.MAYBE:
             row.missing = MISSING_SELF if self_fixable(occurrence, person, ctx) else MISSING_OTHER
@@ -201,12 +204,14 @@ def _organizers(events: list[Event]) -> list[Department | None]:
 
 
 def _self_listed(own: Person, trainers: dict[int, set[int | None]]) -> bool:
-    """Taucht die eigene Person selbst in den Listen auf: heute Mitglied im Verein oder einer Abteilung, Übungsleiter
-    oder mit einer Teilnahme an einem kommenden Termin? Sonst (Eltern ohne Mitgliedschaft) fehlt sie in der Leiste."""
+    """Taucht die eigene Person selbst in den Listen auf: Mitglied im Verein oder einer Abteilung, heute oder künftig
+    (Sichtbarkeit gilt am Tag des Termins), Übungsleiter oder mit einer Teilnahme an einem kommenden Termin? Sonst
+    (Eltern ohne Mitgliedschaft) fehlt sie in der Leiste."""
     if own.pk in trainers:
         return True
-    for clubwide in (True, False):
-        if people_services.active_members(clubwide=clubwide).filter(person_id=own.pk).exists():
+    current = Q(left_on__isnull=True) | Q(left_on__gte=timezone.localdate())
+    for model in (ClubMembership, DepartmentMembership):
+        if model._default_manager.filter(current, person_id=own.pk).exists():
             return True
     return (
         Participation.objects.filter(person=own, occurrence__ends_at__gt=timezone.now())
@@ -249,10 +254,16 @@ def _build(user: Any, flt: AgendaFilter, *, personal_limit: int, more_limit: int
             .order_by("title", "pk")
         )
         result.organizers = _organizers(result.events)
-    if flt.department == CLUB:
+    department = flt.department
+    if result.person is not None and department is not None:
+        # Nach dem Wechsel der Person: Ein Veranstalter, den ihre Auswahl nicht hat, wäre ein unsichtbarer Filter.
+        offered = {CLUB if item is None else item.pk for item in result.organizers}
+        department = department if department in offered else None
+    result.department = department
+    if department == CLUB:
         upcoming = upcoming.filter(event__department__isnull=True)
-    elif flt.department is not None:
-        upcoming = upcoming.filter(event__department_id=flt.department)
+    elif department is not None:
+        upcoming = upcoming.filter(event__department_id=department)
     if flt.event is not None:
         upcoming = upcoming.filter(event_id=flt.event)
     favorites = _favorites(persons)

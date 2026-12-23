@@ -8,7 +8,7 @@ from collections.abc import Iterator
 
 from django.urls import reverse
 
-from portal.core.areas import CLUB_LABEL, CLUB_SCOPE, Area, Viewer
+from portal.core.areas import CLUB_LABEL, CLUB_SCOPE, Area, DepartmentFilter, Viewer
 from portal.core.overview import Figure
 from portal.core.todo import Todo, count_text
 
@@ -35,15 +35,18 @@ def deletions(viewer: Viewer) -> Iterator[Todo]:
             "Nachricht zur Löschung nicht zugestellt",
             "{count} Nachrichten zur Löschung nicht zugestellt",
         )
-        yield Todo(text, CLUB_LABEL, _list_url(), CLUB_SCOPE)
+        yield Todo(text, CLUB_LABEL, _list_url(), CLUB_SCOPE, CLUB_SCOPE)
     if waiting:
         text = count_text(waiting, "Löschung durch Sperre aufgehalten", "{count} Löschungen durch Sperre aufgehalten")
-        yield Todo(text, CLUB_LABEL, _list_url(), CLUB_SCOPE)
+        yield Todo(text, CLUB_LABEL, _list_url(), CLUB_SCOPE, CLUB_SCOPE)
 
 
-def figures(area: Area, viewer: Viewer) -> Iterator[Figure]:
-    """„Löschung vorgemerkt“ in der Übersicht des Vereins (Vereinsleiter und -administratoren)."""
+def figures(area: Area, viewer: Viewer, department_filter: DepartmentFilter | None = None) -> Iterator[Figure]:
+    """„Löschung vorgemerkt“ in der Übersicht des Vereins (Vereinsleiter und -administratoren); mit Filter auf eine
+    Abteilung nicht (die Löschung gehört zum Verein)."""
     if area.kind != "club" or not viewer.offices.club_manager:
+        return
+    if department_filter is not None and department_filter.selected not in ("", CLUB_SCOPE):
         return
     total, _, _ = _attention(viewer)
     yield Figure(display.FILTER_LABEL, total, _list_url())

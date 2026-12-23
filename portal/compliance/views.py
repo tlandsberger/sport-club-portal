@@ -721,16 +721,7 @@ def proof(request: HttpRequest, template_pk: int, person_pk: int) -> HttpRespons
 
 
 def _review_organizers(request: HttpRequest) -> list[Department | None]:
-    """Veranstalter, deren Nachweise der Benutzer prüft (``ReviewScope``: Vereinsleiter alle, Abteilungsleiter ihre
-    aktiven Abteilungen); leer ohne Prüfrecht."""
-    if not rights.reviews_any(request.user):
-        return []
-    scope = rights.ReviewScope.of(request.user)
-    if scope is None:
-        return []
-    if scope.club_head:  # Vereinsleiter prüfen in jeder aktiven Abteilung
-        return [None, *Department.objects.filter(is_active=True).order_by("position", "name")]
-    return list(Department.objects.filter(pk__in=scope.led, is_active=True).order_by("position", "name"))
+    return proofs.review_organizers(request.user)
 
 
 @login_required

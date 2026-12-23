@@ -1,7 +1,7 @@
 """Demo-Daten für Entwicklung, Vorführung und E2E-Tests: der fiktive „TSV Musterstadt“.
 
-Legt den Verein, die Abteilungen Leichtathletik und Turnen mit je zwei eigenen Feldern und zwölf Personen mit allen
-Rollen und einer Vertretung an, dazu die Demo-Daten angemeldeter Module (``portal/people/demo.py``, z. B.
+Legt den Verein, die Abteilungen Leichtathletik und Turnen mit je zwei eigenen Feldern und dreizehn Personen mit
+allen Rollen und zwei Vertretungen an, dazu die Demo-Daten angemeldeter Module (``portal/people/demo.py``, z. B.
 Veranstaltungen und zwei ausgetretene, zur Löschung vorgemerkte Personen). Personen mit Benutzer melden sich mit
 ``DEMO_PASSWORD`` an (siehe ``e2e/helpers.ts``).
 
@@ -122,7 +122,7 @@ PERSONS = (
         roles=((RoleKind.TRAINER, TURNEN),),
         values={TURNEN: {"riege": "Jugendriege", "hallenschluessel": True}},
     ),
-    # Elternteil ohne eigene Mitgliedschaft, vertritt Mia
+    # Elternteil ohne eigene Mitgliedschaft, vertritt Mia und Emil
     DemoPerson("Petra", "Meyer", date(1984, 7, 9), "w", member=False),
     DemoPerson(
         "Mia",
@@ -135,14 +135,24 @@ PERSONS = (
         phone="0170 1234567",
     ),
     DemoPerson("Karl", "Krüger", date(1958, 10, 27), "m", user=False),
+    # Zweites Kind von Petra (andere Abteilung als Mia): „Termine“ zeigt die Leiste „Alle · Emil · Mia“
+    DemoPerson(
+        "Emil",
+        "Meyer",
+        date(2013, 3, 4),
+        "m",
+        departments=(ATHLETICS,),
+        user=False,
+        values={ATHLETICS: {"disziplin": "Sprint"}},
+    ),
 )
 # Vertreter → vertretene Person (Vorname)
-REPRESENTATIONS = (("Petra", "Mia"),)
+REPRESENTATIONS = (("Petra", "Mia"), ("Petra", "Emil"))
 
 
 class Command(BaseCommand):
     help = (
-        "Legt Demo-Daten an (TSV Musterstadt, Leichtathletik und Turnen, zwölf Personen mit allen Rollen, "
+        "Legt Demo-Daten an (TSV Musterstadt, Leichtathletik und Turnen, dreizehn Personen mit allen Rollen, "
         "Veranstaltungen, Termine, Erklärungen, Nachweise und Einwilligungen). "
         "Nur mit PORTAL_DEBUG=true oder --force und nur in ein leeres Portal; ein zweiter Lauf ändert nichts."
     )
