@@ -49,3 +49,9 @@ def test_item_is_active_for_own_and_related_url_names():
 def test_groups_without_items_are_dropped():
     groups = navigation.groups({"user": None})
     assert [group.title for group in groups] == [""]
+
+
+def test_item_url_with_scope_and_filter():
+    item = navigation.Item("Abrechnungen", "bi-list", "billing_claims", args=("verein",), query="monat=1")
+    assert item.url == reverse("billing_claims", args=["verein"]) + "?monat=1"
+    assert navigation.Item("Start", "bi-house", "home").url == reverse("home")

@@ -20,10 +20,13 @@ class Item:
     active: tuple[str, ...] = ()  # weitere URL-Namen, bei denen der Punkt aktiv ist
     tile: bool = True  # auch als Kachel auf der Startseite
     sidebar: bool = True
+    args: tuple[str | int, ...] = ()  # z. B. Veranstalter-Segment
+    query: str = ""  # Filter ohne „?“, z. B. „abteilung=3“
 
     @property
     def url(self) -> str:
-        return reverse(self.url_name)
+        url = reverse(self.url_name, args=self.args)
+        return f"{url}?{self.query}" if self.query else url
 
     def is_active(self, url_name: str | None) -> bool:
         return url_name is not None and (url_name == self.url_name or url_name in self.active)
