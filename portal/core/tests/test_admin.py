@@ -115,10 +115,6 @@ def test_change_add_delete_logged_with_person_reference(client, tech) -> None:
     assert entry.area == "admin" and entry.person_id == person.pk and entry.actor_id == tech.pk
     assert entry.changes == {"Telefon": ["0410 1", "0410 2"]}
 
-    client.post(reverse("admin:people_person_delete", args=[person.pk]), {"post": "yes"})
-    assert not Person.objects.filter(pk=person.pk).exists()
-    assert AuditEntry.objects.filter(action="admin_delete", person_id=person.pk, actor=tech).exists()
-
     entry = AuditEntry.objects.first()
     assert client.post(reverse("admin:core_auditentry_delete", args=[entry.pk]), {"post": "yes"}).status_code == 403
 
@@ -208,79 +204,26 @@ def test_role_assignment_bulk_delete_syncs_staff(client, tech) -> None:
     assert not mia.is_staff and not mia.is_superuser
 
 
-def test_person_delete_forgets_audit_entries(client, tech) -> None:
-    from portal.core import audit
-
-    mia = make_user("mia@example.org")
-    person = mia.person
-    audit.log("people", "x", "über die Person", actor=None, person_id=person.pk)
-    audit.log("accounts", "y", "über den Benutzer", actor=None, user_id=mia.pk)
-    audit.log("accounts", "z", "vom Benutzer", actor=mia, person_id=tech.person_id)
-    client.post(reverse("admin:people_person_delete", args=[person.pk]), {"post": "yes"})
-    assert not Person.objects.filter(pk=person.pk).exists()
-    assert not AuditEntry.objects.filter(action__in=["x", "y"]).exists()
-    assert AuditEntry.objects.get(action="z").actor_name == audit.DELETED_USER
-    assert AuditEntry.objects.filter(action="admin_delete", person_id=person.pk, actor=tech).exists()
-
-
-def test_last_club_admin_cannot_be_deleted(client, tech) -> None:
-    person = tech.person
-    response = client.post(reverse("admin:people_person_delete", args=[person.pk]), {"post": "yes"}, follow=True)
-    assert Person.objects.filter(pk=person.pk).exists()
-    assert "letzte aktive Vereinsadministrator" in response.content.decode()
-    response = client.post(
-        reverse("admin:people_person_changelist"),
-        {"action": "delete_selected", "_selected_action": [person.pk], "post": "yes"},
-    )
-    assert Person.objects.filter(pk=person.pk).exists()
-
-
-def test_club_admin_may_be_deleted_while_another_remains(client, tech) -> None:
+def test_person_delete_disabled(client, tech) -> None:
+    """Personen löscht nur ``privacy.deletion.delete_person`` („Person löschen“ im Portal); die technische
+    Verwaltung bietet weder Löschen noch die Sammelaktion an und weist darauf hin."""
     other = make_user("ada@example.org", RoleKind.CLUB_ADMIN)
-    client.post(reverse("admin:people_person_delete", args=[other.person_id]), {"post": "yes"})
-    assert not Person.objects.filter(pk=other.person_id).exists()
+    mia = Person.objects.create(first_name="Mia", last_name="Muster")
+    ids = [other.person_id, mia.pk]
+    assert client.post(reverse("admin:people_person_delete", args=[mia.pk]), {"post": "yes"}).status_code == 403
+    changelist = client.get(reverse("admin:people_person_changelist"))
+    assert "delete_selected" not in changelist.content.decode()
+    client.post(
+        reverse("admin:people_person_changelist"),
+        {"action": "delete_selected", "_selected_action": ids, "post": "yes"},
+    )
+    assert Person.objects.filter(pk__in=ids).count() == 2
+    change = client.get(reverse("admin:people_person_change", args=[mia.pk])).content.decode()
+    assert "Personen löschst du im Portal über „Person löschen“." in change
+    assert reverse("admin:people_person_delete", args=[mia.pk]) not in change
 
 
 def test_club_cannot_be_deleted(client, tech) -> None:
     club = Club.load()
     assert client.post(reverse("admin:club_club_delete", args=[club.pk]), {"post": "yes"}).status_code == 403
     assert Club.objects.filter(pk=club.pk).exists()
-
-
-def test_bulk_delete_of_all_remaining_admins_refused(client, tech) -> None:
-    other = make_user("ada@example.org", RoleKind.CLUB_ADMIN)
-    ids = [tech.person_id, other.person_id]
-    response = client.post(
-        reverse("admin:people_person_changelist"),
-        {"action": "delete_selected", "_selected_action": ids, "post": "yes"},
-        follow=True,
-    )
-    assert response.status_code == 200
-    assert "alle aktiven Vereinsadministratoren" in response.content.decode()
-    assert Person.objects.filter(pk__in=ids).count() == 2
-
-
-def test_bulk_delete_with_one_admin_left_works(client, tech) -> None:
-    other = make_user("ada@example.org", RoleKind.CLUB_ADMIN)
-    mia = Person.objects.create(first_name="Mia", last_name="Muster")
-    response = client.post(
-        reverse("admin:people_person_changelist"),
-        {"action": "delete_selected", "_selected_action": [other.person_id, mia.pk], "post": "yes"},
-    )
-    assert response.status_code == 302
-    assert not Person.objects.filter(pk__in=[other.person_id, mia.pk]).exists()
-
-
-def test_person_delete_queryset_rolls_back_instead_of_error(rf, tech) -> None:
-    """Sicherheitsnetz: Wird die Prüfung der Aktion umgangen, rollt das Löschen zurück und meldet einen Fehler."""
-    from django.contrib.messages.storage.fallback import FallbackStorage
-
-    other = make_user("ada@example.org", RoleKind.CLUB_ADMIN)
-    request = rf.post("/")
-    request.user = tech
-    request.session = {}
-    request._messages = FallbackStorage(request)
-    model_admin = admin.site._registry[Person]
-    model_admin.delete_queryset(request, Person.objects.filter(pk__in=[tech.person_id, other.person_id]))
-    assert Person.objects.filter(pk__in=[tech.person_id, other.person_id]).count() == 2
-    assert any("letzte aktive Vereinsadministrator" in str(m) for m in request._messages)

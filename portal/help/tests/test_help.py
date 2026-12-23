@@ -21,7 +21,7 @@ def slugs(user) -> set[str]:
 
 
 def test_chapters_by_role(users):
-    everyone = {"erste-schritte", "zugang", "meine-daten", "benachrichtigungen", "termine", "fragen"}
+    everyone = {"erste-schritte", "zugang", "meine-daten", "datenschutz", "benachrichtigungen", "termine", "fragen"}
     leader = {"personen", "veranstaltungen", "uebungsleiter", "abrechnung", "nachweise"}
     assert slugs(users["parent"]) == everyone
     assert slugs(users["trainer"]) == everyone | {"uebungsleiter", "abrechnung", "nachweise"}

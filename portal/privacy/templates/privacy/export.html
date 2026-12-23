@@ -1,0 +1,20 @@
+{% extends "layouts/page.html" %}
+{% comment %}Auskunft (Spec 5.6): alle Abschnitte als Karten, Angaben als Liste, Listen als Tabellen.{% endcomment %}
+{% block title %}Auskunft{% endblock %}
+{% block width %}wide{% endblock %}
+{% block back_url %}{{ back_url }}{% endblock %}
+{% block back_label %}{{ back_label }}{% endblock %}
+{% block heading %}Auskunft für {{ person.display_name|default:"Person" }}{% endblock %}
+{% block primary %}<a class="btn btn-primary" href="{% url 'privacy:export_pdf' person.pk %}" download><i class="bi bi-file-earmark-pdf" aria-hidden="true"></i> Als PDF</a>{% endblock %}
+{% block more %}<li><a href="{% url 'privacy:export_json' person.pk %}" download><i class="bi bi-filetype-json" aria-hidden="true"></i> Als JSON</a></li>{% endblock %}
+{% block intro %}Alle Daten, die das Portal zu {{ person.display_name|default:"dieser Person" }} speichert. Stand: {{ today|date:"d.m.Y" }}. „Als JSON“ ist maschinenlesbar, zum Beispiel für einen Umzug in ein anderes Programm.{% endblock %}
+{% block page %}
+<div class="flex flex-col gap-6">
+{% for block in blocks %}
+<section class="card bg-base-100 shadow-sm" aria-labelledby="h-auskunft-{{ forloop.counter }}"><div class="card-body">
+  <h2 class="card-title" id="h-auskunft-{{ forloop.counter }}">{{ block.title }}</h2>
+  {% include "privacy/_export_block.html" with block=block %}
+</div></section>
+{% endfor %}
+</div>
+{% endblock %}

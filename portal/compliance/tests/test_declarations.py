@@ -433,8 +433,7 @@ def test_admin_cannot_delete_declaration_but_person(turnen, client):
     # Das Löschen der Person nimmt die Erklärungen weiter mit.
     other = trainer(turnen, first="Tina")
     declarations.record_paper(other, made, leader(turnen), timezone.localdate())
-    response = client.post(reverse("admin:people_person_delete", args=[other.pk]), {"post": "yes"})
-    assert response.status_code == 302
+    other.delete()
     assert not Declaration.objects.filter(person_id=other.pk).exists()
 
 

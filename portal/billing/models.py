@@ -1,5 +1,6 @@
-"""Abrechnung der Übungsleiter (Etappe 3). Sätze und Abrechnungen bleiben dauerhaft: Fremdschlüssel auf die Person
-sind ``PROTECT``."""
+"""Abrechnung der Übungsleiter (Etappe 3). Sätze und Abrechnungen werden mit der Person gelöscht (``CASCADE``,
+Etappe 5); bis dahin hält ``portal.privacy.holds`` die Löschung an, solange eine Abrechnung auf Freigabe oder Export
+wartet."""
 
 from __future__ import annotations
 
@@ -16,7 +17,7 @@ class HourlyRate(models.Model):
     „gültig ab“ bis zum Termintag (``rates.rate_for``); ändern nur durch einen neuen Satz."""
 
     person = models.ForeignKey(
-        "people.Person", on_delete=models.PROTECT, related_name="hourly_rates", verbose_name="Person"
+        "people.Person", on_delete=models.CASCADE, related_name="hourly_rates", verbose_name="Person"
     )
     function = models.ForeignKey(
         "events.EventFunction", on_delete=models.PROTECT, related_name="hourly_rates", verbose_name="Funktion"
@@ -67,7 +68,7 @@ class Claim(models.Model):
     """Abrechnung einer Person für einen Monat bei einem Veranstalter (Abteilung, leer = Verein). Entsteht beim ersten
     Einreichen; ein offener Monat ist kein Datensatz (``services.months_for``). Summen sind Summen der Zeilen."""
 
-    person = models.ForeignKey("people.Person", on_delete=models.PROTECT, related_name="claims", verbose_name="Person")
+    person = models.ForeignKey("people.Person", on_delete=models.CASCADE, related_name="claims", verbose_name="Person")
     department = models.ForeignKey(
         "club.Department",
         on_delete=models.PROTECT,

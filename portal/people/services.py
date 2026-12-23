@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Collection, Iterable
+from dataclasses import dataclass
 from datetime import date
 from typing import TYPE_CHECKING, Any
 
@@ -28,9 +29,13 @@ from .models import (
 )
 
 if TYPE_CHECKING:
+    from django.contrib.auth.models import AnonymousUser
+    from django.db.models import QuerySet
     from django.http import HttpRequest
 
     from portal.accounts.models import User
+
+    AnyUser = User | AnonymousUser
 
 
 ADULT_AGE = 18
@@ -62,6 +67,90 @@ def snapshot_my_data_sections() -> list[MyDataSection]:
 
 def restore_my_data_sections(sections: Iterable[MyDataSection]) -> None:
     _my_data_sections[:] = sections
+
+
+# Hinweise, Aktionen und Filter an Personenliste und Personenseite, die andere Apps anmelden (in ``AppConfig.ready``);
+# ``people`` kennt sie nicht. Rechte prüft die anmeldende App selbst.
+
+
+@dataclass(frozen=True)
+class PersonAction:
+    """Eintrag im Menü „Weitere Aktionen“ der Personenseite; ``icon`` ist eine Bootstrap-Icons-Klasse (``bi-…``),
+    ``danger`` färbt den Eintrag wie andere Lösch-Einträge."""
+
+    label: str
+    url: str
+    icon: str = ""
+    danger: bool = False
+
+
+# ``func(person_ids, detail, user)`` → Hinweise je Person für den betrachtenden Benutzer: kurz für die Liste
+# (``detail=False``, die Liste zeigt den ersten als Badge), ausführlich für die Personenseite. Feste Zahl Abfragen,
+# egal wie viele Personen.
+PersonNotes = Callable[[list[int], bool, "AnyUser | None"], dict[int, list[str]]]
+# ``func(request, person)`` → Einträge für das Menü „Weitere Aktionen“ der Personenseite
+PersonActions = Callable[["HttpRequest", Person], list[PersonAction]]
+# ``func(persons)`` → die Personen aus ``persons``, auf die der Filter passt
+PersonFilter = Callable[["QuerySet[Person]"], "QuerySet[Person]"]
+
+_person_notes: list[PersonNotes] = []
+_person_actions: list[PersonActions] = []
+_person_filters: dict[str, tuple[str, PersonFilter]] = {}
+
+
+def register_person_notes(func: PersonNotes) -> None:
+    """Hinweise anmelden; doppeltes Anmelden zählt einmal."""
+    if func not in _person_notes:
+        _person_notes.append(func)
+
+
+def person_notes(
+    person_ids: Iterable[int], *, detail: bool = False, user: AnyUser | None = None
+) -> dict[int, list[str]]:
+    """Hinweise je Person aus allen angemeldeten Quellen (in Anmeldereihenfolge) für ``user``; Personen ohne Hinweis
+    fehlen."""
+    ids = list(person_ids)
+    result: dict[int, list[str]] = {}
+    if not ids:
+        return result
+    for func in list(_person_notes):
+        for person_id, notes in func(ids, detail, user).items():
+            if notes:
+                result.setdefault(person_id, []).extend(notes)
+    return result
+
+
+def register_person_actions(func: PersonActions) -> None:
+    """Aktionen anmelden; doppeltes Anmelden zählt einmal."""
+    if func not in _person_actions:
+        _person_actions.append(func)
+
+
+def person_actions(request: HttpRequest, person: Person) -> list[PersonAction]:
+    return [action for func in list(_person_actions) for action in func(request, person)]
+
+
+def register_person_filter(key: str, label: str, func: PersonFilter) -> None:
+    """Filter der Personenliste anmelden: Kästchen ``label``, GET-Parameter ``key``. Gleicher Schlüssel ersetzt."""
+    _person_filters[key] = (label, func)
+
+
+def person_filters() -> list[tuple[str, str, PersonFilter]]:
+    return [(key, label, func) for key, (label, func) in _person_filters.items()]
+
+
+def snapshot_person_hooks() -> tuple[list[PersonNotes], list[PersonActions], dict[str, tuple[str, PersonFilter]]]:
+    return list(_person_notes), list(_person_actions), dict(_person_filters)
+
+
+def restore_person_hooks(
+    saved: tuple[list[PersonNotes], list[PersonActions], dict[str, tuple[str, PersonFilter]]],
+) -> None:
+    notes, actions, filters = saved
+    _person_notes[:] = notes
+    _person_actions[:] = actions
+    _person_filters.clear()
+    _person_filters.update(filters)
 
 
 def _fmt(day: date) -> str:
@@ -448,14 +537,13 @@ def link_representative(representative: Person, represented: Person, by: User | 
     return rep
 
 
-def unlink_representative(rep: Representation, by: User | None) -> None:
+def unlink_representative(rep: Representation, by: User | None, *, how: str = "") -> None:
     representative, represented = rep.representative, rep.represented
+    text = f"{representative} ist nicht mehr Vertreter von {represented}{_how(how)}"
     with transaction.atomic():
         rep.delete()
-        _log("representative_unlink", f"{representative} ist nicht mehr Vertreter von {represented}", represented, by)
-        _log(
-            "representative_unlink", f"{representative} ist nicht mehr Vertreter von {represented}", representative, by
-        )
+        _log("representative_unlink", text, represented, by)
+        _log("representative_unlink", text, representative, by)
 
 
 def _active_user(person: Person) -> User | None:

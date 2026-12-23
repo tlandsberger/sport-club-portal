@@ -133,6 +133,15 @@ CHAPTERS = (
         _trainer_or_leader,
     ),
     Chapter(
+        "datenschutz",
+        "Datenschutz",
+        "bi-shield-lock",
+        "Für alle",
+        "Auskunft über deine Daten, wann gelöscht wird, Volljährigkeit und Fristen.",
+        "Alle Benutzer; Vertreter auch für die Personen, die sie vertreten",
+        _signed_in,
+    ),
+    Chapter(
         "personen",
         "Personen verwalten",
         "bi-people",

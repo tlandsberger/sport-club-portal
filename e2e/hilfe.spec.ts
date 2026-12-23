@@ -80,6 +80,8 @@ test("Screenshots für die Hilfe", async ({ browser }) => {
   const setup = await browser.newContext({ storageState: ADMIN_STATE });
   const setupPage = await setup.newPage();
   const childPath = await personPath(setupPage, DEMO.child.name);
+  // Ausgetretene, vorgemerkte Person ohne Löschsperre aus den Demo-Daten.
+  const departedPath = await personPath(setupPage, "Doris Dorn");
   const athletics = await departmentId(setupPage, "Leichtathletik");
   // Veranstaltung mit „Gäste willkommen“ aus den Demo-Daten und ihr öffentlicher Anmeldelink.
   await setupPage.goto("/veranstaltungen/");
@@ -103,6 +105,10 @@ test("Screenshots für die Hilfe", async ({ browser }) => {
     },
     (page) => page.getByRole("region", { name: "Einwilligungen" }),
   );
+  await shoot(browser, parent, "datenschutz-auskunft", async (page) => {
+    await page.goto(`/auskunft/${childId}/`);
+    await expect(page.getByRole("heading", { level: 1, name: `Auskunft für ${DEMO.child.name}` })).toBeVisible();
+  });
   await shoot(browser, parent, "zugang", async (page) => {
     await page.goto("/zugang/anmeldung/");
     await expect(page.getByRole("heading", { level: 1, name: "Meine Anmeldung" })).toBeVisible();
@@ -218,6 +224,15 @@ test("Screenshots für die Hilfe", async ({ browser }) => {
   await shoot(browser, ADMIN_STATE, "personen-liste", async (page) => {
     await page.goto("/personen/");
     await expect(page.getByRole("heading", { level: 1, name: "Personen" })).toBeVisible();
+  });
+  await shoot(browser, ADMIN_STATE, "personen-loeschung", async (page) => {
+    await page.goto("/personen/?loeschung=1");
+    await expect(page.getByRole("link", { name: "Dorn, Doris" })).toBeVisible();
+  });
+  // Nur die Bestätigungsseite, gelöscht wird nichts.
+  await shoot(browser, ADMIN_STATE, "person-loeschen", async (page) => {
+    await page.goto(`${departedPath.replace(/\/?$/, "/")}loeschen/`);
+    await expect(page.getByRole("heading", { level: 1, name: "Doris Dorn löschen" })).toBeVisible();
   });
   await shoot(browser, ADMIN_STATE, "person", async (page) => {
     await page.goto(childPath);

@@ -105,7 +105,8 @@ Abteilungen, Branding), `portal.people` (Personen, Rollen, Felder, Rechte, CSV-I
 `portal.accounts` (Benutzer 1:1 zur Person, Einladungen, allauth), `portal.events` (Veranstaltungen, Termine,
 Zielgruppen, Teilnahme, Übungsleiter und Stunden, Ferien und Feiertage), `portal.notifications` (Push-Benachrichtigungen,
 Mail als Ersatz), `portal.billing` (Stundensätze, Abrechnungen, Freigabe, PDF/CSV), `portal.compliance` (Vorlagen,
-Erklärungen, Nachweise, Einwilligungen), `portal.help` (Hilfe). Mehr in `docs/ARCHITECTURE.md`.
+Erklärungen, Nachweise, Einwilligungen), `portal.privacy` (Auskunft, Löschen, Fristen, Volljährigkeit), `portal.help`
+(Hilfe). Mehr in `docs/ARCHITECTURE.md`.
 
 ## Vereinsneutralität
 
@@ -160,7 +161,12 @@ Logo, Farben, Kontakt) stehen im Portal (Modell `Club`), nie im Code. `scripts/c
   (einwilligen, ablehnen, widerrufen, „auf Papier erfasst“), „Führungszeugnis“ (Vermerk, eingesehen),
   „Übungsleiterpauschale“, „Meine Nachweise“, „Vier-Augen-Prinzip“, „Hinweise“, „Erinnerungen“ (ADR 0016, 0017).
 - **Datenschutz:** Wer personenbezogene Daten ändert, protokolliert das mit `portal.core.audit.log` (bei Feldern mit
-  `snapshot`/`diff`). `AuditEntry` bezieht sich über `person_id`/`user_id` (Integer, kein Fremdschlüssel).
+  `snapshot`/`diff`). `AuditEntry` bezieht sich über `person_id`/`user_id` (Integer, kein Fremdschlüssel). Auskunft und
+  Löschen nur über `portal/privacy/` (`export.py`, `deletion.py`, `lifecycle.py`, `rights.py`); die technische
+  Verwaltung löscht keine Personen. Neue Daten zu Personen oder Benutzern in die Auskunft aufnehmen und beim Löschen
+  mitnehmen; neue Gründe zum Behalten in `lifecycle.py`, Löschsperren über `holds.register_hold`. Keine bestehende App
+  importiert `privacy`. Begriffe: „Auskunft“, „Person löschen“, „Löschung vorgemerkt“, „Grund für die Speicherung“
+  (ADR 0018).
 - **Technische Verwaltung:** jedes neue Modell in der `admin.py` seiner App registrieren, abgeleitet von
   `portal.core.admin.PortalAdmin`; Tokens und Schlüssel als `secret_fields`. Änderungen mit fachlicher Wirkung (Rollen,
   Staff-Rechte, Löschen) laufen auch dort über die Services.

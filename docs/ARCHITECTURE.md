@@ -37,14 +37,15 @@ Reverse-Proxy (TLS) ─▶ sport-club-portal (Docker)
 | `portal.events` | Veranstaltungen, Zeitpläne und Termine, Zielgruppen, Teilnahme mit Warteliste und Angaben, Funktionen der Übungsleiter mit Vertretungen und Stunden, Ferien und Feiertage, „Termine“ mit Favoriten, Benachrichtigungen, Gäste, Schnellzugang, Kalender-Abo, Anhänge, Excel-Export ([ADR 0008](adr/0008-veranstalter-und-sichtbarkeit.md)–[0014](adr/0014-schnellzugang-kalender-anhaenge-export.md)) | vorhanden |
 | `portal.billing` | Stundensätze, Abrechnungen mit Schnappschuss, Freigabe, PDF, CSV, Benachrichtigungen ([ADR 0015](adr/0015-uebungsleiterabrechnung.md)) | vorhanden |
 | `portal.compliance` | Erklärungen und Nachweise der Übungsleiter, Einwilligungen: Vorlagen mit nummerierten Versionen, Abgaben, Nachweise mit Prüfung, Führungszeugnis-Vermerk, Einwilligungen mit Widerruf (auch über die Gast-Seite), Übersicht, Hinweise, Erinnerungen, Aufbewahrung ([ADR 0016](adr/0016-erklaerungen-und-nachweise.md), [0017](adr/0017-einwilligungen.md)) | vorhanden |
+| `portal.privacy` | Auskunft als Seite, PDF und JSON, Vormerkung und Löschen von Personen mit Löschsperren, Volljährigkeit ([ADR 0018](adr/0018-datenschutz-auskunft-und-loeschen.md)) | vorhanden |
 | `portal.help` | Hilfe im Portal: Kapitel je Rolle, Kontext-Links | vorhanden |
 
 Die Modelle von `club` kennen keine Personen; `people` baut auf ihnen auf, `accounts` hängt an `people`, `notifications` nutzt
 alle drei. Die Seiten unter „Verein“ prüfen ihre Rechte über `people.rights`.
 
 `people` und `accounts` hängen gegenseitig voneinander ab: `accounts.User` verweist auf die Person, und `people` nutzt
-die Services von `accounts` für Einladungen und Zugänge (Personenseite, Löschen in der technischen Verwaltung,
-Demodaten). Modelle und Services von `people` importieren `accounts` nur in Funktionen oder für Typen, damit die
+die Services von `accounts` für Einladungen und Zugänge (Personenseite, Demodaten). Die technische Verwaltung löscht
+keine Personen. Modelle und Services von `people` importieren `accounts` nur in Funktionen oder für Typen, damit die
 Modelle sich nicht im Kreis laden.
 
 Die Modelle und der Zeitplaner von `core` kennen die Fachbereiche nicht; Fach-Apps melden ihre Jobs selbst an
@@ -92,6 +93,36 @@ importiert `compliance`. Die App meldet sich in `ComplianceConfig.ready` an:
 
 Für den Freibetrag liest `compliance` direkt aus `billing.services`. Die Menüpunkte bekommt `core.navigation` über einen
 Context-Processor.
+
+`privacy` baut auf allen Fachbereichen auf. Keine bestehende App importiert `privacy`. Die App meldet sich in
+`PrivacyConfig.ready` an:
+
+| Registrierung | Zweck |
+|---|---|
+| `people.services.register_person_notes` | „Löschung am …“ bzw. „Löschung wartet …“ in Liste und Personenseite |
+| `people.services.register_person_actions` | „Auskunft“ und „Person löschen“ unter „Weitere Aktionen“ |
+| `people.services.register_person_filter` | Filter „Löschung vorgemerkt“ in der Personenliste |
+| `people.services.register_my_data_section` | Abschnitt „Auskunft“ unter „Meine Daten“ |
+| `privacy.holds.register_hold` | Löschsperren (eingebaut: Abrechnungen) |
+| `people.demo.register` | Demodaten: vorgemerkte Personen (Phase 5) |
+| `core.scheduler.register_daily` | `jobs.daily` |
+| `core.scheduler.register_periodic` | Vorankündigung zur Volljährigkeit |
+
+## Datenschutz
+
+| Modul | Aufgabe |
+|---|---|
+| `lifecycle.py` | Grund für die Speicherung, Vormerkung (`DeletionSchedule`, `UndatedCarry`), Nachricht |
+| `holds.py` | Löschsperren |
+| `deletion.py` | Löschen auf Wunsch und nach Frist, Vorschau |
+| `export.py`, `pdf.py` | Auskunft; die Teile anderer Apps kommen über `events.services.export_person` |
+| `majority.py` | Vorankündigung und Ende der Vertretung |
+| `display.py`, `views.py`, `rights.py` | Anzeige, Seiten, Rechte |
+
+**Jobs:** Nachts löst `jobs.daily` in fester Reihenfolge die Vertretungen Volljähriger, passt dann die Vormerkungen an
+(`lifecycle.refresh`) und löscht zuletzt Fällige (`deletion.run`). So wird niemand am selben Tag vorgemerkt und
+gelöscht; ein Fehler in einem Schritt hält die folgenden nicht auf. `majority.announce_job` läuft zwischen 9 und 20 Uhr.
+Seiten: `/auskunft/<id>/`, `/personen/<id>/loeschen/`.
 
 ## Erklärungen, Nachweise und Einwilligungen
 
@@ -255,8 +286,8 @@ Systemschrift. Hell als Standard, dunkel nach Geräteeinstellung oder Umschalter
 
 ## Fahrplan
 
-Jede Etappe ist ein eigener Pull Request mit Tests, E2E, Hilfe, ADRs und Doku. Das Portal ist erst nach Etappe 5 bereit
-für den produktiven Einsatz.
+Jede Etappe ist ein eigener Pull Request mit Tests, E2E, Hilfe, ADRs und Doku. Mit Etappe 5 ist das Portal bereit für
+den produktiven Einsatz.
 
 | Etappe | Inhalt | Stand |
 |---|---|---|
@@ -265,7 +296,7 @@ für den produktiven Einsatz.
 | 2b | Gäste, Schnellzugang, Kalender-Abo, Anhänge, Export | ✅ |
 | 3 | Übungsleiterabrechnung mit neuem PDF | ✅ |
 | 4a | Erklärungen und Nachweise | ✅ |
-| 4b | Einwilligungen | offen |
-| 5 | Datenschutz vollständig (Auskunft, Löschjobs, Volljährigkeit), Abschluss von Hilfe und Betriebsdoku | offen |
+| 4b | Einwilligungen | ✅ |
+| 5 | Datenschutz vollständig (Auskunft, Löschjobs, Volljährigkeit), Abschluss von Hilfe und Betriebsdoku | ✅ |
 
 Danach, als eigener Schritt mit Freigabe des Maintainers: Produktions-Stack und Inbetriebnahme beim Verein.

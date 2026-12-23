@@ -1,0 +1,9 @@
+<section class="card bg-base-100 shadow-sm" aria-labelledby="h-auskunft" id="auskunft"><div class="card-body">
+  <h2 class="card-title" id="h-auskunft">Auskunft</h2>
+  <p>{% if own %}Sieh dir alle Daten an, die das Portal über dich speichert, oder lade sie als PDF oder JSON herunter.{% else %}Sieh dir alle Daten an, die das Portal über {{ person.display_name|default:"diese Person" }} speichert, oder lade sie als PDF oder JSON herunter.{% endif %}</p>
+  <div class="flex flex-wrap gap-2">
+    <a class="btn" href="{% url 'privacy:export' person.pk %}"><i class="bi bi-file-earmark-text" aria-hidden="true"></i> Auskunft ansehen<span class="sr-only">: {{ person.display_name }}</span></a>
+    <a class="btn btn-ghost" href="{% url 'privacy:export_pdf' person.pk %}" download><i class="bi bi-file-earmark-pdf" aria-hidden="true"></i> Als PDF<span class="sr-only">: {{ person.display_name }}</span></a>
+    <a class="btn btn-ghost" href="{% url 'privacy:export_json' person.pk %}" download><i class="bi bi-filetype-json" aria-hidden="true"></i> Als JSON<span class="sr-only">: {{ person.display_name }}</span></a>
+  </div>
+</div></section>

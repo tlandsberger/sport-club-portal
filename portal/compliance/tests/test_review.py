@@ -258,8 +258,8 @@ def test_admin_cannot_change_or_delete_proof_but_person(turnen, client):
         == 403
     )
     assert Proof.objects.exists() and ProofReview.objects.exists()
-    response = client.post(reverse("admin:people_person_delete", args=[person.pk]), {"post": "yes"})
-    assert response.status_code == 302
+    # Die Person verschwindet samt Nachweisen und Prüfungen (im Portal über ``privacy.deletion.delete_person``).
+    person.delete()
     assert not Proof.objects.exists() and not ProofReview.objects.exists()
 
 

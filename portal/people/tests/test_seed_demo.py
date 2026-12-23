@@ -30,6 +30,7 @@ from portal.compliance.models import (
     Template,
     TemplateVersion,
 )
+from portal.compliance.retention import add_months
 from portal.events import guests, participants
 from portal.events.models import (
     Closure,
@@ -57,6 +58,9 @@ from portal.people.models import (
     RoleAssignment,
     RoleKind,
 )
+from portal.privacy import demo as privacy_demo
+from portal.privacy import holds, lifecycle
+from portal.privacy.models import DeletionSchedule
 
 pytestmark = pytest.mark.django_db
 
@@ -94,11 +98,11 @@ def test_creates_club_departments_fields_and_persons(settings):
     for department in Department.objects.all():
         assert FieldDefinition.objects.filter(department=department).count() == 2
     assert len(PERSONS) == 12
-    assert Person.objects.count() == len(PERSONS) + 1  # dazu ein Gast
+    assert Person.objects.count() == len(PERSONS) + 3  # dazu ein Gast und zwei Ausgetretene (privacy/demo.py)
     kinds = set(RoleAssignment.objects.values_list("kind", flat=True))
     assert kinds == {kind.value for kind in RoleKind}
     assert Representation.objects.count() == 1
-    assert ClubMembership.objects.count() == 11  # alle außer dem Elternteil
+    assert ClubMembership.objects.count() == 13  # alle außer dem Elternteil, dazu die zwei Ausgetretenen
 
 
 def test_users_can_sign_in_with_the_demo_password(settings):
@@ -152,8 +156,9 @@ def test_creates_upcoming_and_past_occurrences_with_registrations(settings):
     for title in ("Kinderturnen", "Lauftraining", "Vereinsfest"):
         assert Occurrence.objects.filter(event__title=title, starts_at__gt=now, cancelled_at__isnull=True).exists()
     past = Occurrence.objects.filter(starts_at__lt=now)
-    assert past.count() == 8  # zwei aktuelle der Leichtathletik, sechs in abgelaufenen Monaten
-    assert Participation.objects.filter(occurrence__in=past, confirmed_at__isnull=False).count() == 6
+    # zwei aktuelle der Leichtathletik, sechs in abgelaufenen Monaten, dazu Ottos Einsatz (privacy/demo.py)
+    assert past.count() == 9
+    assert Participation.objects.filter(occurrence__in=past, confirmed_at__isnull=False).count() == 7
     assert Participation.objects.filter(occurrence__in=past, confirmed_at__isnull=True).count() == 2
     assert EventQuestion.objects.count() == 1
     club = Participation.objects.filter(occurrence__event__title="Vereinsfest")
@@ -273,6 +278,7 @@ def test_second_run_changes_nothing(settings):
             Proof,
             ProofReview,
             ConsentRecord,
+            DeletionSchedule,
         )
         return [model.objects.count() for model in models]
 
@@ -297,7 +303,7 @@ def test_keeps_the_set_up_admin(settings, rf):
     admin.set_password("Sicher-12345!")
     admin.save()
     seed(force=True)
-    assert Person.objects.count() == 14
+    assert Person.objects.count() == 16
     admin.refresh_from_db()
     assert admin.is_active and is_set_up(admin) and rights.is_club_admin(admin)
 
@@ -326,6 +332,7 @@ def test_creates_rates_for_the_demo_trainers_before_their_first_occurrence(setti
         ("Ulf", "Leichtathletik", "Co-Trainer"): Decimal("10.00"),
         ("Paula", "Turnen", "Trainer"): Decimal("15.00"),
         ("Paula", "Turnen", "Co-Trainer"): Decimal("10.00"),
+        ("Otto", "Turnen", "Trainer"): Decimal("15.00"),  # privacy/demo.py
     }
     # Jede abrechnungsrelevante Einteilung der Demo hat am Termintag einen Satz.
     rows = Participation.objects.filter(function__is_billable=True).select_related("occurrence")
@@ -342,12 +349,13 @@ def test_creates_an_approved_and_a_submitted_claim_and_open_hours(settings):
     assert club.tax_free_allowance == Decimal("3000.00")
     current = timezone.localdate().replace(day=1)
     previous = billing_demo.month_before(current)
-    claims = [(c.person.first_name, c.month, c.status, c.total_amount) for c in Claim.objects.order_by("month")]
+    own = Claim.objects.exclude(person__first_name="Otto").order_by("month")  # Otto: privacy/demo.py
+    claims = [(c.person.first_name, c.month, c.status, c.total_amount) for c in own]
     assert claims == [
         ("Ulf", billing_demo.month_before(previous), ClaimStatus.APPROVED, Decimal("45.00")),
         ("Ulf", previous, ClaimStatus.SUBMITTED, Decimal("45.00")),
     ]
-    assert ClaimLine.objects.count() == 4
+    assert ClaimLine.objects.filter(claim__in=own).count() == 4
     ulf = Person.objects.get(first_name="Ulf")
     opened = [view for view in services.months_for(ulf) if view.claim is None]
     assert any(view.month == current and view.lines for view in opened)
@@ -365,10 +373,47 @@ def test_claims_do_not_depend_on_the_day_of_the_month(settings, monkeypatch, day
     seed(force=True)
     current = timezone.localdate().replace(day=1)
     previous = billing_demo.month_before(current)
-    assert [(c.month, c.status, c.is_late, c.lines.count()) for c in Claim.objects.order_by("month")] == [
+    own = Claim.objects.exclude(person__first_name="Otto").order_by("month")  # Otto: privacy/demo.py
+    assert [(c.month, c.status, c.is_late, c.lines.count()) for c in own] == [
         (billing_demo.month_before(previous), ClaimStatus.APPROVED, False, 2),
         (previous, ClaimStatus.SUBMITTED, False, 2),
     ]
     ulf = Participation.objects.filter(person__first_name="Ulf", occurrence__starts_at__lte=moment)
     (unconfirmed,) = ulf.filter(confirmed_at__isnull=True)
     assert timezone.localdate(unconfirmed.occurrence.starts_at).replace(day=1) == current
+
+
+def test_schedules_two_departed_persons_without_deleting_or_mailing(
+    settings, mailoutbox, django_capture_on_commit_callbacks
+):
+    with django_capture_on_commit_callbacks(execute=True):
+        seed(force=True)
+    today = timezone.localdate()
+    schedules = {item.person.first_name: item for item in DeletionSchedule.objects.select_related("person")}
+    assert set(schedules) == {"Doris", "Otto"}
+    for item in schedules.values():
+        assert item.notice_sent_at is not None and item.unbound_since == add_months(today, -1)
+        assert item.due_on == add_months(item.unbound_since, 3) > today
+        assert not User.objects.filter(person=item.person).exists()
+    held = holds.holds([item.person_id for item in schedules.values()], today)
+    assert set(held) == {schedules["Otto"].person_id}
+    claim = Claim.objects.get(person__first_name="Otto")
+    assert claim.status == ClaimStatus.SUBMITTED and claim.lines.count() == 1
+    assert claim.total_amount == claim.lines.get().amount == Decimal("15.00")
+    addresses = {item.person.email for item in schedules.values()}
+    assert not [mail for mail in mailoutbox if addresses & set(mail.to)]
+    # Der Tagesjob lässt die Vormerkungen, wie sie sind.
+    before = list(DeletionSchedule.objects.values_list("pk", "due_on", "notice_sent_at"))
+    with django_capture_on_commit_callbacks(execute=True) as callbacks:
+        lifecycle.refresh()
+    assert not callbacks
+    assert list(DeletionSchedule.objects.values_list("pk", "due_on", "notice_sent_at")) == before
+
+
+def test_privacy_demo_is_idempotent(settings):
+    seed(force=True)
+    departments = {item.name: item for item in Department.objects.all()}
+    persons = {item.first_name: item for item in Person.objects.all()}
+    counts = (Person.objects.count(), DeletionSchedule.objects.count(), Claim.objects.count())
+    privacy_demo.create(departments, persons)
+    assert (Person.objects.count(), DeletionSchedule.objects.count(), Claim.objects.count()) == counts

@@ -61,8 +61,10 @@ def greeting(person: Person | None) -> str:
     return f"Hallo {first_name}" if first_name else "Hallo"
 
 
-def _send(subject: str, template: str, context: dict[str, Any], to: str) -> None:
-    """Mail mit Textfassung und HTML-Fassung im Vereins-Look, Absendername des Vereins."""
+def send_template_mail(subject: str, template: str, context: dict[str, Any], to: str) -> int:
+    """Mail mit Textfassung und HTML-Fassung im Vereins-Look, Absendername des Vereins. Liefert die Zahl der
+    verschickten Mails: 0, wenn das Mail-Backend sie verworfen hat (kein Mail-Versand eingerichtet, Fehler beim
+    Server)."""
     context = {"club": Club.load(), **context}
     message = EmailMultiAlternatives(
         subject=settings.EMAIL_SUBJECT_PREFIX + subject,
@@ -71,7 +73,7 @@ def _send(subject: str, template: str, context: dict[str, Any], to: str) -> None
         to=[to],
     )
     message.attach_alternative(render_to_string(f"{template}.html", context), "text/html")
-    message.send()
+    return message.send()
 
 
 # Einladungen
@@ -89,7 +91,7 @@ def send_invitation(invitation: Invitation) -> None:
         "days": settings.INVITATION_DAYS,
         "base_url": settings.BASE_URL,
     }
-    _send("Einladung ins Vereinsportal", "accounts/email/invitation", context, invitation.email)
+    send_template_mail("Einladung ins Vereinsportal", "accounts/email/invitation", context, invitation.email)
 
 
 def _email_taken(email: str, user: User | None) -> bool:
@@ -492,7 +494,7 @@ def send_email_change(change: EmailChange) -> None:
         "by_other": change.requested_by_id not in (None, change.user_id),
         "requested_by": change.requested_by,
     }
-    _send("Neue E-Mail-Adresse bestätigen", "accounts/email/email_change", context, change.email)
+    send_template_mail("Neue E-Mail-Adresse bestätigen", "accounts/email/email_change", context, change.email)
 
 
 def cancel_email_change(user: User, by: User) -> None:

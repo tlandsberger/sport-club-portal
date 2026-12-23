@@ -2,7 +2,8 @@
 
 Legt den Verein, die Abteilungen Leichtathletik und Turnen mit je zwei eigenen Feldern und zwölf Personen mit allen
 Rollen und einer Vertretung an, dazu die Demo-Daten angemeldeter Module (``portal/people/demo.py``, z. B.
-Veranstaltungen). Personen mit Benutzer melden sich mit ``DEMO_PASSWORD`` an (siehe ``e2e/helpers.ts``).
+Veranstaltungen und zwei ausgetretene, zur Löschung vorgemerkte Personen). Personen mit Benutzer melden sich mit
+``DEMO_PASSWORD`` an (siehe ``e2e/helpers.ts``).
 
 Läuft nur mit ``PORTAL_DEBUG=true`` oder ausdrücklich mit ``--force`` (E2E-Container) und nur in ein leeres Portal
 (höchstens der Vereinsadministrator aus „Portal einrichten“ darf schon da sein). Ein zweiter Lauf ändert nichts.

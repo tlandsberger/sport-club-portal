@@ -21,8 +21,10 @@ import {
 
 type Entry = { path: string; heading: string | RegExp };
 
-/** Seiten mit Primärschlüsseln aus den Demo-Daten (Mia Meyer, Abteilung Turnen und ihr Feld „Riege“). */
+/** Seiten mit Primärschlüsseln aus den Demo-Daten (Mia Meyer, Abteilung Turnen und ihr Feld „Riege“, dazu die zur
+ * Löschung vorgemerkte Doris Dorn). */
 async function adminPages(page: Page): Promise<Entry[]> {
+  const scheduled = await personPath(page, "Doris Dorn");
   const person = await personPath(page, DEMO.child.name);
   await page.goto(person);
   const leave = await page.getByRole("link", { name: "Austritt", exact: true }).getAttribute("href");
@@ -35,6 +37,8 @@ async function adminPages(page: Page): Promise<Entry[]> {
     { path: "/zugang/anmeldung/", heading: "Meine Anmeldung" },
     { path: "/meine-daten/", heading: "Meine Daten" },
     { path: "/personen/", heading: "Personen" },
+    { path: "/personen/?loeschung=1", heading: "Personen" },
+    { path: scheduled, heading: "Doris Dorn" },
     { path: "/personen/neu/", heading: "Person anlegen" },
     { path: "/personen/import/", heading: "Personen importieren" },
     { path: person, heading: DEMO.child.name },
@@ -45,6 +49,8 @@ async function adminPages(page: Page): Promise<Entry[]> {
     { path: `${person}rollen/neu/`, heading: "Rolle vergeben" },
     { path: `${person}vertreter/neu/`, heading: "Vertreter zuordnen" },
     { path: `${person}einladen/`, heading: `${DEMO.child.name} einladen` },
+    { path: `${person}loeschen/`, heading: `${DEMO.child.name} löschen` },
+    { path: person.replace("/personen/", "/auskunft/"), heading: `Auskunft für ${DEMO.child.name}` },
     { path: `${person}felder/${turnen}/`, heading: "Eigene Felder – Turnen" },
     { path: `/abteilungen/${turnen}/felder/`, heading: "Eigene Felder – Turnen" },
     { path: `/abteilungen/${turnen}/felder/neu/`, heading: "Feld anlegen" },
@@ -62,6 +68,7 @@ async function adminPages(page: Page): Promise<Entry[]> {
     { path: "/hilfe/erste-schritte/", heading: "Erste Schritte" },
     { path: "/hilfe/personen/", heading: "Personen verwalten" },
     { path: "/hilfe/verein/", heading: "Verein einrichten" },
+    { path: "/hilfe/datenschutz/", heading: "Datenschutz" },
   ];
 }
 

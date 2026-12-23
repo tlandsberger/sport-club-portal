@@ -75,6 +75,53 @@ und kann beliebig oft geöffnet werden. Wer keinen Passkey und kein Passwort wil
   docker exec portal python manage.py invite du@example.org --admin --no-mail   # Link wird ausgegeben
   ```
 
+## Inbetriebnahme
+
+Reihenfolge für ein neues Portal, nach „Erster Start“:
+
+1. **Einrichtung** abschließen und Passkey oder Passwort anlegen.
+2. **Mail-Versand zuerst einrichten** („Verein“ → „E-Mail-Versand“) und mit „Testmail senden“ prüfen. Ohne ihn gehen
+   keine Einladungen raus, und Nachrichten zur Löschung werden nicht zugestellt: Diese Löschungen warten dann.
+3. **Branding:** Name, Logo, App-Icon, Farben und Kontakt unter „Verein“.
+4. **Abteilungen** anlegen.
+5. **CSV-Import** unter „Personen“. Ausgetretene vorher aus der Datei nehmen. Jede Zeile braucht einen Grund für die
+   Speicherung (Vereinsmitgliedschaft, sonst danach Rolle oder Vertretung eintragen), siehe unten.
+6. **Datenschutzhinweis:** „Datenschutzerklärung“ und „Datenschutzhinweis für Gäste“ unter „Verein“ → „Allgemein“.
+7. **Erste Einladungen** verschicken, zuerst an wenige Personen.
+
+### Erster nächtlicher Lauf mit Bestandsdaten
+
+**Vor dem ersten Lauf prüfen.** Er läuft zur Backup-Uhrzeit (Standard 02:00) nach dem Backup, also meist in der Nacht
+nach dem Import.
+
+- **Alle Personen ohne Grund für die Speicherung werden vorgemerkt und angeschrieben.** Gelöscht wird frühestens einen
+  Monat nach der Nachricht. Ohne Empfänger (kein Benutzer, keine E-Mail-Adresse) gibt es keine Nachricht.
+- **Vertretungen bereits Volljähriger enden ohne Vorankündigung.** Wer dadurch keinen Grund mehr hat, wird gleich mit
+  vorgemerkt.
+- Importiere deshalb erst, wenn Mitgliedschaften, Rollen und Vertretungen stimmen, und ergänze Fehlendes am selben Tag.
+- Nach dem Lauf die Personenliste mit dem Filter „Löschung vorgemerkt“ durchsehen. Trägst du bis zum Löschdatum einen
+  Grund nach, hebt der nächste Lauf die Vormerkung auf. Die Mail ist dann aber schon verschickt.
+
+## Fristen und Löschen
+
+Die Fristen sind fest im Code, es gibt keine Variablen dafür ([ADR 0018](adr/0018-datenschutz-auskunft-und-loeschen.md)).
+
+| Was | Frist |
+|---|---|
+| Person ohne Grund für die Speicherung | 3 Monate nach dem Wegfall, mindestens 1 Monat nach der Nachricht |
+| Gast | 90 Tage nach dem letzten Termin, unbestätigt 24 Stunden |
+| Vertretung | endet am 18. Geburtstag, Vorankündigung einen Monat vorher |
+| Abrechnungen, Stundensätze | mit der Person; Löschung wartet auf Freigabe und bis Ende des Folgemonats danach |
+| Erklärungen, Nachweise, Einwilligungen | eigene Fristen, spätestens mit der Person |
+| Änderungsprotokoll | 1 Jahr |
+| Datenbank-Backups in `/data/backups/` | `PORTAL_BACKUP_KEEP_DAYS` (14 Tage) |
+| Volume-Backup | nach dessen eigener Aufbewahrung |
+
+- Die Kasse bewahrt die Belege der Abrechnungen selbst auf. Sie exportiert PDF und CSV eines Monats **bis zum Ende des
+  Monats nach der Freigabe**; danach kann die Person samt Abrechnungen gelöscht sein.
+- Ist der Mail-Versand gestört, warten Löschungen mit Empfänger. In der Personenliste steht dann „Löschung wartet auf
+  Zustellung der Nachricht“. Das Portal versucht es jede Nacht erneut.
+
 ## Backup und Wiederherstellung
 
 - Täglich um 02:00 schreibt die App `portal-JJJJ-MM-TT.sqlite3` nach `/data/backups/` (14 Tage). Sofort-Backup:
@@ -83,13 +130,17 @@ und kann beliebig oft geöffnet werden. Wer keinen Passkey und kein Passwort wil
 - Die Backups enthalten nur die Datenbank. Logos, App-Icon und Piktogramme liegen unter `/data/uploads/`, Anhänge von
   Veranstaltungen unter `/data/uploads/anhaenge/`, Dateien zu Nachweisen unter `/data/uploads/nachweise/`. `backup_db`
   sichert sie nicht, nur das Backup des ganzen Volumes. Sichere deshalb das Volume. Das Volume-Backup enthält damit
-  personenbezogene Dokumente; schütze es entsprechend. Die Aufbewahrungsfristen des Portals wirken nicht auf ältere
-  Backups. Die Datenbank sichert auch die Texte und Farben des Vereins.
+  personenbezogene Dokumente; schütze es entsprechend. Löschen und Aufbewahrungsfristen des Portals wirken nicht
+  rückwirkend auf Backups: Gelöschte Daten stehen darin, bis das Backup abläuft. Lege die Aufbewahrung des
+  Volume-Backups fest und nenne sie in der Datenschutzerklärung. Die Datenbank sichert auch die Texte und Farben des Vereins.
 - Vor Migrationen: Startet ein neues Image mit offenen Datenbank-Migrationen, schreibt der Container vorher
   `portal-vor-migration-<Zeitpunkt>-<Version>.sqlite3` nach `/data/backups/`. Ohne offene Migrationen
   (normaler Neustart) entsteht keins. Sobald danach ein reguläres Backup geschrieben ist (nachts oder per
   `backup_db`), lief die neue Version und das Vor-Migration-Backup wird gelöscht. Schlägt eine Migration fehl, startet
   der Container nicht; zurück geht es dann mit dem alten Image und diesem Backup (Wiederherstellen wie unten).
+- Nach dem Wiederherstellen eines älteren Stands sind seither gelöschte Personen wieder da. Wer auf Wunsch gelöscht
+  wurde, muss erneut gelöscht werden. Sieh dir vorher in der technischen Verwaltung die Einträge „Person gelöscht“ an
+  und notiere, wen es betrifft; sie nennen nur die interne Nummer.
 - Wiederherstellen:
   ```bash
   docker stop portal
@@ -160,7 +211,8 @@ Die Absenderadresse muss beim Mail-Anbieter erlaubt sein. Der Absendername und d
 - **Passwort:** liegt verschlüsselt in der Datenbank (Schlüssel aus `PORTAL_SECRET_KEY`) und wird nie angezeigt. Nach einem
   Wechsel von `PORTAL_SECRET_KEY` gehen keine Mails raus, bis das Passwort neu eingegeben ist; die Seite weist darauf hin.
 - **Fehler im Alltag:** Ein nicht erreichbarer Server bricht nichts ab. Das Portal vermerkt den Fehler im Container-Log
-  („Mail-Versand fehlgeschlagen“), die Mail geht verloren.
+  („Mail-Versand fehlgeschlagen“), die Mail geht verloren. Ausnahme: Die Nachricht zur Löschung holt das Portal nach
+  (siehe „Fristen und Löschen“).
 - **Nicht eingerichtet:** Ohne Einstellung werden Mails verworfen (Hinweis im Log). Mit `PORTAL_DEBUG=true` gehen sie auf
   die Konsole.
 - **Tests:** `PORTAL_TEST_MAIL_DIR` schreibt Mails als Dateien und ignoriert die Einstellung des Vereins.

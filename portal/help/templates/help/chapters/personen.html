@@ -10,11 +10,12 @@
 <p>Eine Person außerhalb deiner Sicht gibt es für dich nicht: Das Portal zeigt dir dafür eine „nicht gefunden“-Seite. Fehlt dir nur das Recht zum Ändern, zeigt es „verboten“.</p>
 
 <h2 id="liste">Liste und Suche</h2>
-<p>Die Liste zeigt Name, Jahrgang, Rollen und, bei mehreren Abteilungen, die Abteilungen. Mit <strong>Suche</strong> findest du Name, E-Mail oder Mitgliedsnummer. Der Filter <strong>Rolle</strong> und, bei mehreren Abteilungen, <strong>Abteilung</strong> grenzen ein; <strong>Anzeigen</strong> wendet sie an. Ein Tipp auf den Namen öffnet die Person. Die Liste zeigt 50 Personen je Seite; mit <strong>Weiter</strong> und <strong>Zurück</strong> blätterst du, Suche und Filter bleiben dabei erhalten. Bei dir selbst und den Personen, die du vertrittst, stehen alle Abteilungen, wie auf ihrer Seite.</p>
+<p>Die Liste zeigt Name, Jahrgang, Rollen und, bei mehreren Abteilungen, die Abteilungen. Mit <strong>Suche</strong> findest du Name, E-Mail oder Mitgliedsnummer. Der Filter <strong>Rolle</strong> und, bei mehreren Abteilungen, <strong>Abteilung</strong> grenzen ein; <strong>Anzeigen</strong> wendet sie an. Mit dem Kästchen <strong>Löschung vorgemerkt</strong> siehst du nur die Personen, deren Löschung vorgemerkt ist. Ein Tipp auf den Namen öffnet die Person. Die Liste zeigt 50 Personen je Seite; mit <strong>Weiter</strong> und <strong>Zurück</strong> blätterst du, Suche und Filter bleiben dabei erhalten. Bei dir selbst und den Personen, die du vertrittst, stehen alle Abteilungen, wie auf ihrer Seite.</p>
 {% screenshot 'personen-liste' 'Die Personenliste mit Suche, Filtern und den Namen der Personen.' %}
 
 <h2 id="anlegen">Person anlegen (Verein)</h2>
 <p><strong>Person anlegen</strong> öffnet das Formular. Nur der Name ist Pflicht. Gibt es schon jemanden mit gleichem Namen und Geburtsdatum, warnt das Portal: „Diese Person gibt es schon“. Öffne dann die vorhandene Person oder lege mit <strong>Trotzdem anlegen</strong> eine neue an. Änderst du eine Person später, tippst du auf <strong>Bearbeiten</strong>.</p>
+<p>Eine neue Person ohne Vereinsmitgliedschaft, Abteilung, Rolle oder Vertretung hat keinen Grund für die Speicherung. Das Portal merkt sie in der nächsten Nacht <a href="#loeschung">zur Löschung vor</a> und schreibt ihr, falls sie eine E-Mail-Adresse hat. Trag deshalb gleich ein, warum sie gespeichert wird.</p>
 {% screenshot 'person-dublette' 'Das Formular „Person anlegen“ mit dem Hinweis, dass es die Person schon gibt.' %}
 
 <h2 id="mitgliedschaft">Mitgliedschaften (Verein)</h2>
@@ -36,7 +37,7 @@
 <p>Nicht-Mitglieder dürfen Übungsleiter, Abteilungsleiter oder Abteilungsadministrator sein, etwa externe Übungsleiter.</p>
 
 <h2 id="vertreter">Vertreter zuordnen</h2>
-<p><strong>Vertreter zuordnen</strong> verknüpft eine Person mit einer vertretenen Person, zum Beispiel ein Elternteil mit einem Kind. Eine Person kann mehrere Vertreter haben, ein Vertreter mehrere Personen. Wer vertritt, sieht und pflegt die Daten und bekommt die Benachrichtigungen. Mit <strong>Lösen</strong> endet die Vertretung. Vertreten werden vorerst nur Minderjährige; die vertretene Person braucht ein Geburtsdatum.</p>
+<p><strong>Vertreter zuordnen</strong> verknüpft eine Person mit einer vertretenen Person, zum Beispiel ein Elternteil mit einem Kind. Eine Person kann mehrere Vertreter haben, ein Vertreter mehrere Personen. Wer vertritt, sieht und pflegt die Daten und bekommt die Benachrichtigungen. Mit <strong>Lösen</strong> endet die Vertretung. Am 18. Geburtstag endet sie von selbst, siehe <a href="{% url 'help_chapter' 'datenschutz' %}#volljaehrig">Datenschutz</a>. Vertreten werden vorerst nur Minderjährige; die vertretene Person braucht ein Geburtsdatum.</p>
 <p>Die Abteilung ordnet nur zu, wenn die vertretene Person aktives Mitglied ihrer Abteilung ist und beide Personen ganz zu ihren Abteilungen gehören. Gibt es den Vertreter noch nicht als Person, legt ihn der Verein an.</p>
 
 <h2 id="einladen">Einladen und Zugang</h2>
@@ -53,6 +54,31 @@
 <p>Bei Personen mit Abteilungsmitgliedschaft steht ein Abschnitt <strong>Eigene Felder</strong>. <strong>Werte ändern</strong> pflegt sie für die Abteilungen, die du verwaltest. Der Verein pflegt sie für alle Abteilungen. Die Felder selbst legt die Abteilung fest, siehe <a href="{% url 'help_chapter' 'abteilungen' %}">Abteilungen einrichten</a>.</p>
 {% screenshot 'person' 'Die Seite einer Person mit Mitgliedschaft, Rollen und eigenen Feldern.' %}
 
+<h2 id="loeschung">Löschung und Auskunft</h2>
+<p>Ohne Grund für die Speicherung löscht das Portal eine Person nach 3 Monaten. Die Regeln stehen unter <a href="{% url 'help_chapter' 'datenschutz' %}#loeschen">Datenschutz</a>. In der Liste steht dann neben dem Namen:</p>
+<ul>
+  <li><strong>Löschung am …</strong> mit dem Datum.</li>
+  <li><strong>Löschung vorgemerkt</strong> ohne Datum: Etwas hält die Löschung auf.</li>
+  <li><strong>Löschung wartet auf Freigabe einer Abrechnung</strong> bzw. <strong>Löschung wartet bis … (Abrechnung)</strong>.</li>
+  <li><strong>Löschung wartet auf Zustellung der Nachricht:</strong> Die Mail ging noch nicht raus. Prüfe den <a href="{% url 'help_chapter' 'verein' %}#mail">E-Mail-Versand</a>.</li>
+</ul>
+<p>Die beiden Einträge mit „wartet“ sehen nur Vereinsleiter und Vereinsadministratoren. Alle anderen sehen dann „Löschung vorgemerkt“. Die Seite der Person zeigt oben dasselbe und seit wann es keinen Grund mehr gibt.</p>
+{% screenshot 'personen-loeschung' 'Die Personenliste, gefiltert auf „Löschung vorgemerkt“.' %}
+
+<h3 id="auskunft">Auskunft (Verein)</h3>
+<p>Unter <strong>Weitere Aktionen</strong> auf der Seite der Person öffnet <strong>Auskunft</strong> alle gespeicherten Daten, auch als PDF oder JSON. Das brauchst du für Anfragen per Post oder Mail. Gib sie nur der Person selbst oder ihrem Vertreter. Abteilungen haben diesen Eintrag nicht.</p>
+
+<h3 id="person-loeschen">Person löschen (Verein)</h3>
+<p>Vereinsleiter und Vereinsadministratoren löschen eine Person sofort, auch wenn sie noch aktiv ist:</p>
+<ol>
+  <li>Wähle auf der Seite der Person unter <strong>Weitere Aktionen</strong> <strong>Person löschen</strong>.</li>
+  <li>Lies, was unter <strong>Das wird gelöscht</strong> steht. Ist die Person noch aktiv, nennt die Seite Mitgliedschaft, Rollen, Zeitpläne und vertretene Personen.</li>
+  <li>Setze den Haken bei <strong>Ich habe verstanden, dass das nicht rückgängig zu machen ist.</strong> und tippe auf <strong>Person löschen</strong>.</li>
+</ol>
+{% screenshot 'person-loeschen' 'Die Seite „Person löschen“ mit der Liste dessen, was verschwindet.' %}
+<p>Deine eigene Person und den letzten Vereinsadministrator kannst du nicht löschen. Wartet eine Abrechnung, nennt die Seite den Grund, und es gibt keinen Knopf. Freie Plätze gehen an die Warteliste. Wer dadurch keinen Grund für die Speicherung mehr hat, wird vorgemerkt.</p>
+<p>Personen löschst du nur hier, nicht in der technischen Verwaltung.</p>
+
 <h2 id="import">CSV-Import (Verein)</h2>
 <p>Unter <strong>Weitere Aktionen</strong> startet <strong>Importieren</strong> den Import in drei Schritten:</p>
 {% screenshot 'import-zuordnung' 'Der CSV-Import, Schritt 2: Du ordnest jeder Spalte der Datei ein Ziel zu.' %}
@@ -61,4 +87,4 @@
   <li><strong>Spalten zuordnen:</strong> Das Portal schlägt eine Zuordnung vor. Ziele sind die Personendaten, Mitgliedsnummer, Eintritt in den Verein, Abteilungen und die eigenen Felder der Abteilungen. Nicht zugeordnete Spalten bleiben unbeachtet.</li>
   <li><strong>Vorschau:</strong> Sie zeigt neue Personen, Aktualisierungen, Warnungen und Fehler. Zeilen mit Fehlern werden übersprungen, Zeilen mit Warnungen trotzdem übernommen. Erst <strong>Importieren</strong> speichert. Mit <strong>Zuordnung ändern</strong> gehst du zurück.</li>
 </ol>
-<p>Eine Zeile mit bekannter Mitgliedsnummer, sonst mit gleichem Namen und Geburtsdatum, aktualisiert die vorhandene Person; leere Zellen überschreiben nichts. Zeilen ohne Geburtsdatum und ohne bekannte Mitgliedsnummer aktualisieren eine vorhandene Person nur, wenn genau eine Person so heißt und ebenfalls kein Geburtsdatum hat; sonst legen sie eine neue Person an, und die Vorschau warnt: „Ohne Geburtsdatum: wird neu angelegt, auch wenn es die Person schon gibt.“ Doppelte Zeilen derselben Person fasst das Portal zusammen; stehen dabei zwei verschiedene Mitgliedsnummern, ist die spätere Zeile ein Fehler. Der Import löscht nie etwas. Im Einspartenverein ohne Abteilungsspalte kommen automatisch in die eine Abteilung: neue Personen, vorhandene Personen ohne Vereinsmitgliedschaft, wenn die Zeile Vereinsdaten (<strong>Mitgliedsnummer</strong> oder <strong>Eintritt in den Verein</strong>) enthält, und Vereinsmitglieder, für die die Zeile Werte eigener Felder enthält. Eine vorhandene Person ohne Vereinsmitgliedschaft und ohne Vereinsdaten in der Zeile bleibt, was sie ist.</p>
+<p>Eine Zeile mit bekannter Mitgliedsnummer, sonst mit gleichem Namen und Geburtsdatum, aktualisiert die vorhandene Person; leere Zellen überschreiben nichts. Zeilen ohne Geburtsdatum und ohne bekannte Mitgliedsnummer aktualisieren eine vorhandene Person nur, wenn genau eine Person so heißt und ebenfalls kein Geburtsdatum hat; sonst legen sie eine neue Person an, und die Vorschau warnt: „Ohne Geburtsdatum: wird neu angelegt, auch wenn es die Person schon gibt.“ Doppelte Zeilen derselben Person fasst das Portal zusammen; stehen dabei zwei verschiedene Mitgliedsnummern, ist die spätere Zeile ein Fehler. Der Import löscht nie etwas. Eine Spalte für den Austritt gibt es nicht. Nimm Ausgetretene deshalb vor dem Import aus der Datei: Wurde jemand schon gelöscht, legt der Import ihn sonst wieder als neu an. Ausgetretene, die noch gespeichert sind, meldet die Vorschau als Fehler, wenn die Zeile Eintritt oder Abteilung enthält. Im Einspartenverein ohne Abteilungsspalte kommen automatisch in die eine Abteilung: neue Personen, vorhandene Personen ohne Vereinsmitgliedschaft, wenn die Zeile Vereinsdaten (<strong>Mitgliedsnummer</strong> oder <strong>Eintritt in den Verein</strong>) enthält, und Vereinsmitglieder, für die die Zeile Werte eigener Felder enthält. Eine vorhandene Person ohne Vereinsmitgliedschaft und ohne Vereinsdaten in der Zeile bleibt, was sie ist.</p>

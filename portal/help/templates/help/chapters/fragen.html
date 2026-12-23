@@ -18,5 +18,8 @@
 <h2 id="daten">Meine Daten stimmen nicht</h2>
 <p>Kontaktdaten änderst du selbst unter „Meine Daten“. Name, Geburtsdatum, Geschlecht und Mitgliedschaft ändert der Verein.</p>
 
-<h2 id="kontakt">Kontakt</h2>
+{% if user.is_authenticated %}<h2 id="auskunft">Was ist über mich gespeichert?</h2>
+<p>Unter „Meine Daten“ steht der Abschnitt <strong>Auskunft</strong>. Wann das Portal Daten löscht, steht unter <a href="{% url 'help_chapter' 'datenschutz' %}">Datenschutz</a>.</p>
+
+{% endif %}<h2 id="kontakt">Kontakt</h2>
 <p>Wende dich an die Leitung deiner Abteilung oder an den Verein{% if club.contact_email %}: <a href="mailto:{{ club.contact_email }}">{{ club.contact_email }}</a>{% endif %}.</p>
