@@ -28,15 +28,15 @@ async function submit(page: Page) {
 /** Prüfansicht des Monats mit Paulas Abrechnung (Abteilungsleiter Turnen). */
 async function openReview(page: Page) {
   await page.goto("/abrechnungen/");
-  await expect(page.getByRole("heading", { level: 1, name: "Abrechnungen – Turnen" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Abrechnungen" })).toBeVisible();
   await page.getByRole("link", { name: /^Prüfansicht / }).first().click();
-  await expect(page.getByRole("heading", { level: 1, name: /^Prüfansicht / })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: /(^|· )Prüfansicht / })).toBeVisible();
 }
 
 test("Abteilungsleiterin legt einen Stundensatz an", async ({ browser }) => {
   const { context, page } = await signedIn(browser, DEMO.athleticsHead);
   await page.goto("/stundensaetze/");
-  await expect(page.getByRole("heading", { level: 1, name: "Stundensätze – Leichtathletik" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Stundensätze" })).toBeVisible();
   // Gültig erst ab nächstem Jahr: ändert keinen Betrag der Demo-Daten
   const year = new Date().getFullYear() + 1;
   const form = page.getByRole("region", { name: "Satz hinzufügen" });
@@ -61,7 +61,7 @@ test("Abteilungsleiter gibt die Abrechnung mit Rückmeldung zurück", async ({ b
   const { context, page } = await signedIn(browser, DEMO.turnenHead);
   await openReview(page);
   await page.getByRole("link", { name: trainer.name, exact: true }).first().click();
-  await expect(page.getByRole("heading", { level: 1, name: /^Abrechnung / })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: /(^|· )Abrechnung / })).toBeVisible();
   await moreAction(page, "button", "Zurückgeben");
   const dialog = page.getByRole("dialog", { name: "Abrechnung zurückgeben" });
   await dialog.getByLabel("Rückmeldung").fill(feedback);
@@ -108,7 +108,7 @@ test("Abteilungsleiter gibt frei und lädt PDF und CSV herunter", async ({ brows
   expect(await csv.text()).toContain("Peters");
 
   await page.getByRole("link", { name: trainer.name, exact: true }).first().click();
-  await expect(page.getByRole("heading", { level: 1, name: /^Abrechnung / })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: /(^|· )Abrechnung / })).toBeVisible();
   const pdf = await page.request.get(await hrefOf(page.locator('a[href$="/pdf/"]')));
   expect(pdf.status()).toBe(200);
   expect(pdf.headers()["content-type"]).toContain("application/pdf");

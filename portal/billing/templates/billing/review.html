@@ -1,6 +1,7 @@
 {% extends "layouts/page.html" %}
+{% load navigation %}
 {% load events billing help %}
-{% block title %}Prüfansicht {{ month|date:"F Y" }} – {{ department|organizer_name }}{% endblock %}
+{% block title %}Prüfansicht {{ month|date:"F Y" }}{% organizer_suffix department %}{% endblock %}
 {% block width %}wide{% endblock %}
 {% block back_url %}{% url 'billing_claims' scope %}{% endblock %}
 {% block back_label %}Abrechnungen{% endblock %}

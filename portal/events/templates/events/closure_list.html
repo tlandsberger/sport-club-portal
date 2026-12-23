@@ -1,9 +1,10 @@
 {% extends "layouts/page.html" %}
+{% load navigation %}
 {% load events help static %}
-{% block title %}Ferien und Feiertage – {{ department|organizer_name }}{% endblock %}
+{% block title %}Ferien und Feiertage{% organizer_suffix department %}{% endblock %}
 {% block back_url %}{% url 'event_list' %}{% endblock %}
 {% block back_label %}Veranstaltungen{% endblock %}
-{% block heading %}Ferien und Feiertage – {{ department|organizer_name }}{% endblock %}
+{% block heading %}Ferien und Feiertage{% organizer_suffix department %}{% endblock %}
 {% block heading_extra %}{% help_link "veranstaltungen" %}{% endblock %}
 {% block intro %}Zeiträume, in denen Termine ausfallen. Welche Einträge gelten, wählst du je Zeitplan unter „Fällt aus in“.{% endblock %}
 {% block primary %}<a class="btn btn-primary" href="{% url 'closure_import' scope %}"><i class="bi bi-upload" aria-hidden="true"></i> Kalender importieren</a>{% endblock %}

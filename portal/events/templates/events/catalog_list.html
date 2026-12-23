@@ -1,9 +1,10 @@
 {% extends "layouts/page.html" %}
+{% load navigation %}
 {% load events help %}
-{% block title %}{{ catalog.title }} – {{ department|organizer_name }}{% endblock %}
+{% block title %}{{ catalog.title }}{% organizer_suffix department %}{% endblock %}
 {% block back_url %}{% url 'event_list' %}{% endblock %}
 {% block back_label %}Veranstaltungen{% endblock %}
-{% block heading %}{{ catalog.title }} – {{ department|organizer_name }}{% endblock %}
+{% block heading %}{{ catalog.title }}{% organizer_suffix department %}{% endblock %}
 {% block heading_extra %}{% help_link "veranstaltungen" %}{% endblock %}
 {% block primary %}<a class="btn btn-primary" href="{{ create_url }}"><i class="bi bi-plus-lg" aria-hidden="true"></i> {{ catalog.singular }} anlegen</a>{% endblock %}
 {% block intro %}{{ catalog.intro }}{% endblock %}

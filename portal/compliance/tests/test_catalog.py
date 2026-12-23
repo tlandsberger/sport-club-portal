@@ -127,10 +127,12 @@ def test_form_shows_rule_errors(client_for):
     assert not Template.objects.exists()
 
 
-def test_navigation(client_for):
-    link = reverse("compliance_start")
-    assert f'href="{link}"' in client_for("turnen_admin").get("/").content.decode()
-    assert f'href="{link}"' not in client_for("trainer").get("/").content.decode()
+def test_navigation(client_for, turnen):
+    overview = reverse("compliance_overview", args=[turnen.pk])
+    link = reverse("compliance_templates", args=[turnen.pk])
+    assert f'href="{link}"' in client_for("turnen_admin").get(overview).content.decode()
+    assert client_for("trainer").get(overview).status_code == 403
+    assert "/vorlagen/" not in client_for("trainer").get("/").content.decode()
 
 
 def test_version_numbers_continue(turnen):

@@ -17,6 +17,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
 from portal.club.models import Department
+from portal.core import areas
 from portal.events import organizers, trainers
 from portal.people import rights as people_rights
 from portal.people.models import Person
@@ -93,7 +94,9 @@ def rates_page(request: HttpRequest, scope: str) -> HttpResponse:
             "has_functions": bool(functions),
             "can_add": bool(editable and functions),
             "confirm": confirm,
-            "organizers": [(item, organizers.scope_of(item)) for item in available] if len(available) > 1 else [],
+            "organizers": areas.organizers_without_area(
+                request, [(item, organizers.scope_of(item)) for item in available]
+            ),
         },
     )
 
@@ -248,7 +251,11 @@ def claims_page(request: HttpRequest, scope: str) -> HttpResponse:
             "department": department,
             "scope": scope,
             "months": services.organizer_months(department),
-            "organizers": [(item, organizers.scope_of(item)) for item in available] if len(available) > 1 else [],
+            # Sätze gibt es nur für den Verein und aktive Abteilungen
+            "rates_link": department is None or department.is_active,
+            "organizers": areas.organizers_without_area(
+                request, [(item, organizers.scope_of(item)) for item in available]
+            ),
         },
     )
 
@@ -296,6 +303,8 @@ def _claim_page(
     can_decide = rights.can_decide(request.user, claim)
     nobody = claim.status == ClaimStatus.SUBMITTED and not rights.decider_persons([claim])[claim.pk]
     can_review = rights.can_review(request.user, claim.department)
+    if can_review and not rights.can_submit(request.user, claim.person):
+        areas.assign_area(request, claim.department)
     return render(
         request,
         "billing/claim_detail.html",

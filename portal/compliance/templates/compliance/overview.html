@@ -1,8 +1,14 @@
 {% extends "layouts/page.html" %}
+{% load navigation %}
 {% load events %}
-{% block title %}Übersicht Nachweise – {{ department|organizer_name }}{% endblock %}
-{% block heading %}Übersicht Nachweise – {{ department|organizer_name }}{% endblock %}
+{% block title %}Übersicht Nachweise{% organizer_suffix department %}{% endblock %}
+{% block heading %}Übersicht Nachweise{% organizer_suffix department %}{% endblock %}
 {% block intro %}Stand der Erklärungen und Nachweise der Übungsleiter und der Einwilligungen.{% endblock %}
+{% block more %}{% if review_link %}
+<li><a href="{% url 'compliance_review' %}"><i class="bi bi-clipboard2-check" aria-hidden="true"></i> Nachweise prüfen</a></li>
+{% endif %}
+<li><a href="{% url 'compliance_templates' scope %}"><i class="bi bi-file-earmark-text" aria-hidden="true"></i> Vorlagen</a></li>
+{% endblock %}
 {% block page %}
 <div class="flex flex-col gap-6">
   {% if organizers %}

@@ -100,6 +100,7 @@ def test_old_hours_url_redirects(turnen, users, client_for):
 
 def test_menu_shows_my_claims(users, client_for):
     page = client_for("trainer").get(reverse("home")).text
-    assert "Meine Abrechnung" in page and reverse("my_claims") in page
+    item = f'<li><a href="{reverse("my_claims")}"><i class="bi bi-receipt" aria-hidden="true"></i> Abrechnung</a></li>'
+    assert item in page
     assert "Meine Stunden" not in page
     assert reverse("my_claims") not in client_for("athletics_member").get(reverse("home")).text

@@ -21,6 +21,7 @@ from django.views.decorators.http import require_POST
 
 from portal.billing import services as billing
 from portal.club.models import Department
+from portal.core import areas
 from portal.events import organizers, visibility
 from portal.events.models import GuestProfile
 from portal.people import rights as people_rights
@@ -105,7 +106,9 @@ def template_list(request: HttpRequest, scope: str) -> HttpResponse:
             "department": department,
             "scope": scope,
             "rows": rows,
-            "organizers": [(item, organizers.scope_of(item)) for item in available] if len(available) > 1 else [],
+            "organizers": areas.organizers_without_area(
+                request, [(item, organizers.scope_of(item)) for item in available]
+            ),
         },
     )
 
@@ -269,7 +272,10 @@ def overview_page(request: HttpRequest, scope: str) -> HttpResponse:
             "department": department,
             "scope": scope,
             "rows": overview.rows(request.user, department),
-            "organizers": [(item, organizers.scope_of(item)) for item in available] if len(available) > 1 else [],
+            "review_link": rights.menu_flags(request.user)["reviews"],
+            "organizers": areas.organizers_without_area(
+                request, [(item, organizers.scope_of(item)) for item in available]
+            ),
         },
     )
 
@@ -653,6 +659,9 @@ def proof(request: HttpRequest, template_pk: int, person_pk: int) -> HttpRespons
             done = "erfasst" if recording else "eingereicht"
             messages.success(request, f"Nachweis „{template}“ für {person} {done}.")
             return redirect("compliance_proof", template_pk, person_pk)
+    own = declarations.can_answer(request.user, person)
+    if not own:
+        areas.assign_area(request, template.department)
     return render(
         request,
         "compliance/proof_form.html",
@@ -667,9 +676,7 @@ def proof(request: HttpRequest, template_pk: int, person_pk: int) -> HttpRespons
             "police": proofs.is_police(template),
             "back_to_review": recording,
             # Die Seite gehört je nach Benutzer zu einem von zwei Menüpunkten (``partials/sidebar.html``).
-            "menu_url_name": "compliance_my_records"
-            if declarations.can_answer(request.user, person)
-            else "compliance_review",
+            "menu_url_name": "compliance_my_records" if own else "compliance_review",
         },
     )
 
@@ -698,6 +705,8 @@ def proof_detail(request: HttpRequest, pk: int) -> HttpResponse:
     row = _proof(request, pk)
     template = row.version.template
     reviewer = rights.can_review(request.user, row)
+    if reviewer:
+        areas.assign_area(request, template.department)
     reviews, needed = proofs.review_state(row)
     mine = any(review.reviewer_id == request.user.pk for review in row.reviews.all())
     police = proofs.is_police(template)

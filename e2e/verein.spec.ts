@@ -48,7 +48,7 @@ test("Abteilungsbranding abgeschaltet: Abteilungsseite zeigt die Vereinsfarbe", 
     await page.goto(path);
     await page.locator("#id_light-primary").fill(color);
     await save.click();
-    await expect(page.getByRole("heading", { level: 1, name: "Erscheinungsbild – Turnen" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: /Erscheinungsbild/ })).toBeVisible();
     expect(await cssColor(save)).toBe(rgb(color));
 
     await setDepartmentBranding(page, false);
@@ -66,6 +66,6 @@ test("Abteilungsbranding abgeschaltet: Abteilungsseite zeigt die Vereinsfarbe", 
     await page.goto(path);
     await page.locator("#id_light-primary").fill("");
     await save.click();
-    await expect(page.getByRole("heading", { level: 1, name: "Erscheinungsbild – Turnen" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: /Erscheinungsbild/ })).toBeVisible();
   }
 });

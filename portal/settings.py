@@ -114,9 +114,6 @@ TEMPLATES = [
                 "portal.core.context_processors.portal",
                 "portal.club.context_processors.club",
                 "portal.people.context_processors.people",
-                "portal.events.context_processors.events",
-                "portal.billing.context_processors.billing",
-                "portal.compliance.context_processors.compliance",
             ],
         },
     }

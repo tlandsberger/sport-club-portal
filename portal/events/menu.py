@@ -5,8 +5,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 
-from portal.core.areas import Area, Slot, Viewer
-from portal.core.navigation import Item
+from portal.core.areas import Area, Item, Slot, Viewer
 from portal.people import rights
 
 from . import visibility

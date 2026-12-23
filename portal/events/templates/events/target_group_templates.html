@@ -1,9 +1,10 @@
 {% extends "layouts/page.html" %}
+{% load navigation %}
 {% load events help static %}
-{% block title %}Zielgruppen-Vorlagen – {{ department|organizer_name }}{% endblock %}
+{% block title %}Zielgruppen-Vorlagen{% organizer_suffix department %}{% endblock %}
 {% block back_url %}{% url 'event_list' %}{% endblock %}
 {% block back_label %}Veranstaltungen{% endblock %}
-{% block heading %}Zielgruppen-Vorlagen – {{ department|organizer_name }}{% endblock %}
+{% block heading %}Zielgruppen-Vorlagen{% organizer_suffix department %}{% endblock %}
 {% block heading_extra %}{% help_link "veranstaltungen" %}{% endblock %}
 {% block primary %}<a class="btn btn-primary" href="{% url 'target_group_template_create' scope %}"><i class="bi bi-plus-lg" aria-hidden="true"></i> Vorlage anlegen</a>{% endblock %}
 {% block intro %}Vorlagen für Zielgruppen. „Aus Vorlage übernehmen“ an einer Veranstaltung kopiert die Kriterien.{% endblock %}

@@ -1,9 +1,9 @@
-{% extends "layouts/page.html" %}
+{% extends "layouts/page.html" %}{% load navigation %}
 {% load help %}
 {% block title %}Eigene Felder{% endblock %}
 {% block back_url %}{% url 'people:list' %}{% endblock %}
 {% block back_label %}Personen{% endblock %}
-{% block heading %}Eigene Felder{% if multi_department %} – {{ department }}{% endif %}{% endblock %}
+{% block heading %}Eigene Felder{% if multi_department %}{% organizer_suffix department %}{% endif %}{% endblock %}
 {% block heading_extra %}{% help_link "abteilungen" %}{% endblock %}
 {% block primary %}<a class="btn btn-primary" href="{% url 'people:field_create' department.pk %}"><i class="bi bi-plus-lg" aria-hidden="true"></i> Feld anlegen</a>{% endblock %}
 {% block intro %}Felder, die die Abteilung zu ihren Mitgliedern erfasst. Die Reihenfolge gilt für Formulare und Anzeige.{% endblock %}

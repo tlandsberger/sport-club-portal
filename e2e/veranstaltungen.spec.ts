@@ -29,7 +29,7 @@ test("Abteilungsleiterin legt Ferien an und importiert einen Kalender", async ({
   const { context, page } = await signedIn(browser, DEMO.athleticsHead);
   await page.goto("/veranstaltungen/");
   await moreAction(page, "link", "Ferien und Feiertage");
-  await expect(page.getByRole("heading", { level: 1, name: "Ferien und Feiertage – Leichtathletik" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Ferien und Feiertage" })).toBeVisible();
   await page.getByLabel("Eintrag", { exact: true }).fill("Wintersperre");
   await page.getByLabel("Bezeichnung").fill("Sportplatz gesperrt");
   await page.getByLabel("Von", { exact: true }).fill("2030-01-07");

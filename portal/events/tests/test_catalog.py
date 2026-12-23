@@ -156,9 +156,10 @@ def test_event_list(client_for, turnen, athletics):
     assert client_for("trainer").get(reverse("event_list")).status_code == 403
 
 
-def test_menu_entry(client_for):
-    link = f'href="{reverse("event_list")}"'
-    assert link in client_for("turnen_head").get(reverse("home")).content.decode()
+def test_menu_entry(client_for, turnen):
+    link = f'href="{reverse("event_list")}'
+    area = f"{reverse('people:list')}?abteilung={turnen.pk}"
+    assert link in client_for("turnen_head").get(area).content.decode()
     assert link not in client_for("trainer").get(reverse("home")).content.decode()
 
 

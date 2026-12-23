@@ -1,10 +1,11 @@
 {% extends "layouts/page.html" %}
+{% load navigation %}
 {% load events help %}
-{% block title %}Kalender importieren – {{ department|organizer_name }}{% endblock %}
+{% block title %}Kalender importieren{% organizer_suffix department %}{% endblock %}
 {% block width %}narrow{% endblock %}
 {% block back_url %}{% url 'closure_list' scope %}{% endblock %}
 {% block back_label %}Ferien und Feiertage{% endblock %}
-{% block heading %}Kalender importieren – {{ department|organizer_name }}{% endblock %}
+{% block heading %}Kalender importieren{% organizer_suffix department %}{% endblock %}
 {% block heading_extra %}{% help_link "veranstaltungen" %}{% endblock %}
 {% block intro %}{% if preview %}Vorschau. Es wird noch nichts gespeichert.{% else %}Ferien und Feiertage aus einer iCal-Datei übernehmen.{% endif %}{% endblock %}
 {% block page %}

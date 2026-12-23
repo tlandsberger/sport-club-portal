@@ -8,7 +8,7 @@ import pytest
 from django.urls import reverse
 
 from portal.accounts.tests.factories import make_user
-from portal.core import navigation
+from portal.core.areas import Item
 from portal.people.models import RoleKind
 
 pytestmark = pytest.mark.django_db
@@ -32,26 +32,24 @@ def test_normal_user_sees_only_start_without_group_titles(client):
     assert reverse("admin:index") not in html
 
 
-def test_staff_sees_technical_group_in_sidebar_only(client):
+def test_staff_sees_technical_group_in_club_menu_only(client):
     client.force_login(make_user("admin@example.org", RoleKind.CLUB_ADMIN, password="x"))
     html = client.get(reverse("home")).content.decode()
     sidebar = html.split("<aside", 1)[1].split("</aside>", 1)[0]
+    assert "menu-title" not in sidebar  # die Startseite gehört zu „Ich“
+    club = client.get(reverse("club_settings")).content.decode()
+    sidebar = club.split("<aside", 1)[1].split("</aside>", 1)[0]
     assert "Technik" in re.findall(r"menu-title[^>]*>(\w+)<", sidebar)
     assert reverse("admin:index") in links(sidebar)
 
 
 def test_item_is_active_for_own_and_related_url_names():
-    item = navigation.Item("Liste", "bi-list", "home", active=("detail",))
+    item = Item("Liste", "bi-list", "home", active=("detail",))
     assert item.is_active("home") and item.is_active("detail")
     assert not item.is_active("other") and not item.is_active(None)
 
 
-def test_groups_without_items_are_dropped():
-    groups = navigation.groups({"user": None})
-    assert [group.title for group in groups] == [""]
-
-
 def test_item_url_with_scope_and_filter():
-    item = navigation.Item("Abrechnungen", "bi-list", "billing_claims", args=("verein",), query="monat=1")
+    item = Item("Abrechnungen", "bi-list", "billing_claims", args=("verein",), query="monat=1")
     assert item.url == reverse("billing_claims", args=["verein"]) + "?monat=1"
-    assert navigation.Item("Start", "bi-house", "home").url == reverse("home")
+    assert Item("Start", "bi-house", "home").url == reverse("home")

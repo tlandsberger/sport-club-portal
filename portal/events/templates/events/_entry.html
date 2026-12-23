@@ -20,7 +20,7 @@
     {% endif %}
   </div>
   {% if entry.inline %}{% for row in entry.rows %}
-  <div class="flex flex-wrap items-center justify-end gap-2">
+  <div class="flex flex-wrap items-center gap-2 max-sm:list-col-wrap sm:justify-end">
     {% include "events/_match.html" %}
     {% include "events/_favorite.html" with person=row.person favorite=row.favorite %}
     {% include "events/_action.html" %}

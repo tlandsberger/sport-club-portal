@@ -119,7 +119,8 @@ def test_club_manager_department_only_with_role(users, turnen):
         "Nachweise",
         "Abteilungen",
         "Einstellungen",
-        "Technik",
+        "Bausteine",
+        "Technische Verwaltung",
     ]
     assign_role(head.person, RoleKind.DEPARTMENT_HEAD, turnen, by=None)
     assert kinds(areas.areas_for(head)) == [("personal", "Ich"), ("department", "Turnen"), ("club", "Verein")]
@@ -147,7 +148,7 @@ def test_menu_items_follow_rights(users, turnen, athletics):
     assert athletics_menu["Einstellungen"] == reverse("club_department_branding", args=[athletics.pk])
     assert athletics_menu["Veranstaltungen"] == reverse("event_list") + f"?veranstalter={athletics.pk}"
     # Ein fremder Bereich ergibt keine Punkte
-    foreign = areas.Area("department", athletics, athletics.name, "bi-diagram-3", str(athletics.pk))
+    foreign = areas.Area("department", athletics, athletics.name, "bi-people", str(athletics.pk))
     assert areas.menu(foreign, users["trainer"]) == []
     assert areas.menu(foreign, users["turnen_admin"]) == []
     club = areas.Area("club", None, "Verein", "bi-building", "verein")
@@ -266,7 +267,8 @@ def _expected(user, department) -> set[str]:
         "Einstellungen": rights.is_club_manager(user)
         if department is None
         else rights.can_configure_department(user, department),
-        "Technik": department is None and rights.is_club_admin(user),
+        "Bausteine": department is None and rights.is_club_admin(user),
+        "Technische Verwaltung": department is None and rights.is_club_admin(user),
     }
     return {label for label, allowed in expected.items() if allowed}
 

@@ -356,10 +356,11 @@ def test_pictogram_upload_rejects_svg(client_for):
 # Navigation
 
 
-def test_navigation_entries(client_for):
-    assert 'href="/verein/"' in client_for("club_head").get("/").text
-    admin_text = client_for("turnen_admin").get("/").text
-    assert 'href="/verein/"' not in admin_text and 'href="/verein/abteilungen/"' in admin_text
+def test_navigation_entries(client_for, turnen):
+    assert 'href="/verein/"' in client_for("club_head").get("/personen/").text
+    admin_text = client_for("turnen_admin").get(f"/personen/?abteilung={turnen.pk}").text
+    assert 'href="/verein/"' not in admin_text
+    assert f'href="/verein/abteilungen/{turnen.pk}/erscheinungsbild/"' in admin_text
     trainer_text = client_for("trainer").get("/").text
     assert "/verein/" not in trainer_text
 

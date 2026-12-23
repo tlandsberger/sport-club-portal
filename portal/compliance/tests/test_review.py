@@ -211,10 +211,11 @@ def test_review_list_page_and_navigation(turnen):
     link = f'href="{reverse("compliance_review")}"'
     head = with_role(RoleKind.DEPARTMENT_HEAD, turnen)
     client = f.client_of(head)
-    assert link not in client.get(reverse("home")).content.decode()
+    overview = reverse("compliance_overview", args=[turnen.pk])
+    assert link not in client.get(overview).content.decode()
     assert client.get(reverse("compliance_review")).status_code == 404
     made = proof_template(turnen)
-    assert link in client.get(reverse("home")).content.decode()
+    assert link in client.get(overview).content.decode()
     assert "nichts zu prüfen" in client.get(reverse("compliance_review")).content.decode()
     proof = submitted(trainer(turnen), made)
     content = client.get(reverse("compliance_review")).content.decode()
@@ -225,7 +226,8 @@ def test_review_list_page_and_navigation(turnen):
         (RoleKind.TRAINER, turnen),
     ):
         other = f.client_of(with_role(kind, department, first="Ada"))
-        assert link not in other.get(reverse("home")).content.decode()
+        page = overview if department else reverse("compliance_overview", args=["verein"])
+        assert link not in other.get(page).content.decode()
         assert other.get(reverse("compliance_review")).status_code == 404
 
 
@@ -324,11 +326,13 @@ def test_navigation_only_with_proof_in_own_area(turnen, athletics):
     foreign = f.client_of(with_role(RoleKind.DEPARTMENT_HEAD, athletics, first="Olga"))
     head = f.client_of(with_role(RoleKind.DEPARTMENT_HEAD, turnen))
     proof_template(turnen)
-    assert link in head.get(reverse("home")).content.decode()
-    assert link not in foreign.get(reverse("home")).content.decode()
+    own = reverse("compliance_overview", args=[turnen.pk])
+    other = reverse("compliance_overview", args=[athletics.pk])
+    assert link in head.get(own).content.decode()
+    assert link not in foreign.get(other).content.decode()
     assert foreign.get(reverse("compliance_review")).status_code == 404
     proof_template(name="Vereinskurs")
-    assert link in foreign.get(reverse("home")).content.decode()
+    assert link in foreign.get(other).content.decode()
 
 
 def test_no_reject_after_own_first_review(turnen):
@@ -350,7 +354,8 @@ def test_review_menu_active_on_detail(turnen):
     proof = submitted(trainer(turnen), made)
     client = f.client_of(with_role(RoleKind.DEPARTMENT_HEAD, turnen))
     content = client.get(reverse("compliance_proof_detail", args=[proof.pk])).content.decode()
-    assert re.search(rf'href="{reverse("compliance_review")}"[^>]*aria-current="page"', content)
+    menu_item = reverse("compliance_overview", args=[turnen.pk])  # „Nachweise“ der Abteilung
+    assert re.search(rf'href="{menu_item}"[^>]*aria-current="page"', content)
 
 
 def test_first_reviewer_finishes_after_four_eyes_switched_off(turnen):
@@ -377,8 +382,8 @@ def test_first_reviewer_finishes_after_four_eyes_switched_off(turnen):
     assert proof.status == ProofStatus.ACCEPTED and proof.reviews.count() == 1
 
 
-@pytest.mark.parametrize(("who", "label"), [("own", "Meine Nachweise"), ("reviewer", "Nachweise prüfen")])
-def test_proof_page_marks_one_menu_item(turnen, who, label):
+@pytest.mark.parametrize("who", ["own", "reviewer"])
+def test_proof_page_marks_one_menu_item(turnen, who):
     """Wer für die Person einreicht und prüft, sieht beide Menüpunkte; markiert ist genau einer."""
     made = proof_template(turnen)
     head = with_role(RoleKind.DEPARTMENT_HEAD, turnen)
@@ -386,5 +391,6 @@ def test_proof_page_marks_one_menu_item(turnen, who, label):
     RoleAssignment.objects.filter(person=head.person, kind=RoleKind.DEPARTMENT_HEAD).update(allows_self_approval=True)
     person = head.person if who == "own" else trainer(turnen)
     content = f.client_of(head).get(reverse("compliance_proof", args=[made.pk, person.pk])).content.decode()
-    current = re.findall(r'aria-current="page"[^>]*>(.*?)</a>', content, re.S)
-    assert len(current) == 1 and label in current[0]
+    current = re.findall(r'href="([^"]+)"[^>]*aria-current="page"', content)
+    expected = reverse("compliance_my_records") if who == "own" else reverse("compliance_overview", args=[turnen.pk])
+    assert current == [expected]

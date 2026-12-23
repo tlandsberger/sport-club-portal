@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 import pytest
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
@@ -80,7 +82,7 @@ def test_overview_start_and_navigation(turnen):
     response = client.get(reverse("compliance_overview_start"))
     assert response.url == url(turnen)
     content = client.get(url(turnen)).content.decode()
-    assert f'href="{reverse("compliance_overview_start")}"' in content and "Übersicht Nachweise" in content
+    assert re.search(rf'href="{url(turnen)}" class="menu-active"', content) and "Übersicht Nachweise" in content
     other = f.client_of(user_of(f.member(turnen, birth=adult())))
     assert other.get(reverse("compliance_overview_start")).status_code == 404
 

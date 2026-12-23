@@ -1,8 +1,11 @@
 {% extends "layouts/page.html" %}
+{% load navigation %}
 {% load static events page help %}
-{% block title %}Stundensätze – {{ department|organizer_name }}{% endblock %}
+{% block title %}Stundensätze{% organizer_suffix department %}{% endblock %}
 {% block width %}wide{% endblock %}
-{% block heading %}Stundensätze – {{ department|organizer_name }}{% endblock %}
+{% block back_url %}{% url 'billing_claims' scope %}{% endblock %}
+{% block back_label %}Abrechnungen{% endblock %}
+{% block heading %}Stundensätze{% organizer_suffix department %}{% endblock %}
 {% block heading_extra %}{% help_link "abrechnung" %}{% endblock %}
 {% block intro %}Abrechnungsrelevante Funktionen übernimmt nur, wer am Termintag einen Satz dafür hat. Ein neuer Satz gilt ab seinem Datum; ändern lässt sich ein Satz nur durch einen neuen.{% endblock %}
 {% block primary %}{% if can_add %}<a class="btn btn-primary" href="#neuer-satz"><i class="bi bi-plus-lg" aria-hidden="true"></i> Satz hinzufügen</a>{% endif %}{% endblock %}

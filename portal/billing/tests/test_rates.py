@@ -230,15 +230,17 @@ def test_rates_only_for_trainers_of_the_organizer(turnen, athletics, users):
 
 def test_menu_item_for_leaders_only(turnen, athletics, users):
     start = reverse("billing_rates_start")
-    for name in ("turnen_head", "club_head"):
-        assert f'href="{start}"' in client_of(users[name]).get(reverse("home")).text
+    for name, department in (("turnen_head", turnen), ("club_head", None)):
+        claims = reverse("billing_claims", args=["verein" if department is None else department.pk])
+        assert f'href="{page(department)}"' in client_of(users[name]).get(claims).text
     for name in ("turnen_admin", "club_admin", "trainer"):
-        assert f'href="{start}"' not in client_of(users[name]).get(reverse("home")).text
+        for scope in (turnen.pk, "verein"):
+            assert client_of(users[name]).get(reverse("billing_claims", args=[scope])).status_code == 404
         assert client_of(users[name]).get(start).status_code == 404
     assert client_of(users["turnen_head"]).get(start).url == page(turnen)
     assert client_of(users["club_head"]).get(start).url == page(None)
     response = client_of(users["club_head"]).get(page(turnen))
-    assert f'href="{page(athletics)}"' in response.text and "bi-cash-coin" in response.text
+    assert f'href="{page(athletics)}"' in response.text
 
 
 def test_rate_page_has_bounded_queries(turnen, users, django_assert_max_num_queries):

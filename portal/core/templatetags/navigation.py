@@ -4,22 +4,22 @@ from typing import Any
 
 from django import template
 
-from portal.core import navigation
+from portal.club.models import Club, Department
+from portal.core.areas import CLUB_SCOPE, Item
 
 register = template.Library()
 
 
-@register.simple_tag(takes_context=True)
-def menu(context: Any, where: str = "sidebar") -> list[navigation.Group]:
-    """Hauptmenü für die Seitenleiste (``sidebar``) oder die Kacheln der Startseite (``tiles``)."""
-    result = []
-    for group in navigation.groups(context):
-        items = [item for item in group.items if (item.tile if where == "tiles" else item.sidebar)]
-        if items:
-            result.append(navigation.Group(group.title, items))
-    return result
-
-
 @register.filter
-def active_for(item: navigation.Item, url_name: str | None) -> bool:
+def active_for(item: Item, url_name: str | None) -> bool:
     return item.is_active(url_name)
+
+
+@register.simple_tag(takes_context=True)
+def organizer_suffix(context: template.Context, department: Department | None) -> str:
+    """„ – <Veranstalter>“ für Titel von Verwaltungsseiten; leer, wenn der Bereich der Seite (``current_area``) schon
+    davor steht. So bleibt erkennbar, für wen eine Seite ohne eigenen Bereich gilt."""
+    current: Any = context.get("current_area")
+    if getattr(current, "scope", None) == (CLUB_SCOPE if department is None else str(department.pk)):
+        return ""
+    return f" – {department.name if department else Club.load().name}"
