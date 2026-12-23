@@ -123,15 +123,26 @@ Die Navigation folgt den Bereichen „Ich“, Abteilung (nur bei eigenem Amt) un
 | `area_url`, `keep_origin`, `origin_query` | Links, Formularziele und Weiterleitungen bleiben im Bereich |
 | `department_filter`, `club_filter` | Filter „Abteilung“ auf Seiten des Vereins |
 | `core.context_processors.portal` | Bereich, Menü und Umschalter für die Templates |
+| `core.todo` (`Todo`, `register`, `collect`), `areas.area_link` | Aufgaben für „Zu tun“; jede App meldet ihre in `ready()` an (`<app>/todo.py`). `Todo.organizer` nennt den Veranstalter für den Filter „Abteilung“ |
+| `core.overview` (`Figure`, `register_figures`) | Kennzahlen der Übersichten, ebenfalls aus den Apps; Quelle: `FigureSource(area, viewer, department_filter)` mit dem Filter „Abteilung“ (sonst `None`) |
+| `events.visibility.own_persons`, `events.family` | Familie (eigene und vertretene Personen) in „Ich“ |
 
 Das Menü prüft die Rechte über `offices`, nicht über die Rechte-Funktionen der Apps. Wer diese ändert, ändert das Menü
 mit; `test_menu_matches_app_rights` prüft die Gleichheit.
+
+**„Zu tun“ und Übersichten:** Die Startseite zeigt die Aufgaben aller Bereiche, `uebersicht/<scope>/` die eines Bereichs
+mit Kennzahlen und Schnellzugriffen. `core` kennt keine Fach-App. Jede Quelle prüft ihre Rechte selbst und braucht eine
+feste Zahl Abfragen.
+
+**Familie:** In „Ich“ stehen eigene und vertretene Personen zusammen. „Termine“ grenzt mit `?person=` ein (nur innerhalb
+der Familie, sonst „Alle“), „Meine Daten“ hat Reiter je Person.
 
 **URL-Schema:** `<scope>` ist `verein` oder die ID der Abteilung.
 
 | Adresse | Bereich |
 |---|---|
 | `/`, `/termine/`, `/tagesplan/`, `/abrechnung/`, `/nachweise/`, `/meine-daten/`, `/zugang/…` | Ich |
+| `/uebersicht/<scope>/` | laut Segment |
 | `/personen/bereich/<scope>/`, `/veranstalter/<scope>/…`, `/abrechnungen/<scope>/…`, `/stundensaetze/<scope>/`, `/nachweise/uebersicht/<scope>/`, `/nachweise/pruefen/<scope>/`, `/vorlagen/<scope>/` | laut Segment |
 | `/verein/…`, `/personen/neu/`, `/personen/import/`, `/personen/<id>/loeschen/`, `/bausteine/` | Verein |
 | `/verein/abteilungen/<id>/erscheinungsbild/`, `/abteilungen/<id>/felder/…` | Abteilung, sonst Verein |

@@ -27,7 +27,7 @@ async function download(page: Page, click: () => Promise<void>) {
 test("Elternteil lädt die Auskunft des Kindes als PDF und JSON herunter", async ({ browser }) => {
   const { context, page } = await signedIn(browser, DEMO.parent);
   await page.goto("/meine-daten/");
-  await page.getByRole("navigation", { name: "Person wählen" }).getByRole("link", { name: DEMO.child.name }).click();
+  await page.getByRole("navigation", { name: "Person wählen" }).getByRole("link", { name: "Mia", exact: true }).click();
   const section = page.getByRole("region", { name: "Auskunft" });
   // Der Name der Person steht nur für Screenreader im Link; Chromium setzt davor ein Leerzeichen
   await section.getByRole("link", { name: new RegExp(`^Auskunft ansehen ?: ${DEMO.child.name}$`) }).click();

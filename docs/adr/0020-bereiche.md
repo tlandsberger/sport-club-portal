@@ -19,8 +19,8 @@ und [0006](0006-eigene-freigabe-an-der-rolle.md) bleiben.
   etwas zu tun hat, ist ein Bereich: „Ich“, je Abteilung einer, „Verein“.
 - **Kein Sammelbegriff in der Oberfläche.** Der Umschalter zeigt nur Namen mit Symbol. Hilfe und Doku sagen
   „Bereiche“.
-- **Eigene und vertretene Personen sind ein Bereich** (Familie), nicht je Person einer. Die gemeinsame
-  Familienansicht und „Zu tun“ auf der Startseite folgen in einem eigenen Schritt.
+- **Eigene und vertretene Personen sind ein Bereich** (Familie), nicht je Person einer. Familienansicht und
+  „Zu tun“ stehen im [Nachtrag](#nachtrag-familie-zu-tun-und-übersichten).
 - **Eine Abteilung ist nur bei eigenem Amt ein Bereich** (Abteilungsleiter oder Abteilungsadministrator dort, aktive
   Abteilung), auch für Vereinsleiter und Vereinsadministratoren. Alle übrigen Abteilungen bearbeiten sie im Verein mit
   dem Filter „Abteilung“.
@@ -67,3 +67,41 @@ und [0006](0006-eigene-freigabe-an-der-rolle.md) bleiben.
   persönliche Dinge passen in keine Rolle.
 - **Vereinsleitung mit jeder Abteilung als Bereich** (Variante a): lange Liste.
 - **Vereinsleitung nur mit „Verein“ und Filter** (Variante b): Wer zugleich Abteilungsleiter ist, verlöre seinen Ort.
+
+## Nachtrag: Familie, „Zu tun“ und Übersichten
+
+### Entscheidung
+
+**Familie in „Ich“**
+
+- Die Personen kommen aus `events.visibility.own_persons` (eigene und vertretene). Rechte und Volljährigkeit bleiben.
+- `?person=` wirkt nur für Personen der Familie. Auf „Termine“ zeigt jeder andere Wert „Alle“. „Meine Daten“ hat
+  Reiter je Person unter derselben Adresse `/meine-daten/?person=`; eine fremde Person ergibt dort 404.
+
+**„Zu tun“ und Kennzahlen**
+
+- Aufgaben meldet jede Fach-App in `ready()` über `portal/core/todo.py` (`Todo`, `register`, `collect`), Kennzahlen
+  über `portal/core/overview.py` (`Figure`, `register_figures`). `core` kennt keine Fach-App.
+- Eine Kennzahl-Quelle ist `FigureSource = Callable[[Area, Viewer, DepartmentFilter | None], Iterable[Figure]]`; der
+  dritte Parameter ist der Filter „Abteilung“ der Vereinsübersicht (sonst `None`). `Todo` trägt dafür im Feld
+  `organizer: str | None` das Segment des Veranstalters (`verein` oder die ID der Abteilung; `None` in „Ich“).
+- Jede Quelle prüft die Rechte ihrer App, fasst je Art und Bereich bzw. Person zusammen und kommt mit einer festen Zahl
+  Abfragen aus. Links in den richtigen Bereich baut `areas.area_link`.
+- Die Startseite zeigt alle Aufgaben, die Übersicht `uebersicht/<scope>/` die des Bereichs, dazu Kennzahlen und
+  Schnellzugriffe auf seine Menüpunkte.
+
+**Festlegungen aus der Umsetzung**
+
+- **R12:** Einzelpersonen lesen „Du bist angemeldet.“, „Du stehst auf der Warteliste.“ und „Du bist abgemeldet.“ statt
+  ihres Namens.
+- **R13:** Die Leiste „Alle · <Vorname> …“ gibt es erst ab zwei Personen.
+- **R14:** Die eigene Person steht in der Leiste, wenn sie Mitglied, Übungsleiter oder angemeldet ist. Die gewählte
+  Person grenzt auch die Auswahl von Veranstalter und Veranstaltung ein.
+- **R15:** Jede offene Einwilligung ist eine Aufgabe, auch eine nie beantwortete ältere.
+- **R16:** Alle Benutzer haben die Karte „Zu tun“, auch wer nur „Ich“ hat.
+- **R17:** „Übersicht“ ist der erste Menüpunkt in Abteilung und Verein; der Umschalter führt dorthin.
+
+### Folgen
+
+- Eine neue Aufgabenart oder Kennzahl braucht nur eine Quelle in ihrer App und die Anmeldung in `ready()`.
+- Bei vielen Bestandsdaten kann R15 viele Aufgaben erzeugen. Ein Zeitfenster lässt sich nachrüsten.
