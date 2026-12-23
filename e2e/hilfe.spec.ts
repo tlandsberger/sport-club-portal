@@ -87,11 +87,22 @@ test("Screenshots für die Hilfe", async ({ browser }) => {
   await setupPage.goto(guestEventPath);
   const signupPath = new URL(await setupPage.locator("#anmeldelink").inputValue()).pathname;
   await setup.close();
+  const childId = childPath.match(/\d+/)![0];
 
   await shoot(browser, parent, "meine-daten", async (page) => {
     await page.goto("/meine-daten/");
     await expect(page.getByRole("heading", { level: 1, name: "Meine Daten" })).toBeVisible();
   });
+  await shoot(
+    browser,
+    parent,
+    "meine-daten-einwilligungen",
+    async (page) => {
+      await page.goto(`/meine-daten/?person=${childId}`);
+      await expect(page.getByRole("heading", { level: 2, name: "Einwilligungen" })).toBeVisible();
+    },
+    (page) => page.getByRole("region", { name: "Einwilligungen" }),
+  );
   await shoot(browser, parent, "zugang", async (page) => {
     await page.goto("/zugang/anmeldung/");
     await expect(page.getByRole("heading", { level: 1, name: "Meine Anmeldung" })).toBeVisible();
@@ -137,6 +148,27 @@ test("Screenshots für die Hilfe", async ({ browser }) => {
     await page.getByText(/^Personen \(\d+\)/).first().click();
     // Das Aufklappen ist animiert: erst danach steht die Liste im Bild
     await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
+  });
+  // Vereinsvorlage der Demo-Daten.
+  const consentCard = (page: Page) => page.getByRole("region", { name: "Fotos und Veröffentlichung", exact: true });
+  const openConsentOverview = async (page: Page) => {
+    await page.goto("/nachweise/uebersicht/verein/");
+    await consentCard(page).locator("summary").first().click();
+    await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
+  };
+  // Zugeklappt: Zahlen und "Personen (N)" genügen, die Liste enthielte auch die Personen der anderen Specs.
+  await shoot(
+    browser,
+    ADMIN_STATE,
+    "einwilligungen-uebersicht",
+    (page) => page.goto("/nachweise/uebersicht/verein/").then(() => expect(consentCard(page)).toBeVisible()),
+    consentCard,
+  );
+  await shoot(browser, ADMIN_STATE, "einwilligung-papier", async (page) => {
+    await openConsentOverview(page);
+    // Karl Krüger hat in den Demo-Daten einen erfassten Zettel, der Verlauf ist also nicht leer.
+    await page.goto(await hrefOf(consentCard(page).getByRole("link", { name: /Karl Krüger/ })));
+    await expect(page.getByRole("heading", { level: 2, name: "Verlauf" })).toBeVisible();
   });
   await shoot(browser, head, "stundensaetze", async (page) => {
     await page.goto("/stundensaetze/");

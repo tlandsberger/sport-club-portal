@@ -157,11 +157,11 @@ def test_record_activity_is_daily_job():
 
 def test_export_contains_last_active_day(turnen):
     person = f.member(turnen)
-    part = event_services.export_person(person)["Erklärungen und Nachweise"]
+    part = event_services.export_person(person)["Erklärungen, Nachweise und Einwilligungen"]
     assert part == {"Zuletzt Übungsleiter am": None}
     f.role(person, RoleKind.TRAINER, turnen)
     audience.record_activity(date(2026, 3, 5))
-    part = event_services.export_person(person)["Erklärungen und Nachweise"]
+    part = event_services.export_person(person)["Erklärungen, Nachweise und Einwilligungen"]
     assert part == {"Zuletzt Übungsleiter am": "2026-03-05"}
 
 

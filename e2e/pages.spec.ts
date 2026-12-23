@@ -177,11 +177,16 @@ async function trainerPages(page: Page): Promise<Entry[]> {
 async function memberPages(page: Page): Promise<Entry[]> {
   await page.goto("/termine/");
   const register = await hrefOf(page.getByRole("link", { name: `${DEMO.athlete.name} anmelden: Vereinsfest` }));
+  // Widerrufene Einwilligung aus den Demo-Daten: erneut entscheiden, darunter der Verlauf
+  await page.goto("/meine-daten/");
+  const consent = await hrefOf(page.getByRole("link", { name: /^Lesen und entscheiden\s?: Fotos und Veröffentlichung/ }));
   return [
     { path: "/", heading: "Hallo Ben" },
     { path: "/termine/?ansicht=alle", heading: "Termine" },
     { path: "/termine/kalender/", heading: "Kalender abonnieren" },
     { path: register, heading: "Anmelden" },
+    { path: "/meine-daten/", heading: "Meine Daten" },
+    { path: consent, heading: "Fotos und Veröffentlichung" },
     { path: "/hilfe/termine/", heading: "Termine" },
   ];
 }
@@ -230,6 +235,21 @@ async function templatePages(page: Page): Promise<Entry[]> {
   ];
 }
 
+/** Einwilligungen aus Sicht des Elternteils (Demo: „Fotos und Veröffentlichung“, für das Kind erteilt): „Meine Daten“
+ * des Kindes mit dem Abschnitt und die Seite mit Text, Widerruf und Verlauf. */
+async function consentPages(page: Page): Promise<Entry[]> {
+  await page.goto("/meine-daten/");
+  const child = page.getByRole("navigation", { name: "Person wählen" }).getByRole("link", { name: DEMO.child.name });
+  const overview = await hrefOf(child);
+  await child.click();
+  await expect(page.getByRole("region", { name: "Einwilligungen" })).toBeVisible();
+  const consent = await hrefOf(page.getByRole("link", { name: /^Lesen und entscheiden\s?: Fotos und Veröffentlichung/ }));
+  return [
+    { path: overview, heading: "Meine Daten" },
+    { path: consent, heading: "Fotos und Veröffentlichung" },
+  ];
+}
+
 /** Prüfliste mit Ulfs eingereichtem Nachweis, der Nachweis selbst, die Übersicht sowie das Erfassen auf Papier und
  * direkt (Abteilungsleiterin Leichtathletik). */
 async function proofPages(page: Page): Promise<Entry[]> {
@@ -242,7 +262,11 @@ async function proofPages(page: Page): Promise<Entry[]> {
   const open = DEMO.athleticsAdmin.name;
   const paper = await hrefOf(page.locator('a[href*="/papier/"]').filter({ hasText: `Ehrenkodex (${open})` }));
   const record = await hrefOf(page.locator("a").filter({ hasText: `Erweitertes Führungszeugnis (${open})` }));
+  const consent = await hrefOf(
+    page.locator('a[href*="/einwilligungen/papier/"]').filter({ hasText: "Fotos und Veröffentlichung" }).first(),
+  );
   return [
+    { path: consent, heading: "Fotos und Veröffentlichung" },
     { path: "/nachweise/pruefen/", heading: "Nachweise prüfen" },
     { path: detail, heading: "Erste-Hilfe-Kurs" },
     { path: overview, heading: /^Übersicht Nachweise – / },
@@ -255,6 +279,8 @@ async function proofPages(page: Page): Promise<Entry[]> {
 async function clubPages(page: Page): Promise<Entry[]> {
   await page.goto("/vorlagen/verein/");
   const template = await hrefOf(page.getByRole("link", { name: "Erweitertes Führungszeugnis", exact: true }));
+  await page.goto("/vorlagen/verein/");
+  const consent = await hrefOf(page.getByRole("link", { name: "Fotos und Veröffentlichung", exact: true }));
   await page.goto("/veranstaltungen/");
   const event = await hrefOf(page.getByRole("link", { name: "Vereinsfest", exact: true }));
   await page.goto(`${event}angaben/`);
@@ -266,6 +292,7 @@ async function clubPages(page: Page): Promise<Entry[]> {
     { path: "/abrechnungen/verein/", heading: /^Abrechnungen – / },
     { path: "/vorlagen/verein/", heading: /^Vorlagen – / },
     { path: template, heading: "Vorlage „Erweitertes Führungszeugnis“" },
+    { path: consent, heading: "Vorlage „Fotos und Veröffentlichung“" },
     { path: "/nachweise/uebersicht/verein/", heading: /^Übersicht Nachweise – / },
   ];
 }
@@ -402,6 +429,9 @@ for (const scheme of ["light", "dark"] as const) {
       await expectNoA11yViolations(page);
       const own = guestPagePath(guest.email);
       await checkPages(page, [{ path: own, heading: `Hallo ${guest.firstName}` }]);
+      // Abschnitt „Einwilligungen“ (Demo-Vorlage des Vereins); der Gast ist minderjährig
+      await expect(page.getByRole("region", { name: "Einwilligungen" })).toBeVisible();
+      await expect(page.getByLabel("Name der erziehungsberechtigten Person")).not.toHaveCount(0);
       await page.getByRole("button", { name: "Anmeldung bestätigen" }).click();
       await expect(page.getByText(/^Danke, deine Anmeldung ist bestätigt\./)).toBeVisible();
       await expectNoA11yViolations(page);
@@ -482,7 +512,8 @@ for (const scheme of ["light", "dark"] as const) {
         const context = await browser.newContext({ colorScheme: scheme });
         const page = await context.newPage();
         await loginWithPassword(page, user.email, DEMO_PASSWORD);
-        for (const { path, heading } of pages) {
+        const extra = user === DEMO.parent ? await consentPages(page) : [];
+        for (const { path, heading } of [...pages, ...extra]) {
           await test.step(`${user.name}: ${path}`, async () => {
             await page.goto(path);
             await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible();

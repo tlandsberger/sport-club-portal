@@ -2,7 +2,7 @@
 {% load events %}
 {% block title %}Vorlagen – {{ department|organizer_name }}{% endblock %}
 {% block heading %}Vorlagen – {{ department|organizer_name }}{% endblock %}
-{% block intro %}Erklärungen, die Übungsleiter abgeben, und Nachweise, die sie einreichen. Ohne aktive Vorlage verlangt das Portal nichts.{% endblock %}
+{% block intro %}Erklärungen, die Übungsleiter abgeben, Nachweise, die sie einreichen, und Einwilligungen der gewählten Zielgruppe. Ohne aktive Vorlage verlangt das Portal nichts.{% endblock %}
 {% block primary %}<a class="btn btn-primary" href="{% url 'compliance_template_new' scope %}"><i class="bi bi-plus-lg" aria-hidden="true"></i> Vorlage anlegen</a>{% endblock %}
 {% block page %}
 <div class="flex flex-col gap-6">

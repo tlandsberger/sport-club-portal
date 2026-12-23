@@ -1,0 +1,20 @@
+{% load events %}
+<section class="card bg-base-100 shadow-sm" aria-labelledby="h-einwilligungen" id="einwilligungen"><div class="card-body">
+  <h2 class="card-title" id="h-einwilligungen">Einwilligungen</h2>
+  {% if not allowed %}
+  <p class="text-sm text-base-content/70">{% if own %}Über deine Einwilligungen entscheidet eine Person, die dich vertritt, solange du minderjährig bist.{% else %}{{ person.display_name }} entscheidet selbst.{% endif %}</p>
+  {% endif %}
+  <ul class="list">
+    {% for item in items %}
+    <li class="list-row items-center px-0 max-sm:flex max-sm:flex-wrap">
+      <div class="list-col-grow">
+        <span class="font-semibold">{{ item.entry.template.name }}</span>
+        {% include "compliance/_consent_state.html" with state=item.label %}
+        <div class="text-sm text-base-content/70">{{ item.entry.template.department|organizer_name }}{% if item.latest %}{% with record=item.latest.record %} · {% if item.entry.state == "open" %}Eintrag vom {{ record.recorded_at|date:"d.m.Y" }} {{ record.get_channel_display }} gilt nicht mehr, weil sich der Text geändert hat{% else %}{{ record.recorded_at|date:"d.m.Y" }} {{ record.get_channel_display }}{% endif %}{% endwith %}{% endif %}</div>
+        {% if item.retired %}<div class="text-sm">Diese Einwilligung wird nicht mehr abgefragt.{% if allowed %} Du kannst sie widerrufen.{% endif %}</div>{% endif %}
+      </div>
+      {% if allowed %}<a class="btn btn-sm" href="{% url 'compliance_consent' person.pk item.entry.template.pk %}">{% if item.retired %}Widerrufen{% else %}Lesen und entscheiden{% endif %}<span class="sr-only">: {{ item.entry.template.name }} ({{ person.display_name }})</span></a>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</div></section>

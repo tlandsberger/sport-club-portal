@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal
 from io import StringIO
 from pathlib import Path
@@ -20,6 +20,7 @@ from portal.billing import rates, services
 from portal.billing.models import Claim, ClaimLine, ClaimStatus, HourlyRate
 from portal.club.models import Club, Department
 from portal.compliance.models import (
+    ConsentRecord,
     Cycle,
     Declaration,
     Feature,
@@ -201,6 +202,7 @@ def test_creates_compliance_templates_and_answers(settings, media):
         "Ehrenkodex": (None, "declaration", Cycle.ONCE, None, False),
         "Erweitertes Führungszeugnis": (None, "proof", "", 60, True),
         "Erste-Hilfe-Kurs": ("Leichtathletik", "proof", "", 24, False),
+        "Fotos und Veröffentlichung": (None, "consent", "", None, False),
     }
     assert Template.objects.get(feature=Feature.POLICE_CERTIFICATE).name == "Erweitertes Führungszeugnis"
     assert Template.objects.get(name="Erste-Hilfe-Kurs").allows_attachment
@@ -225,6 +227,29 @@ def test_creates_compliance_templates_and_answers(settings, media):
     assert RoleAssignment.objects.filter(person__first_name="Anja", kind=RoleKind.TRAINER).exists()
 
 
+def test_creates_consents(settings):
+    seed(force=True)
+    photos = Template.objects.get(name="Fotos und Veröffentlichung")
+    assert photos.audience == ["club_members", "guests"]
+    assert photos.versions.get().text == "Beispieltext – vom Verein zu ersetzen."
+    rows = ConsentRecord.objects.select_related("person").order_by("recorded_at", "pk")
+    found: dict[str, list[ConsentRecord]] = {}
+    for row in rows:
+        found.setdefault(row.person.first_name, []).append(row)
+    assert {name: [(r.channel, r.granted, r.withdrawal) for r in given] for name, given in found.items()} == {
+        "Mia": [("portal", True, False)],
+        "Ben": [("portal", True, False), ("portal", False, True)],
+        "Karl": [("paper", True, False)],
+        "Jonas": [("guest_page", True, False)],
+    }
+    assert found["Mia"][0].recorded_by_name == "Petra Meyer"
+    (paper,) = found["Karl"]
+    assert paper.recorded_by_name == "Vera Vogt"
+    assert timezone.localdate(paper.recorded_at) == timezone.localdate() - timedelta(days=14)
+    (guest,) = found["Jonas"]
+    assert guest.guardian_name == "Julia Jung" and guest.recorded_by is None
+
+
 def test_second_run_changes_nothing(settings):
     seed(force=True)
 
@@ -247,6 +272,7 @@ def test_second_run_changes_nothing(settings):
             Declaration,
             Proof,
             ProofReview,
+            ConsentRecord,
         )
         return [model.objects.count() for model in models]
 

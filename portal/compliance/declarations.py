@@ -11,7 +11,6 @@ from typing import Any
 
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
-from django.db.models import Max
 from django.urls import reverse
 from django.utils import timezone
 
@@ -34,9 +33,9 @@ class DeclarationError(Exception):
 
 
 def answerers_of(person_ids: Collection[int]) -> dict[int, list[Any]]:
-    """Je Person die Benutzer, die für sie antworten (Ruling R6): der eigene aktive Benutzer, wenn die Person nicht
-    bekannt minderjährig ist (ohne Geburtsdatum zählt als nicht bekannt), sonst die aktiven Benutzer der Vertreter.
-    Feste Zahl Abfragen."""
+    """Je Person die Benutzer, die für sie antworten: der eigene aktive Benutzer, wenn die Person nicht bekannt
+    minderjährig ist (ohne Geburtsdatum zählt als nicht bekannt), sonst die aktiven Benutzer der Vertreter. Feste Zahl
+    Abfragen."""
 
     def active(person: Person) -> Any:
         user = getattr(person, "user", None)
@@ -66,23 +65,12 @@ def can_answer(user: Any, person: Person) -> bool:
 # Stand
 
 
-def _content_since(templates: Iterable[Template]) -> dict[int, int]:
-    """Je Vorlage die Nummer der jüngsten Version mit geändertem Inhalt."""
-    rows = (
-        TemplateVersion.objects.filter(template__in=templates, content_changed=True)
-        .order_by()
-        .values_list("template_id")
-        .annotate(Max("number"))
-    )
-    return dict(rows)
-
-
 def answers(
     templates: Sequence[Template], person_ids: Collection[int], today: date
 ) -> dict[tuple[int, int], status.Answer]:
     """Gültige Abgaben für ``status.register_answers``, in zwei Abfragen."""
     by_pk = {template.pk: template for template in templates}
-    since = _content_since(templates)
+    since = catalog.content_since(templates)
     rows = Declaration.objects.filter(version__template__in=templates, person_id__in=person_ids)
     found = {}
     for row in rows.select_related("version").order_by("version__number", "given_at", "pk"):
@@ -104,7 +92,7 @@ def entry_for(person: Person, template: Template, today: date | None = None) -> 
     """Stand der Erklärung, wenn sie von der Person verlangt wird."""
     if template.kind != Kind.DECLARATION:
         return None
-    return next((e for e in status.for_person(person, today) if e.template.pk == template.pk), None)
+    return next((e for e in status.for_person(person, today, [Kind.DECLARATION]) if e.template.pk == template.pk), None)
 
 
 # Abgeben, erfassen, löschen
@@ -176,7 +164,7 @@ def record_paper(person: Person, template: Template, by: Any, given_on: date, to
     version = next((v for v in reversed(versions) if timezone.localtime(v.created_at).date() <= given_on), versions[0])
     year = _year(template, given_on)
     existing = Declaration.objects.filter(person=person, version__template=template, year=year)
-    since = _content_since([template]).get(template.pk, 0)
+    since = catalog.content_since([template]).get(template.pk, 0)
     if existing.filter(version=version).exists() or existing.filter(version__number__gte=since).exists():
         raise DeclarationError("Für diese Person ist die Erklärung schon erfasst.")
     declaration = _create(
@@ -252,7 +240,7 @@ def my_records(user: Any, today: date | None = None) -> list[PersonRecords]:
     """Je eigener und vertretener Person die verlangten Erklärungen und Nachweise; Personen ohne fallen weg. Feste
     Zahl Abfragen."""
     persons = visibility.own_persons(user)
-    entries = status.for_persons(persons, today)
+    entries = status.for_persons(persons, today, status.TRAINER_KINDS)
     users = answerers_of([person.pk for person in persons])
     result = []
     for person in persons:

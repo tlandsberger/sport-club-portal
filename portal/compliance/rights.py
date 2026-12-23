@@ -15,7 +15,7 @@ from portal.people import rights
 from portal.people.models import Person, Representation, RoleAssignment, RoleKind
 
 from . import audience
-from .models import Kind, Proof, Template
+from .models import Audience, Kind, Proof, Template
 
 
 def can_manage_templates(user: Any, department: Department | None) -> bool:
@@ -168,3 +168,43 @@ def template_organizers(user: Any) -> list[Department | None]:
     if manager:
         found += list(Department.objects.filter(is_active=False, compliance_templates__isnull=False).distinct())
     return found
+
+
+# Personen mit Bezug zu einer Abteilung: als Übungsleiter, Mitglied oder Gast – alle, die eine
+# Einwilligung betreffen kann.
+DEPARTMENT_RELATIONS = (Audience.TRAINERS, Audience.DEPARTMENT_MEMBERS, Audience.GUESTS)
+
+
+@dataclass(frozen=True)
+class ConsentScope:
+    """Für wen ein Benutzer Einwilligungen auf Papier erfassen darf (Spec 5.4), einmal geladen für viele Personen:
+    Leiter und Administratoren des Veranstalters, bei Vereinsvorlagen Vereinsleiter und -administratoren, dazu Leiter
+    und Administratoren einer Abteilung für deren Personen."""
+
+    club: bool
+    managed: frozenset[int]
+
+    @classmethod
+    def of(cls, user: Any) -> ConsentScope:
+        if rights.is_club_manager(user):
+            return cls(True, frozenset())
+        return cls(False, frozenset(rights.managed_departments(user).values_list("pk", flat=True)))
+
+    def allows(self, template: Template, departments: Callable[[], set[int]]) -> bool:
+        """``departments`` liefert die Abteilungen, zu denen die Person gehört (nur bei Bedarf)."""
+        if self.club:
+            return True
+        if not self.managed:
+            return False
+        if template.department_id is not None:
+            return template.department_id in self.managed
+        return bool(self.managed & departments())
+
+
+def can_record_consent(user: Any, template: Template, person: Person) -> bool:
+    """Einwilligung oder Widerruf auf Papier erfassen (``ConsentScope``). Ob die Vorlage sich an die Person richtet,
+    prüft ``consents``."""
+    return ConsentScope.of(user).allows(
+        template,
+        lambda: audience.groups(DEPARTMENT_RELATIONS, timezone.localdate(), [person.pk]).departments_of(person.pk),
+    )

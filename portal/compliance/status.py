@@ -1,6 +1,6 @@
-"""Stand je Person und Vorlage. Erklärungen und Nachweise melden ihre Stände über ``register_answers`` an; ohne
-Meldung ist alles offen. Verlangt wird nur, was eine aktive Vorlage mit mindestens einer Version eines aktiven
-Veranstalters ist."""
+"""Stand je Person und Vorlage. Erklärungen, Nachweise und Einwilligungen melden ihre Stände über
+``register_answers`` an; ohne Meldung ist alles offen. Verlangt wird nur, was eine aktive Vorlage mit mindestens einer
+Version eines aktiven Veranstalters ist. An wen sich eine Vorlage richtet, löst ``audience.groups`` auf."""
 
 from __future__ import annotations
 
@@ -16,15 +16,24 @@ from django.utils import timezone
 from portal.people.models import Person
 
 from . import audience
-from .models import Audience, Template, TemplateVersion
+from .models import Audience, Kind, Template, TemplateVersion
 
 
 class State(StrEnum):
+    """Erklärungen: OPEN, VALID; Nachweise: OPEN, PENDING, EXPIRING, VALID, REJECTED; Einwilligungen: OPEN,
+    GRANTED, DECLINED."""
+
     OPEN = "open"
     PENDING = "pending"
     EXPIRING = "expiring"
     VALID = "valid"
     REJECTED = "rejected"
+    GRANTED = "granted"
+    DECLINED = "declined"
+
+
+# Arten, die sich an Übungsleiter richten (Hinweise, Erinnerungen und „Meine Nachweise“).
+TRAINER_KINDS = (Kind.DECLARATION, Kind.PROOF)
 
 
 @dataclass(frozen=True)
@@ -64,11 +73,16 @@ def restore_answers(sources: Mapping[str, AnswerSource]) -> None:
     _sources.update(sources)
 
 
-def _demanding() -> QuerySet[Template]:
+def _demanding(kinds: Collection[str] | None = None) -> QuerySet[Template]:
     versions = TemplateVersion.objects.filter(template=OuterRef("pk"))
-    return Template.objects.filter(
+    found = Template.objects.filter(
         Q(department__isnull=True) | Q(department__is_active=True), Exists(versions), is_active=True
     ).select_related("department")
+    return found if kinds is None else found.filter(kind__in=kinds)
+
+
+def _audiences(templates: Collection[Template]) -> set[str]:
+    return {value for template in templates for value in template.audience}
 
 
 def demands_from(persons: Callable[[], Collection[int]], kinds: Collection[str], today: date | None = None) -> bool:
@@ -104,19 +118,18 @@ def _entries(pairs: Sequence[tuple[Template, Person]], today: date) -> list[Entr
     return entries
 
 
-def for_persons(persons: Sequence[Person], today: date | None = None) -> dict[int, list[Entry]]:
-    """Je Person alles, was von ihr verlangt wird, mit Stand; feste Zahl Abfragen."""
+def for_persons(
+    persons: Sequence[Person], today: date | None = None, kinds: Collection[str] | None = None
+) -> dict[int, list[Entry]]:
+    """Je Person alles, was von ihr verlangt wird (nur Vorlagen der Arten ``kinds``, ohne: alle), mit Stand; feste
+    Zahl Abfragen."""
     today = today or timezone.localdate()
-    templates = list(_demanding())
+    templates = list(_demanding(kinds))
     if not templates:
         return {}
-    organizers = audience.organizers_of(today, [person.pk for person in persons])
+    found_groups = audience.groups(_audiences(templates), today, [person.pk for person in persons])
     pairs = [
-        (template, person)
-        for person in persons
-        for template in templates
-        if Audience.TRAINERS in template.audience
-        and audience.is_among(organizers.get(person.pk, set()), template.department_id)
+        (template, person) for person in persons for template in templates if found_groups.includes(template, person.pk)
     ]
     found: dict[int, list[Entry]] = {}
     for entry in _entries(pairs, today):
@@ -124,28 +137,29 @@ def for_persons(persons: Sequence[Person], today: date | None = None) -> dict[in
     return found
 
 
-def for_person(person: Person, today: date | None = None) -> list[Entry]:
+def for_person(person: Person, today: date | None = None, kinds: Collection[str] | None = None) -> list[Entry]:
     """Wie ``for_persons`` für eine Person."""
-    return for_persons([person], today).get(person.pk, [])
+    return for_persons([person], today, kinds).get(person.pk, [])
 
 
-def for_templates(templates: Collection[Template] | None = None, today: date | None = None) -> list[Entry]:
-    """Je Vorlage (ohne ``templates``: alle, die etwas verlangen) die Personen, an die sie sich richtet, mit Stand
-    (nach Namen); feste Zahl Abfragen, unabhängig von der Zahl der Vorlagen und Personen."""
+def for_templates(
+    templates: Collection[Template] | None = None,
+    today: date | None = None,
+    kinds: Collection[str] | None = None,
+) -> list[Entry]:
+    """Je Vorlage (ohne ``templates``: alle, die etwas verlangen, nur der Arten ``kinds``) die Personen, an die sie
+    sich richtet, mit Stand (nach Namen); feste Zahl Abfragen, unabhängig von der Zahl der Vorlagen und Personen."""
     today = today or timezone.localdate()
-    found = _demanding()
+    found = _demanding(kinds)
     if templates is not None:
         found = found.filter(pk__in=[template.pk for template in templates])
-    wanted = [template for template in found if Audience.TRAINERS in template.audience]
+    wanted = list(found)
     if not wanted:
         return []
-    organizers = audience.organizers_of(today)
-    persons = list(Person.objects.filter(pk__in=organizers))
+    found_groups = audience.groups(_audiences(wanted), today)
+    persons = list(Person.objects.filter(pk__in=found_groups.person_ids()))
     pairs = [
-        (template, person)
-        for template in wanted
-        for person in persons
-        if audience.is_among(organizers[person.pk], template.department_id)
+        (template, person) for template in wanted for person in persons if found_groups.includes(template, person.pk)
     ]
     return _entries(pairs, today)
 

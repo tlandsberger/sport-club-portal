@@ -7,7 +7,7 @@ from django.http import HttpRequest
 from portal.core.admin import PortalAdmin, ReadOnlyAdmin
 
 from . import catalog
-from .models import Declaration, Proof, ProofReview, Template, TemplateVersion, TrainerActivity
+from .models import ConsentRecord, Declaration, Proof, ProofReview, Template, TemplateVersion, TrainerActivity
 
 
 class TemplateAdminForm(forms.ModelForm):
@@ -156,5 +156,30 @@ class ProofReviewAdmin(ReadOnlyAdmin):
 
     def has_delete_permission(self, request: HttpRequest, obj: Any = None) -> bool:
         return _deletable_by_cascade_only(request, "compliance_proofreview") and super().has_delete_permission(
+            request, obj
+        )
+
+
+@admin.register(ConsentRecord)
+class ConsentRecordAdmin(ReadOnlyAdmin):
+    """Nur ansehen: Einwilligungen entstehen nur im Portal (``consents``) und ändern sich nie."""
+
+    list_display = ("person", "version", "granted", "channel", "recorded_at")
+    list_filter = ("granted", "channel")
+    search_fields = ("person__first_name", "person__last_name", "version__template__name")
+    readonly_fields = (
+        "person",
+        "version",
+        "granted",
+        "withdrawal",
+        "recorded_at",
+        "recorded_by",
+        "recorded_by_name",
+        "channel",
+        "guardian_name",
+    )
+
+    def has_delete_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        return _deletable_by_cascade_only(request, "compliance_consentrecord") and super().has_delete_permission(
             request, obj
         )

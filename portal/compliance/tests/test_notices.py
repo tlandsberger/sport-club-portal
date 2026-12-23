@@ -1,4 +1,5 @@
-"""Erinnerungen und Sammelnachricht (Spec 5.6), Ablehnung eines Nachweises (Ruling R10)."""
+"""Erinnerungen und Sammelnachricht (Spec 5.6), Ablehnung eines Nachweises (sofort an die
+Antwortberechtigten)."""
 
 from __future__ import annotations
 

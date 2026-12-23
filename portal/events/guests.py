@@ -21,7 +21,7 @@
   ist der Link nicht nutzbar.
 - **Gast-Seite** (Schlüssel ``GuestProfile.token`` statt Benutzer): Termine, absagen bis zum Anmeldeschluss
   (``cancel``), weitere offene Termine (``register_further``), eigene Daten (``update_own``, protokolliert ohne
-  Handelnden). Mails an Gäste: ``guest_mail``.
+  Handelnden), Abschnitte anderer Apps (``register_guest_page_section``). Mails an Gäste: ``guest_mail``.
 
 Anlegen und Ändern werden mit Bezug auf die Person protokolliert. Nach dem Eintragen meldet der Haken
 ``guest_added`` (``participation``, ``by``) das Ereignis, z. B. für die Mail an den Gast.
@@ -38,7 +38,7 @@ from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.db.models import Exists, F, OuterRef, Q, QuerySet, Subquery
-from django.http import Http404
+from django.http import Http404, HttpRequest, HttpResponse
 from django.urls import reverse
 from django.utils import timezone
 
@@ -419,6 +419,38 @@ def guest_organizer_q(person_id: int, prefix: str = "occurrence__event__") -> Q:
     if None in departments:
         query |= Q(**{f"{prefix}department__isnull": True})
     return query
+
+
+# Weitere Abschnitte der Gast-Seite, die andere Apps anmelden (Etappe 4: Einwilligungen); ``events`` kennt sie nicht.
+# ``render(request, profile)`` liefert fertiges HTML oder ``None``, ``handle(request, profile)`` behandelt einen POST
+# des eigenen Abschnitts (eindeutiges Feld im Formular) und liefert die Antwort, sonst ``None``. Beide werden nur
+# aufgerufen, solange die Gast-Seite gilt (``page_open``).
+SectionRender = Callable[[HttpRequest, GuestProfile], str | None]
+SectionHandle = Callable[[HttpRequest, GuestProfile], HttpResponse | None]
+_page_sections: list[tuple[SectionRender, SectionHandle]] = []
+
+
+def register_guest_page_section(render: SectionRender, handle: SectionHandle) -> None:
+    """Abschnitt der Gast-Seite anmelden (in ``AppConfig.ready``); doppeltes Anmelden zählt einmal."""
+    if (render, handle) not in _page_sections:
+        _page_sections.append((render, handle))
+
+
+def page_sections(request: HttpRequest, profile: GuestProfile) -> list[str]:
+    """HTML der angemeldeten Abschnitte; gilt die Seite nicht mehr, keine."""
+    if not page_open(profile):
+        return []
+    return [html for render, _handle in list(_page_sections) if (html := render(request, profile))]
+
+
+def handle_page_section(request: HttpRequest, profile: GuestProfile) -> HttpResponse | None:
+    """POST an den zuständigen Abschnitt weitergeben; gilt die Seite nicht mehr, 404."""
+    if not page_open(profile):
+        raise Http404
+    for _render, handle in list(_page_sections):
+        if (response := handle(request, profile)) is not None:
+            return response
+    return None
 
 
 def page_participations(profile: GuestProfile) -> list[Participation]:

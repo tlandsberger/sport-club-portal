@@ -1,5 +1,5 @@
-"""Erklärungen und Nachweise (Etappe 4a): Vorlagen mit nummerierten Versionen. Antworten verweisen auf die Version
-(``PROTECT``), kein Text wird kopiert. Einwilligungen folgen in 4b."""
+"""Erklärungen, Nachweise (Etappe 4a) und Einwilligungen (4b): Vorlagen mit nummerierten Versionen. Antworten
+verweisen auf die Version (``PROTECT``), kein Text wird kopiert."""
 
 from __future__ import annotations
 
@@ -250,3 +250,46 @@ class ProofReview(models.Model):
 
     def __str__(self) -> str:
         return f"{self.proof} – {self.reviewer_name}"
+
+
+class ConsentRecord(models.Model):
+    """Ein Vorgang zu einer Einwilligung (``consents``): erteilt oder abgelehnt bzw. widerrufen. Was erklärt wurde,
+    ändert sich nie; nur ``withdrawal`` ordnet ein nachgetragenes Papier neu ein. Der jüngste gültige Eintrag ist der
+    Stand. Bei Papier steht in ``recorded_by_name``, wer erfasst hat, bei der
+    Gast-Seite für Minderjährige in ``guardian_name`` die erziehungsberechtigte Person."""
+
+    person = models.ForeignKey(
+        "people.Person", on_delete=models.CASCADE, related_name="consent_records", verbose_name="Person"
+    )
+    version = models.ForeignKey(
+        TemplateVersion, on_delete=models.PROTECT, related_name="consent_records", verbose_name="Version"
+    )
+    granted = models.BooleanField("Eingewilligt")
+    # Nein, dem ein gültiges Ja vorausging. Gespeichert, weil die Aufbewahrung dieses Ja später löscht.
+    withdrawal = models.BooleanField("Widerruf", default=False)
+    recorded_at = models.DateTimeField("Zeitpunkt")
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        verbose_name="Benutzer",
+    )
+    recorded_by_name = models.CharField("Benutzer (Name)", max_length=200, blank=True)
+    channel = models.CharField("Weg", max_length=20, choices=Channel, default=Channel.PORTAL)
+    guardian_name = models.CharField("Erziehungsberechtigte Person", max_length=200, blank=True)
+
+    # Nicht gespeichert: warum ein gerade nachgetragener Eintrag nicht der Stand ist (``consents.record_paper``).
+    standing_note: str = ""
+    # Nicht gespeichert: Der Stand war schon erreicht, es ist kein neuer Eintrag entstanden (``consents``).
+    unchanged: bool = False
+
+    class Meta:
+        ordering = ["-recorded_at", "-pk"]
+        verbose_name = "Einwilligung"
+        verbose_name_plural = "Einwilligungen"
+        indexes = [models.Index(fields=["person", "version"], name="consent_person_version")]
+
+    def __str__(self) -> str:
+        return f"{self.person} – {self.version}"

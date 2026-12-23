@@ -111,7 +111,7 @@ def entry_for(person: Person, template: Template, today: date | None = None) -> 
     """Stand des Nachweises, wenn er von der Person verlangt wird."""
     if template.kind != Kind.PROOF:
         return None
-    return next((e for e in status.for_person(person, today) if e.template.pk == template.pk), None)
+    return next((e for e in status.for_person(person, today, [Kind.PROOF]) if e.template.pk == template.pk), None)
 
 
 # Rechte am einzelnen Nachweis
@@ -144,7 +144,7 @@ def _check_upload(template: Template, upload: Any) -> str:
 
 
 def _require_none_pending(person: Person, template: Template) -> None:
-    """Höchstens ein ungeprüfter Nachweis je Person und Vorlage (Ruling R12)."""
+    """Höchstens ein ungeprüfter Nachweis je Person und Vorlage, damit klar ist, welcher geprüft wird."""
     if Proof.objects.filter(person=person, version__template=template, status=ProofStatus.SUBMITTED).exists():
         raise ProofError("Es liegt schon ein eingereichter Nachweis vor, der noch geprüft wird.")
 

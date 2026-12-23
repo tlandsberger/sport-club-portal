@@ -373,7 +373,7 @@ def test_export_and_person_deletion(turnen):
     person = trainer(turnen)
     declarations.give(person, made, f.user_of(person))
     exported = event_services.export_person(person)
-    part = exported["Erklärungen und Nachweise"]["Erklärungen"]
+    part = exported["Erklärungen, Nachweise und Einwilligungen"]["Erklärungen"]
     assert (part[0]["Vorlage"], part[0]["Version"], part[0]["Weg"]) == ("Ehrenkodex", 1, "im Portal")
     person.user.delete()
     person.claims.all().delete()

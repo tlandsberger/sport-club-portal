@@ -339,14 +339,14 @@ def test_proofs_audited_and_exported(turnen):
     proofs.accept(proof, leader(turnen))
     actions = list(AuditEntry.objects.filter(person_id=person.pk).order_by("pk").values_list("action", flat=True))
     assert actions == ["proof_submit", "proof_accept"]
-    exported = event_services.export_person(person)["Erklärungen und Nachweise"]["Nachweise"]
+    exported = event_services.export_person(person)["Erklärungen, Nachweise und Einwilligungen"]["Nachweise"]
     assert exported[0]["Ausgestellt am"] == "2026-03-15" and exported[0]["Datei"] == "kurs.pdf"
     assert exported[0]["Prüfungen"][0]["Von"] == "Lea Muster"
 
 
 @pytest.mark.parametrize("way", ["submit", "record"])
 def test_only_one_pending_even_if_precheck_passed(turnen, media, monkeypatch, way):
-    """R12 gilt auch, wenn zwischen Vorprüfung und Speichern ein anderer Nachweis eingereicht wurde."""
+    """Nur ein ungeprüfter Nachweis, auch wenn zwischen Vorprüfung und Speichern ein anderer eingereicht wurde."""
     made = proof_template(turnen, four_eyes=True)
     person = trainer(turnen)
     by = user_of(person) if way == "submit" else leader(turnen)

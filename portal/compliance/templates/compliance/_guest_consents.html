@@ -1,0 +1,39 @@
+{% load events %}
+<section class="flex flex-col gap-2" aria-labelledby="h-einwilligungen" id="einwilligungen">
+  <h2 class="text-lg font-semibold" id="h-einwilligungen">Einwilligungen</h2>
+  <p class="text-sm text-base-content/70">Lies den Text und entscheide. Einen Widerruf kannst du jederzeit erklären, er gilt ab sofort.</p>
+  {% if needs_guardian %}<p class="text-sm">Bist du noch nicht volljährig oder kennen wir dein Geburtsdatum nicht, entscheidet eine erziehungsberechtigte Person und trägt ihren Namen ein.</p>{% endif %}
+  <ul class="flex flex-col gap-3">
+    {% for item, version in rows %}{% with template=item.entry.template %}
+    <li class="flex flex-col gap-2 rounded-box border border-base-300 p-4">
+      <div class="flex flex-wrap items-center gap-2">
+        <h3 class="font-semibold">{{ template.name }}</h3>
+        {% include "compliance/_consent_state.html" with state=item.label %}
+      </div>
+      <p class="text-sm text-base-content/70">{{ template.department|organizer_name }}{% if item.latest %}{% with record=item.latest.record %} · {% if item.entry.state == "open" %}Eintrag vom {{ record.recorded_at|date:"d.m.Y" }} gilt nicht mehr, weil sich der Text geändert hat{% else %}{{ record.recorded_at|date:"d.m.Y" }} {{ record.get_channel_display }}{% endif %}{% endwith %}{% endif %}</p>
+      {% if item.retired %}<p class="text-sm">Diese Einwilligung wird nicht mehr abgefragt. Du kannst sie widerrufen.</p>{% endif %}
+      <details class="collapse collapse-arrow border border-base-300 bg-base-100">
+        <summary class="collapse-title font-semibold">Text lesen (Version {{ version.number }})</summary>
+        <div class="collapse-content"><p class="whitespace-pre-line text-sm">{{ version.text }}</p></div>
+      </details>
+      <form method="post" action="{{ url }}" class="flex flex-col gap-2">{% csrf_token %}
+        <input type="hidden" name="abschnitt" value="einwilligungen"><input type="hidden" name="template" value="{{ template.pk }}"><input type="hidden" name="version" value="{{ version.number }}">
+        {% if needs_guardian %}
+        <fieldset class="fieldset">
+          <label class="fieldset-legend text-sm" for="erziehungsberechtigt-{{ template.pk }}">Name der erziehungsberechtigten Person</label>
+          <input class="input w-full" type="text" id="erziehungsberechtigt-{{ template.pk }}" name="guardian_name" maxlength="{{ guardian_max }}" required autocomplete="name">
+        </fieldset>
+        {% endif %}
+        <div class="flex flex-wrap gap-2">
+          {% if item.entry.state == "granted" %}
+          <button type="submit" name="granted" value="0" class="btn btn-sm">Widerrufen<span class="sr-only">: {{ template.name }}</span></button>
+          {% else %}
+          <button type="submit" name="granted" value="1" class="btn btn-primary btn-sm">Einwilligen<span class="sr-only">: {{ template.name }}</span></button>
+          {% if item.entry.state == "open" %}<button type="submit" name="granted" value="0" class="btn btn-sm">Ablehnen<span class="sr-only">: {{ template.name }}</span></button>{% endif %}
+          {% endif %}
+        </div>
+      </form>
+    </li>
+    {% endwith %}{% endfor %}
+  </ul>
+</section>

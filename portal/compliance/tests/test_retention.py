@@ -103,8 +103,8 @@ def test_declaration_end_falls_back_to_latest_answer(turnen):
     proof(person, proof_template(turnen), status=ProofStatus.SUBMITTED, issued_on=date(2026, 6, 1))
     RoleAssignment.objects.filter(person=person).delete()
     assert not TrainerActivity.objects.exists()
-    assert retention.run(date(2029, 5, 31)) == {"declarations": 0, "proofs": 0, "police_notes": 0}
-    assert retention.run(date(2029, 6, 1)) == {"declarations": 1, "proofs": 1, "police_notes": 0}
+    assert retention.run(date(2029, 5, 31)) == {"declarations": 0, "proofs": 0, "police_notes": 0, "consents": 0}
+    assert retention.run(date(2029, 6, 1)) == {"declarations": 1, "proofs": 1, "police_notes": 0, "consents": 0}
     assert not exists(row)
 
 
@@ -145,7 +145,7 @@ def test_police_note_deleted_three_months_after_end(turnen):
     assert TrainerActivity.objects.get(person=person).last_active_on == date(2026, 11, 30)
     assert retention.run(date(2027, 2, 27))["police_notes"] == 0
     result = retention.run(date(2027, 2, 28))
-    assert result == {"declarations": 0, "proofs": 0, "police_notes": 1}
+    assert result == {"declarations": 0, "proofs": 0, "police_notes": 1, "consents": 0}
     assert not exists(note) and exists(kept)
     entry = AuditEntry.objects.get(action="retention_delete")
     assert entry.person_id == person.pk and entry.actor_id is None
@@ -153,13 +153,13 @@ def test_police_note_deleted_three_months_after_end(turnen):
 
 
 def test_unconfirmed_police_note_deleted_three_months_after_end(turnen):
-    """Ruling R18: auch ein eingereichter (ungeprüfter) Vermerk geht 3 Monate nach Tätigkeitsende."""
+    """Auch ein eingereichter (ungeprüfter) Vermerk geht 3 Monate nach Tätigkeitsende."""
     made = police()
     person = trainer(turnen)
     submitted = proof(person, made, status=ProofStatus.SUBMITTED, valid_until=date(2031, 1, 9))
     end_activity(person, date(2026, 11, 30))
     assert retention.run(date(2027, 2, 27))["police_notes"] == 0
-    assert retention.run(date(2027, 2, 28)) == {"declarations": 0, "proofs": 0, "police_notes": 1}
+    assert retention.run(date(2027, 2, 28)) == {"declarations": 0, "proofs": 0, "police_notes": 1, "consents": 0}
     assert not exists(submitted)
 
 
@@ -209,7 +209,7 @@ def test_retention_uses_local_date(turnen, monkeypatch):
 
 
 def test_rejected_proof_three_years_after_rejection(turnen):
-    """Ruling R20: abgelehnt ⇒ 3 Jahre nach der Ablehnung, spätestens nach der Regel zum Tätigkeitsende."""
+    """Abgelehnt ⇒ 3 Jahre nach der Ablehnung, spätestens nach der Regel zum Tätigkeitsende."""
     made = proof_template(turnen)
     person = trainer(turnen)
     rejected = proof(

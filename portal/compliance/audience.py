@@ -1,5 +1,9 @@
 """Wer gefragt wird (Spec 5.2) und bis wann jemand Übungsleiter war (Spec 5.7).
 
+Einwilligungen fragen zusätzlich Vereinsmitglieder (aktive Vereinsmitgliedschaft, nur bei Vereinsvorlagen),
+Abteilungsmitglieder (aktiver Zeitraum in der Abteilung; beim Verein in irgendeiner) und Gäste (Rolle Gast beim
+Veranstalter; beim Verein bei irgendeinem). Alle Zielgruppen löst ``groups`` gebündelt auf.
+
 Übungsleiter eines Veranstalters ist, wer dort die Rolle Übungsleiter hat (``visibility.trainer_roles``), an einem
 nicht abgesagten Termin der letzten 12 Monate eine Funktion hatte oder in einem laufenden Zeitplan fest eingeteilt
 ist. Deaktivierte Abteilungen zählen nirgends. Beim Verein (``department=None``) zählt jeder Veranstalter. Rollen
@@ -8,7 +12,8 @@ werden beim Entziehen gelöscht, darum hält ein täglicher Job je Person „zul
 
 from __future__ import annotations
 
-from collections.abc import Collection
+from collections.abc import Collection, Iterable
+from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from typing import Any
 
@@ -18,8 +23,10 @@ from django.utils import timezone
 from portal.club.models import Department
 from portal.events import visibility
 from portal.events.models import Participation, ParticipationStatus, ScheduleTrainer
+from portal.people import services as people
+from portal.people.models import DepartmentMembership, RoleAssignment, RoleKind
 
-from .models import TrainerActivity
+from .models import Audience, Template, TrainerActivity
 
 
 def _year_before(day: date) -> date:
@@ -82,6 +89,76 @@ def trainer_ids(department: Department | None, today: date) -> set[int]:
     return {person_id for person_id, found in organizers_of(today).items() if is_among(found, wanted)}
 
 
+# Alle Zielgruppen
+
+
+@dataclass(frozen=True)
+class Groups:
+    """Geladene Zielgruppen: je Person die Veranstalter, bei denen sie Übungsleiter bzw. Gast ist, die aktiven
+    Abteilungen ihrer Mitgliedschaft und ob sie aktives Vereinsmitglied ist. Nicht geladene Gruppen bleiben leer."""
+
+    trainers: dict[int, set[int | None]] = field(default_factory=dict)
+    club: frozenset[int] = frozenset()
+    members: dict[int, set[int | None]] = field(default_factory=dict)
+    guests: dict[int, set[int | None]] = field(default_factory=dict)
+
+    def person_ids(self) -> set[int]:
+        return {*self.trainers, *self.club, *self.members, *self.guests}
+
+    def includes(self, template: Template, person_id: int) -> bool:
+        """Richtet sich die Vorlage an die Person?"""
+        department = template.department_id
+        chosen = template.audience
+        return (
+            (Audience.TRAINERS in chosen and is_among(self.trainers.get(person_id, set()), department))
+            or (Audience.CLUB_MEMBERS in chosen and department is None and person_id in self.club)
+            or (Audience.DEPARTMENT_MEMBERS in chosen and is_among(self.members.get(person_id, set()), department))
+            or (Audience.GUESTS in chosen and is_among(self.guests.get(person_id, set()), department))
+        )
+
+    def departments_of(self, person_id: int) -> set[int]:
+        """Abteilungen, zu denen die Person als Übungsleiter, Mitglied oder Gast gehört (ohne Verein)."""
+        found = self.trainers.get(person_id, set()) | self.members.get(person_id, set())
+        return {pk for pk in found | self.guests.get(person_id, set()) if pk is not None}
+
+
+def _by_person(rows: Iterable[tuple[int, int | None]]) -> dict[int, set[int | None]]:
+    found: dict[int, set[int | None]] = {}
+    for person_id, department_id in rows:
+        found.setdefault(person_id, set()).add(department_id)
+    return found
+
+
+def groups(audiences: Collection[str], today: date, person_ids: Collection[int] | None = None) -> Groups:
+    """Die gewählten Zielgruppen laden (ohne ``person_ids`` für alle Personen); höchstens sechs Abfragen. Deaktivierte
+    Abteilungen zählen nicht."""
+
+    def only(rows: Any, path: str = "person_id") -> Any:
+        return rows if person_ids is None else rows.filter(**{f"{path}__in": person_ids})
+
+    trainers = organizers_of(today, person_ids) if Audience.TRAINERS in audiences else {}
+    club: frozenset[int] = frozenset()
+    if Audience.CLUB_MEMBERS in audiences:
+        club = frozenset(only(people.active_members(clubwide=True, on=today)).values_list("person_id", flat=True))
+    members: dict[int, set[int | None]] = {}
+    if Audience.DEPARTMENT_MEMBERS in audiences:
+        active = DepartmentMembership.objects.filter(joined_on__lte=today, department__is_active=True).filter(
+            Q(left_on__isnull=True) | Q(left_on__gte=today)
+        )
+        members = _by_person(only(active).values_list("person_id", "department_id").order_by().distinct())
+    guests: dict[int, set[int | None]] = {}
+    if Audience.GUESTS in audiences:
+        roles = RoleAssignment.objects.filter(_active_department("department"), kind=RoleKind.GUEST)
+        guests = _by_person(only(roles).values_list("person_id", "department_id").order_by().distinct())
+    return Groups(trainers, club, members, guests)
+
+
+def persons_for_consent(template: Template, today: date) -> set[int]:
+    """Personen, an die sich die Vorlage richtet (alle Zielgruppen); feste Zahl Abfragen."""
+    found = groups(template.audience, today)
+    return {person_id for person_id in found.person_ids() if found.includes(template, person_id)}
+
+
 # Ende der Tätigkeit
 
 
@@ -97,6 +174,6 @@ def record_activity(today: date | None = None) -> None:
 
 
 def export_person(person: Any) -> dict[str, Any]:
-    """Teil „Erklärungen und Nachweise“ der Auskunft (``events.services.register_export``)."""
+    """Teil „Erklärungen, Nachweise und Einwilligungen“ der Auskunft (``events.services.register_export``)."""
     last = TrainerActivity.objects.filter(person=person).values_list("last_active_on", flat=True).first()
     return {"Zuletzt Übungsleiter am": last.isoformat() if last else None}
