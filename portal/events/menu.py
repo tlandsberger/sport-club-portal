@@ -4,11 +4,18 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
+from datetime import time, timedelta
+
+from django.db.models import Q
+from django.urls import reverse
+from django.utils import timezone
 
 from portal.core.areas import Area, Item, Slot, Viewer
+from portal.core.overview import Figure
 from portal.people import rights
 
-from . import visibility
+from . import schedules, visibility
+from .models import Occurrence
 
 EVENT_PAGES = (
     *(f"event_{kind}{suffix}" for kind in ("type", "function") for suffix in ("s", "_create", "_edit")),
@@ -49,3 +56,23 @@ def area_items(area: Area, viewer: Viewer) -> Iterator[tuple[int, Item]]:
                 args=(str(area.scope),),
             ),
         )
+
+
+def figures(area: Area, viewer: Viewer) -> Iterator[Figure]:
+    """„Termine diese Woche“ (Montag bis Sonntag, Ortszeit, ohne abgesagte) in der Übersicht, wo der Benutzer
+    Veranstaltungen verwaltet: in der Abteilung ihre, im Verein die des Vereins und aller aktiven Abteilungen (wie
+    die Liste dort)."""
+    if area.is_personal or not viewer.offices.manages(area.department):
+        return
+    today = timezone.localdate()
+    monday = today - timedelta(days=today.weekday())
+    week = Occurrence.objects.filter(
+        starts_at__gte=schedules.local_datetime(monday, time.min),
+        starts_at__lt=schedules.local_datetime(monday + timedelta(days=7), time.min),
+        cancelled_at__isnull=True,
+    )
+    if area.department is not None:
+        week = week.filter(event__department=area.department)
+    else:
+        week = week.filter(Q(event__department__isnull=True) | Q(event__department__is_active=True))
+    yield Figure("Termine diese Woche", week.count(), reverse("event_list", args=[str(area.scope)]))

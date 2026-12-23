@@ -71,8 +71,8 @@ def test_switcher_lists_areas(users, turnen, client_for):
         == entries(found[1])
         == [
             (reverse("home"), "Ich", False),
-            (reverse("people:list", args=[turnen.pk]), "Turnen", True),
-            (reverse("people:list", args=["verein"]), "Verein", False),
+            (reverse("area_overview", args=[turnen.pk]), "Turnen", True),
+            (reverse("area_overview", args=["verein"]), "Verein", False),
         ]
     )
     assert found[0].count("<summary") == 1

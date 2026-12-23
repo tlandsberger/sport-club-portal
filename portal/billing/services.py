@@ -15,7 +15,7 @@ Frist und Freibetrag.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, time
 from decimal import ROUND_HALF_UP, Decimal
@@ -57,6 +57,7 @@ __all__ = [
     "lock_reasons",
     "month_of",
     "months_for",
+    "open_months",
     "open_organizers",
     "organizer_months",
     "send_back",
@@ -376,6 +377,34 @@ def open_organizers(month: date) -> list[tuple[Person, list[Department | None]]]
     for organizers_of in found.values():
         organizers_of.sort(key=lambda item: (item is not None, item.name if item else ""))
     return [(persons[person_id], found[person_id]) for person_id in sorted(found)]
+
+
+def open_months(person_ids: Collection[int], today: date | None = None) -> dict[int, list[tuple[int | None, date]]]:
+    """Je Person die abgeschlossenen Monate (vor dem laufenden) mit bestätigten, noch nicht eingereichten Stunden, je
+    als (ID des Veranstalters, Monat), ältester zuerst; zurückgegebene Abrechnungen zählen als offen (wie
+    ``open_organizers``). Für „Zu tun“, zwei Abfragen unabhängig von der Zahl der Personen."""
+    if not person_ids:
+        return {}
+    current = (today or timezone.localdate()).replace(day=1)
+    rows = Participation.objects.filter(
+        person_id__in=person_ids,
+        function__is_billable=True,
+        status=REGISTERED,
+        confirmed_at__isnull=False,
+        occurrence__starts_at__lt=_start(current),
+    ).values_list("person_id", "occurrence__event__department_id", "occurrence__starts_at")
+    pending = {(person, department, timezone.localdate(starts).replace(day=1)) for person, department, starts in rows}
+    if not pending:
+        return {}
+    claimed = set(
+        Claim.objects.filter(person_id__in=person_ids, status__in=LOCKING_STATUSES).values_list(
+            "person_id", "department_id", "month"
+        )
+    )
+    found: dict[int, list[tuple[int | None, date]]] = {}
+    for person, department, month in sorted(pending - claimed, key=lambda row: (row[2], row[1] or 0)):
+        found.setdefault(person, []).append((department, month))
+    return found
 
 
 # Einreichen

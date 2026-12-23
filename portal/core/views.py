@@ -5,7 +5,7 @@ import json
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.db import connection
-from django.http import HttpRequest, HttpResponse
+from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import render
 from django.utils import timezone
 from django.views.decorators.cache import cache_control, never_cache
@@ -15,16 +15,41 @@ from portal.club import services as club_services
 from portal.club.models import Club
 from portal.people import rights
 
+from . import areas, overview, todo
+
 
 @login_required
 def home(request: HttpRequest) -> HttpResponse:
+    """Startseite = Übersicht von „Ich“ (Spec 5.5): „Zu tun“ aus allen Bereichen, darunter die nächsten Termine."""
     mail_hint = rights.is_club_admin(request.user) and club_services.mail_needs_setup()
     context = {
         "now": timezone.now(),
         "mail_hint": mail_hint,
         "mail_unreadable": mail_hint and club_services.mail_password_unreadable(),
+        "todos": todo.collect(request.user, areas.request_viewer(request)),
     }
     return render(request, "core/home.html", context)
+
+
+@login_required
+@areas.area_scoped(substitute=False)
+def area_overview(request: HttpRequest, scope: str) -> HttpResponse:
+    """Übersicht einer Abteilung bzw. des Vereins (Spec 5.4): Aufgaben dieses Bereichs, Kennzahlen und
+    Schnellzugriffe auf seine Menüpunkte. Nur in eigenen Bereichen; Vereinsleitung ohne Amt in der Abteilung landet
+    vorher im Verein mit Filter (``area_scoped``), sonst 404."""
+    area = next((item for item in areas.request_areas(request) if item.scope == scope), None)
+    if area is None or area.is_personal:
+        raise Http404
+    viewer = areas.request_viewer(request)
+    items = [item for item in areas.menu(area, request.user, viewer) if item.tile]
+    context = {
+        "area": area,
+        "labels": area.kind == "club",
+        "todos": todo.for_area(todo.collect(request.user, viewer), scope),
+        "figures": overview.figures(area, viewer),
+        "items": items,
+    }
+    return render(request, "core/area_overview.html", context)
 
 
 @login_required

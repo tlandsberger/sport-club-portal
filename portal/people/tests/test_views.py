@@ -80,9 +80,9 @@ def test_list_department_filter_only_in_multi_department_club(client_for, athlet
     assert 'name="abteilung"' not in client_for("club_admin").get(reverse("people:list", args=["verein"])).text
 
 
-def test_navigation_shows_people_only_with_more_than_own_person(client_for):
+def test_navigation_shows_people_only_with_more_than_own_person(client_for, turnen):
     home = reverse("home")
-    assert "/personen/bereich/" in client_for("turnen_head").get(home).text
+    assert "/personen/bereich/" in client_for("turnen_head").get(reverse("area_overview", args=[turnen.pk])).text
     assert "/personen/bereich/" not in client_for("athletics_member").get(home).text
     assert reverse("people:my_data") in client_for("athletics_member").get(home).text
 

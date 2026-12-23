@@ -11,14 +11,17 @@ class PrivacyConfig(AppConfig):
     verbose_name = "Datenschutz"
 
     def ready(self) -> None:
-        from portal.core import scheduler
+        from portal.core import overview, scheduler
+        from portal.core import todo as todos
         from portal.people import demo as demo_data
         from portal.people import services as people
 
-        from . import demo, display, holds, jobs, majority, views
+        from . import demo, display, holds, jobs, majority, todo, views
 
         demo_data.register(demo.create, phase=demo.PHASE)
         holds.register_hold(holds.billing_holds)
+        todos.register(todo.deletions)
+        overview.register_figures(todo.figures)
         scheduler.register_daily(jobs.daily)
         scheduler.register_periodic(majority.announce_job)
         people.register_person_notes(display.notes)

@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 from typing import TYPE_CHECKING
 
 from django.db.models import QuerySet
@@ -15,6 +16,7 @@ from portal.people.models import Person
 from portal.people.services import PersonAction
 
 from . import holds, lifecycle, rights
+from .models import DeletionSchedule
 
 if TYPE_CHECKING:
     from django.contrib.auth.models import AnonymousUser
@@ -73,6 +75,23 @@ def notes(person_ids: list[int], detail: bool, user: AnyUser | None) -> dict[int
             lines.append(f"Löschung {waiting.text}.")
         result[person_id] = lines
     return result
+
+
+def attention(today: date | None = None) -> tuple[int, int, int]:
+    """Vorgemerkte Löschungen für „Zu tun“ und die Übersicht des Vereins: (alle, Nachricht nicht zugestellt, durch
+    eine Sperre über das Löschdatum hinaus aufgehalten), nach denselben Regeln wie ``notes`` (eine nicht zugestellte
+    Nachricht hat Vorrang vor der Sperre). Feste Zahl Abfragen."""
+    found = dict(DeletionSchedule.objects.values_list("person_id", "due_on"))
+    if not found:
+        return 0, 0, 0
+    held = holds.holds(list(found), today or timezone.localdate())
+    undelivered = set(lifecycle.awaiting_notice().values_list("person_id", flat=True)) & set(found)
+    waiting = {
+        person_id
+        for person_id, due_on in found.items()
+        if (hold := held.get(person_id)) is not None and (hold.until is None or hold.until >= due_on)
+    }
+    return len(found), len(undelivered), len(waiting - undelivered)
 
 
 def scheduled(persons: QuerySet[Person]) -> QuerySet[Person]:

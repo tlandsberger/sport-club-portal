@@ -215,6 +215,22 @@ def area_url(request: HttpRequest, url_name: str, organizer: Department | str | 
     return reverse(url_name, args=[scope, *args])
 
 
+def area_link(
+    viewer: Viewer, url_name: str, organizer: Department | int | None, *args: str | int, query: str = ""
+) -> tuple[str, str | None]:
+    """Adresse der Seite ``url_name`` (erstes Argument das Segment) für den Veranstalter ``organizer`` (Abteilung bzw.
+    ihre ID, ``None`` für den Verein) im richtigen Bereich des Benutzers, ohne Anfrage (z. B. für „Zu tun“): unter
+    dem Segment der Abteilung, wenn er dort ein Amt hat; sonst im Verein mit dem Filter ``abteilung``, wenn er den
+    Bereich „Verein“ hat (wie ``require_area``); sonst unter dem Segment des Veranstalters. Dazu das Segment des
+    Bereichs, in den die Adresse führt (``None``, wenn der Benutzer ihn nicht hat). ``query``: weitere Parameter."""
+    scope = CLUB_SCOPE if organizer is None else str(organizer if isinstance(organizer, int) else organizer.pk)
+    available = {area.scope for area in viewer_areas(viewer)}
+    if scope not in available and CLUB_SCOPE in available:
+        url = with_query(reverse(url_name, args=[CLUB_SCOPE, *args]), f"{FILTER_PARAM}={scope}")
+        return with_query(url, query), CLUB_SCOPE
+    return with_query(reverse(url_name, args=[scope, *args]), query), scope if scope in available else None
+
+
 def with_query(url: str, query: str) -> str:
     """``query`` (ohne „?“) an ``url`` anhängen, auch wenn sie schon Parameter hat."""
     return f"{url}{'&' if '?' in url else '?'}{query}" if query else url
@@ -384,9 +400,21 @@ def register_menu(provider: MenuProvider) -> None:
         _providers.append(provider)
 
 
+OVERVIEW_PAGE = "area_overview"
+
+
+def viewer_areas(viewer: Viewer) -> list[Area]:
+    """``areas_for`` einmal je ``Viewer`` (für Menü, Übersicht und „Zu tun“ derselben Anfrage)."""
+    found: list[Area] = viewer.memo("areas", lambda: areas_for(viewer.user, viewer))
+    return found
+
+
 def core_items(area: Area, viewer: Viewer) -> Iterable[tuple[int, Item]]:
-    """Übersicht und Zugang in „Ich“; im Verein unter „Technik“ Bausteine und technische Verwaltung (nur
-    Vereinsadministratoren)."""
+    """Übersicht und Zugang in „Ich“; in Abteilung und Verein die Übersicht des Bereichs (nur in eigenen Bereichen;
+    ``menu`` lässt sie weg, wenn der Bereich sonst keine Punkte hat); im Verein unter „Technik“ Bausteine und
+    technische Verwaltung (nur Vereinsadministratoren)."""
+    if not area.is_personal and area.scope in {item.scope for item in viewer_areas(viewer)}:
+        yield Slot.OVERVIEW, Item("Übersicht", "bi-house", OVERVIEW_PAGE, tile=False, args=(str(area.scope),))
     if area.is_personal:
         yield Slot.OVERVIEW, Item("Übersicht", "bi-house", "home", tile=False)
         if rights.person_of(viewer.user) is not None:
@@ -415,7 +443,10 @@ def menu(area: Area, user: Any, viewer: Viewer | None = None) -> list[Item]:
     mehrere Menüs desselben Benutzers, damit die Ämter nur einmal geladen werden."""
     viewer = viewer or Viewer(user)
     entries = [entry for provider in _providers for entry in provider(area, viewer)]
-    return [item for _, item in sorted(entries, key=lambda entry: entry[0])]
+    items = [item for _, item in sorted(entries, key=lambda entry: entry[0])]
+    if not area.is_personal and all(item.url_name == OVERVIEW_PAGE for item in items):
+        return []  # Ein Bereich ohne sichtbare Punkte erscheint nicht (Spec 5.4), auch nicht mit Übersicht.
+    return items
 
 
 # Umschalter
