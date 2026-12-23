@@ -1,0 +1,7 @@
+{% extends "email/base.html" %}
+{% block greeting %}{{ greeting }}{% endblock %}
+{% block content %}
+      <p style="margin:0 0 16px;font-size:16px;line-height:1.5;">deine Daten im Vereinsportal von {{ club.name }} wurden gelöscht, mit allem, was dazugehört. Grund: {{ reason }}.</p>
+      <p style="margin:0 0 16px;font-size:16px;line-height:1.5;">Dein Benutzer existiert damit nicht mehr; du kannst dich nicht mehr anmelden.</p>
+      <p style="margin:0;font-size:14px;color:#5c5c5c;line-height:1.5;">Fragen dazu beantwortet dir der Verein{% if club.contact_email %} (<a href="mailto:{{ club.contact_email }}" style="color:#1d4ed8;">{{ club.contact_email }}</a>){% endif %}.</p>
+{% endblock %}

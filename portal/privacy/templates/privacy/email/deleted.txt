@@ -1,0 +1,9 @@
+{% autoescape off %}{{ greeting }},
+
+deine Daten im Vereinsportal von {{ club.name }} wurden gelöscht, mit allem, was dazugehört. Grund: {{ reason }}.
+
+Dein Benutzer existiert damit nicht mehr; du kannst dich nicht mehr anmelden.
+
+Fragen dazu beantwortet dir der Verein{% if club.contact_email %} ({{ club.contact_email }}){% endif %}.
+{% include "email/_footer.txt" %}
+{% endautoescape %}
