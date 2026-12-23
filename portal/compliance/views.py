@@ -79,6 +79,11 @@ def _template(request: HttpRequest, pk: int) -> Template:
     return template
 
 
+def _template_url(request: HttpRequest, pk: int) -> str:
+    """Vorlage mit der Herkunft der Anfrage (``areas.keep_origin``), damit Weiterleitungen im Bereich bleiben."""
+    return areas.keep_origin(request, reverse("compliance_template", args=[pk]))
+
+
 def _version(template: Template, number: int) -> TemplateVersion:
     return get_object_or_404(template.versions, number=number)
 
@@ -147,7 +152,7 @@ def _form_page(
     if template is not None:
         confirm = request.GET.get("loeschen", "")
         context["confirm"] = int(confirm) if confirm.isascii() and confirm.isdigit() else None
-        context["url"] = reverse("compliance_template", args=[template.pk])
+        context["url"] = _template_url(request, template.pk)
         context["versions"] = versions
         if template.kind == Kind.CONSENT:
             context["audience_labels"] = ", ".join(Audience(value).label for value in template.audience)
@@ -170,7 +175,10 @@ def template_new(request: HttpRequest, scope: str) -> HttpResponse:
             form.add_error(None, str(problem))
         else:
             messages.success(request, f"Vorlage „{template}“ angelegt. Lege jetzt die erste Version an.")
-            return redirect("compliance_template", template.pk)
+            # Im Verein angelegt bleibt die Vorlage im Verein, auch wenn der Benutzer in ihrer Abteilung ein Amt hat.
+            club = areas.current_area(request).kind == "club"
+            url = reverse("compliance_template", args=[template.pk])
+            return redirect(url + (areas.origin_query(request) if club else ""))
     return _form_page(request, form, department, None)
 
 
@@ -187,7 +195,7 @@ def template_edit(request: HttpRequest, pk: int) -> HttpResponse:
             form.add_error(None, str(problem))
         else:
             messages.success(request, f"Vorlage „{form.cleaned_data['name']}“ gespeichert.")
-            return redirect("compliance_template", pk)
+            return redirect(_template_url(request, pk))
     return _form_page(request, form, template.department, template, versions)
 
 
@@ -201,7 +209,7 @@ def _version_page(
             "form": form,
             "template": template,
             "version": version,
-            "back": reverse("compliance_template", args=[template.pk]),
+            "back": _template_url(request, template.pk),
         },
     )
 
@@ -220,7 +228,7 @@ def version_new(request: HttpRequest, pk: int) -> HttpResponse:
         data = form.cleaned_data
         version = catalog.add_version(template, data["text"], data.get("content_changed", False), request.user)
         messages.success(request, f"Version {version.number} angelegt.")
-        return redirect("compliance_template", pk)
+        return redirect(_template_url(request, pk))
     return _version_page(request, form, template, None)
 
 
@@ -230,7 +238,7 @@ def version_edit(request: HttpRequest, pk: int, number: int) -> HttpResponse:
     version = _version(template, number)
     if catalog.has_answers(version):
         messages.error(request, "Auf diese Version wurde schon geantwortet. Lege stattdessen eine neue Version an.")
-        return redirect("compliance_template", pk)
+        return redirect(_template_url(request, pk))
     form = VersionForm(request.POST or None, initial={"text": version.text}, ask_change=False)
     if request.method == "POST" and form.is_valid():
         try:
@@ -239,7 +247,7 @@ def version_edit(request: HttpRequest, pk: int, number: int) -> HttpResponse:
             form.add_error(None, str(problem))
         else:
             messages.success(request, f"Version {number} gespeichert.")
-            return redirect("compliance_template", pk)
+            return redirect(_template_url(request, pk))
     return _version_page(request, form, template, version)
 
 
@@ -249,9 +257,9 @@ def version_delete(request: HttpRequest, pk: int, number: int) -> HttpResponse:
     """Version löschen; ohne Bestätigung (ohne JavaScript) zurück zur Seite mit offener Rückfrage."""
     template = _template(request, pk)
     version = _version(template, number)
-    url = reverse("compliance_template", args=[pk])
+    url = _template_url(request, pk)
     if not request.POST.get("confirmed"):
-        return redirect(f"{url}?loeschen={version.pk}")
+        return redirect(areas.with_query(url, f"loeschen={version.pk}"))
     try:
         catalog.delete_version(version, request.user)
     except catalog.CatalogError as problem:
@@ -386,13 +394,14 @@ def _overview_url(request: HttpRequest) -> str:
     return ""
 
 
-def _next_query(overview_url: str) -> str:
-    """Anhang, der den Zurück-Link über Erfassen und Löschen hinweg behält."""
-    return f"?next={quote(overview_url)}" if overview_url else ""
+def _next_query(request: HttpRequest, overview_url: str) -> str:
+    """Anhang, der den Zurück-Link und die Herkunft (``bereich``) über Erfassen und Löschen hinweg behält."""
+    return areas.keep_origin(request, f"?next={quote(overview_url)}" if overview_url else "")
 
 
-def _paper_url(template: Template, person: Person, overview_url: str) -> str:
-    return reverse("compliance_declaration_paper", args=[template.pk, person.pk]) + _next_query(overview_url)
+def _paper_url(request: HttpRequest, template: Template, person: Person, overview_url: str) -> str:
+    query = _next_query(request, overview_url)
+    return reverse("compliance_declaration_paper", args=[template.pk, person.pk]) + query
 
 
 @login_required
@@ -408,7 +417,7 @@ def declaration_paper(request: HttpRequest, template_pk: int, person_pk: int) ->
         raise Http404
     form = PaperForm(request.POST or None)
     overview_url = _overview_url(request)
-    paper_url = _paper_url(template, person, overview_url)
+    paper_url = _paper_url(request, template, person, overview_url)
     if request.method == "POST" and form.is_valid():
         try:
             declarations.record_paper(person, template, request.user, form.cleaned_data["given_on"])
@@ -430,7 +439,7 @@ def declaration_paper(request: HttpRequest, template_pk: int, person_pk: int) ->
             "back_to_person": people_rights.can_view_person(request.user, person),
             "overview_url": overview_url,
             "list_url": paper_url,
-            "query": _next_query(overview_url),
+            "query": _next_query(request, overview_url),
         },
     )
 
@@ -444,9 +453,9 @@ def declaration_delete(request: HttpRequest, pk: int) -> HttpResponse:
     if not rights.can_record(request.user, template, person):
         raise PermissionDenied
     overview_url = _overview_url(request)
-    url = _paper_url(template, person, overview_url)
+    url = _paper_url(request, template, person, overview_url)
     if not request.POST.get("confirmed"):
-        return redirect(f"{url}{'&' if overview_url else '?'}loeschen={row.pk}")
+        return redirect(areas.with_query(url, f"loeschen={row.pk}"))
     declarations.delete(row, request.user)
     messages.success(request, f"Erklärung „{template}“ für {person} gelöscht.")
     if declarations.entry_for(person, template) is None and not person.declarations.filter(version__template=template):
@@ -615,7 +624,7 @@ def consent_paper(request: HttpRequest, template_pk: int, person_pk: int) -> Htt
     if entry is not None or retired:
         form = ConsentPaperForm(request.POST or None, retired=retired)
     overview_url = _overview_url(request)
-    url = reverse("compliance_consent_paper", args=[template.pk, person.pk]) + _next_query(overview_url)
+    url = reverse("compliance_consent_paper", args=[template.pk, person.pk]) + _next_query(request, overview_url)
     if request.method == "POST":
         if form is None:
             raise Http404
@@ -687,7 +696,7 @@ def proof(request: HttpRequest, template_pk: int, person_pk: int) -> HttpRespons
         else:
             done = "erfasst" if recording else "eingereicht"
             messages.success(request, f"Nachweis „{template}“ für {person} {done}.")
-            return redirect("compliance_proof", template_pk, person_pk)
+            return redirect(areas.keep_origin(request, reverse("compliance_proof", args=[template_pk, person_pk])))
     own = declarations.can_answer(request.user, person)
     if not own:
         _assign_review(request, template, person)
@@ -866,13 +875,13 @@ def proof_accept(request: HttpRequest, pk: int) -> HttpResponse:
     if not form.is_valid():
         for problem in _accept_errors(form):
             messages.error(request, problem)
-        return redirect("compliance_proof_detail", pk)
+        return redirect(areas.keep_origin(request, reverse("compliance_proof_detail", args=[pk])))
     data = form.cleaned_data
     try:
         proofs.accept(row, request.user, seen_on=data.get("seen_on"), no_entry=bool(data.get("no_entry")))
     except proofs.ProofError as problem:
         messages.error(request, str(problem))
-        return redirect("compliance_proof_detail", pk)
+        return redirect(areas.keep_origin(request, reverse("compliance_proof_detail", args=[pk])))
     if row.status == ProofStatus.ACCEPTED:
         verb = "bestätigt" if police else "angenommen"
         messages.success(request, f"Nachweis „{row.version.template}“ von {row.person} {verb}.")
@@ -896,11 +905,11 @@ def proof_reject(request: HttpRequest, pk: int) -> HttpResponse:
             form = RejectForm(request.POST)
             if not form.is_valid():
                 messages.error(request, "Gib eine Begründung an.")
-                return redirect("compliance_proof_detail", pk)
+                return redirect(areas.keep_origin(request, reverse("compliance_proof_detail", args=[pk])))
             proofs.reject(row, request.user, form.cleaned_data["reason"])
             messages.success(request, f"Nachweis „{template}“ von {person} abgelehnt.")
     except proofs.ProofError as problem:
         messages.error(request, str(problem))
-        return redirect("compliance_proof_detail", pk)
+        return redirect(areas.keep_origin(request, reverse("compliance_proof_detail", args=[pk])))
     _assign_review(request, template, person)
     return redirect(_review_url(request))

@@ -2,7 +2,7 @@
 {% load help static %}
 {% block title %}{% if is_new %}Zeitplan anlegen{% else %}Zeitplan bearbeiten{% endif %}{% endblock %}
 {% block width %}narrow{% endblock %}
-{% block back_url %}{% url 'event_detail' event.pk %}{% endblock %}
+{% block back_url %}{% url 'event_detail' event.pk %}{{ area_origin }}{% endblock %}
 {% block back_label %}{{ event.title }}{% endblock %}
 {% block heading %}{% if is_new %}Zeitplan anlegen{% else %}Zeitplan bearbeiten{% endif %}{% endblock %}
 {% block heading_extra %}{% help_link "veranstaltungen" %}{% endblock %}
@@ -22,7 +22,7 @@
       {% if form.closures %}{{ form.closures.as_field_group }}{% endif %}
     </div>
     <div class="flex flex-wrap gap-2"><button type="submit" class="btn btn-primary">{% if is_new %}Anlegen{% else %}Speichern{% endif %}</button>
-      <a class="btn" href="{% url 'event_detail' event.pk %}">Abbrechen</a></div>
+      <a class="btn" href="{% url 'event_detail' event.pk %}{{ area_origin }}">Abbrechen</a></div>
   </form>
 </div></div>
 {% endblock %}

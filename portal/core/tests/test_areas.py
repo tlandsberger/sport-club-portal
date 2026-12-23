@@ -398,3 +398,20 @@ def test_assign_area_strict_with_more_does_not_loop(users, turnen, athletics):
 
     assert assign(f"?bereich={athletics.pk}") == f"/x/?bereich={turnen.pk}"
     assert assign(f"?bereich={turnen.pk}") is None
+
+
+def test_offices_loaded_once_per_request(users, turnen, client_for, monkeypatch):
+    """Bereiche, Menü und Umschalter einer Seite laden die Ämter (``people.rights.offices``) nur einmal."""
+    calls: list[object] = []
+    original = rights.offices
+
+    def counting(user):
+        calls.append(user)
+        return original(user)
+
+    monkeypatch.setattr(rights, "offices", counting)
+    assign_role(users["club_head"].person, RoleKind.DEPARTMENT_HEAD, turnen, by=None)
+    client = client_for("club_head")
+    page = client.get(reverse("event_list", args=["verein"]))
+    assert page.status_code == 200 and page.context["area_switcher"] and page.context["area_menu"]
+    assert len(calls) == 1

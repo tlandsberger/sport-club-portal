@@ -334,7 +334,7 @@ def _claim_page(
             "nobody_can_approve": nobody,
             "return_form": return_form or ReturnForm(),
             "confirm_return": confirm,
-            "back_url": reverse("billing_review", args=[organizers.scope_of(claim.department), f"{claim.month:%Y-%m}"])
+            "back_url": areas.area_url(request, "billing_review", claim.department, f"{claim.month:%Y-%m}")
             if can_review
             else reverse("my_claims"),
             "back_label": "Prüfansicht" if can_review else "Meine Abrechnung",
@@ -370,7 +370,7 @@ def claim_approve(request: HttpRequest, pk: int) -> HttpResponse:
             request,
             f"Abrechnung von {claim.person.display_name} für {dateformat.format(claim.month, 'F Y')} freigegeben.",
         )
-    return redirect(_next_or(request, reverse("billing_claim", args=[claim.pk])))
+    return redirect(_next_or(request, areas.keep_origin(request, reverse("billing_claim", args=[claim.pk]))))
 
 
 @login_required
@@ -394,7 +394,7 @@ def claim_return(request: HttpRequest, pk: int) -> HttpResponse:
             request,
             f"Abrechnung von {claim.person.display_name} für {dateformat.format(claim.month, 'F Y')} zurückgegeben.",
         )
-    return redirect("billing_claim", claim.pk)
+    return redirect(areas.keep_origin(request, reverse("billing_claim", args=[claim.pk])))
 
 
 # Downloads

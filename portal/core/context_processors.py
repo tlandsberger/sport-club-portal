@@ -31,7 +31,9 @@ def portal(request: HttpRequest) -> dict[str, Any]:
         "portal_version_url": version_url(settings.VERSION),
         "areas": SimpleLazyObject(lambda: areas.request_areas(request)),
         "current_area": SimpleLazyObject(lambda: areas.current_area(request)),
-        "area_menu": SimpleLazyObject(lambda: areas.menu(areas.current_area(request), user)),
+        "area_menu": SimpleLazyObject(
+            lambda: areas.menu(areas.current_area(request), user, areas.request_viewer(request))
+        ),
         "area_switcher": SimpleLazyObject(lambda: areas.switcher(request)),
         "area_origin": SimpleLazyObject(lambda: areas.origin_query(request)),
     }

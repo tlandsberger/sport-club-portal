@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 from django import template
+from django.urls import reverse
 
 from portal.club.models import Club, Department
 from portal.core import areas
@@ -36,3 +37,10 @@ def area_url(context: template.Context, url_name: str, department: Department | 
 def organizer_label(department: Department | None) -> str:
     """Etikett eines Veranstalters in Listen des Vereins: „Verein“ bzw. der Name der Abteilung."""
     return areas.organizer_label(department)
+
+
+@register.simple_tag(takes_context=True)
+def origin_url(context: template.Context, url_name: str, *args: Any) -> str:
+    """Wie ``{% url %}``, mit der Herkunft ``?bereich=…`` des aktuellen Bereichs (``areas.origin_query``); für Links
+    auf Seiten ohne Segment, die ``{% url … as name %}`` brauchen."""
+    return reverse(url_name, args=args) + areas.origin_query(context["request"])

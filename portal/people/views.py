@@ -136,7 +136,11 @@ def person_list(request: HttpRequest, scope: str) -> HttpResponse:
         if not rights.is_club_manager(request.user):
             raise Http404
         return _person_list(request, club=True)
-    department = rights.managed_departments(request.user).filter(pk=int(scope) if scope.isdigit() else 0).first()
+    department = (
+        rights.managed_departments(request.user)
+        .filter(pk=int(scope) if scope.isascii() and scope.isdigit() else 0)
+        .first()
+    )
     if department is None:
         raise Http404
     return _person_list(request, department=department)
@@ -190,11 +194,13 @@ def _person_list(request: HttpRequest, *, club: bool = False, department: Depart
     department_filter = areas.department_filter(request, [None, *choices]) if club and multi else None
     if department_filter is not None:
         if department_filter.selected == areas.CLUB_SCOPE:
-            persons = persons.exclude(pk__in=services.active_members(clubwide=False))
+            # „Verein“: ohne Mitgliedschaft in einer aktiven Abteilung (Ruling R9), deaktivierte zählen nicht
+            open_ids = [item.pk for item in choices]
+            persons = persons.exclude(pk__in=services.active_members(clubwide=False, departments=open_ids))
         elif (selected := department_filter.department) is not None:
             persons = persons.filter(pk__in=rights.department_persons(selected).values("pk"))
-    elif multi and request.GET.get("abteilung", "").isdigit():
-        selected = choices.filter(pk=request.GET["abteilung"]).first()
+    elif multi and (wanted := request.GET.get("abteilung", "")).isascii() and wanted.isdigit():
+        selected = choices.filter(pk=int(wanted)).first()
         if selected is not None:
             persons = persons.filter(pk__in=rights.department_persons(selected).values("pk"))
     persons = persons.distinct().order_by("last_name", "first_name", "pk")
@@ -765,7 +771,7 @@ def department_fields_sort(request: HttpRequest, pk: int) -> HttpResponse:
         "position",
         "people:department_fields",
         queryset=department.fields.all(),
-        url_args=(department.pk,),
+        back_url=areas.keep_origin(request, reverse("people:department_fields", args=[department.pk])),
     )
 
 
@@ -777,8 +783,8 @@ def field_create(request: HttpRequest, pk: int) -> HttpResponse:
         field = fields.create_field(department, form.cleaned_data, request.user)  # type: ignore[arg-type]
         messages.success(request, f"Feld „{field.label}“ angelegt.")
         if field.type in (FieldType.CHOICE, FieldType.MULTI_CHOICE):
-            return redirect("people:field_options", department.pk, field.pk)
-        return redirect("people:department_fields", department.pk)
+            return redirect(areas.keep_origin(request, reverse("people:field_options", args=[department.pk, field.pk])))
+        return redirect(areas.keep_origin(request, reverse("people:department_fields", args=[department.pk])))
     return render(request, "people/field_form.html", {"department": department, "form": form, "field": None})
 
 
@@ -794,7 +800,7 @@ def field_edit(request: HttpRequest, pk: int, field_pk: int) -> HttpResponse:
     if request.method == "POST" and form.is_valid():
         fields.update_field(field, form.cleaned_data, request.user)  # type: ignore[arg-type]
         messages.success(request, f"Feld „{field.label}“ gespeichert.")
-        return redirect("people:department_fields", department.pk)
+        return redirect(areas.keep_origin(request, reverse("people:department_fields", args=[department.pk])))
     return render(request, "people/field_form.html", {"department": department, "form": form, "field": field})
 
 
@@ -804,7 +810,7 @@ def field_toggle(request: HttpRequest, pk: int, field_pk: int) -> HttpResponse:
     department, field = _field(request, pk, field_pk)
     fields.set_field_active(field, not field.is_active, request.user)  # type: ignore[arg-type]
     messages.success(request, f"Feld „{field.label}“ {'aktiviert' if field.is_active else 'deaktiviert'}.")
-    return redirect("people:department_fields", department.pk)
+    return redirect(areas.keep_origin(request, reverse("people:department_fields", args=[department.pk])))
 
 
 @login_required
@@ -818,7 +824,7 @@ def field_options(request: HttpRequest, pk: int, field_pk: int) -> HttpResponse:
             _form_errors(form, error)
         else:
             messages.success(request, f"Auswahlwert „{option.label}“ angelegt.")
-            return redirect("people:field_options", department.pk, field.pk)
+            return redirect(areas.keep_origin(request, reverse("people:field_options", args=[department.pk, field.pk])))
     confirm = request.GET.get("loeschen", "")
     return render(
         request,
@@ -828,7 +834,7 @@ def field_options(request: HttpRequest, pk: int, field_pk: int) -> HttpResponse:
             "field": field,
             "form": form,
             "options": field.options.all(),
-            "confirm": int(confirm) if confirm.isdigit() else None,
+            "confirm": int(confirm) if confirm.isascii() and confirm.isdigit() else None,
         },
     )
 
@@ -848,16 +854,19 @@ def option_rename(request: HttpRequest, pk: int, field_pk: int, option_pk: int) 
         messages.error(request, " ".join(error.messages))
     else:
         messages.success(request, "Auswahlwert umbenannt.")
-    return redirect(reverse("people:field_options", args=[department.pk, field_pk]) + f"#sort-{option.pk}")
+    return redirect(
+        areas.keep_origin(request, reverse("people:field_options", args=[department.pk, field_pk]))
+        + f"#sort-{option.pk}"
+    )
 
 
 @require_POST
 @login_required
 def option_delete(request: HttpRequest, pk: int, field_pk: int, option_pk: int) -> HttpResponse:
     department, option = _option(request, pk, field_pk, option_pk)
-    url = reverse("people:field_options", args=[department.pk, field_pk])
+    url = areas.keep_origin(request, reverse("people:field_options", args=[department.pk, field_pk]))
     if not request.POST.get("confirmed"):
-        return redirect(f"{url}?loeschen={option.pk}#sort-{option.pk}")
+        return redirect(f"{areas.with_query(url, f'loeschen={option.pk}')}#sort-{option.pk}")
     label = option.label
     fields.delete_option(option, request.user)  # type: ignore[arg-type]
     messages.success(request, f"Auswahlwert „{label}“ gelöscht.")
@@ -874,7 +883,7 @@ def field_options_sort(request: HttpRequest, pk: int, field_pk: int) -> HttpResp
         "position",
         "people:field_options",
         queryset=field.options.all(),
-        url_args=(department.pk, field.pk),
+        back_url=areas.keep_origin(request, reverse("people:field_options", args=[department.pk, field.pk])),
     )
 
 

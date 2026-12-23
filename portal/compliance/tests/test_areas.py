@@ -103,3 +103,46 @@ def test_template_page_with_foreign_origin_moves_to_its_area(turnen, athletics):
     assert client.get(url, {"bereich": athletics.pk}).url == f"{url}?bereich={turnen.pk}"
     page = client.get(url, {"bereich": turnen.pk})
     assert page.status_code == 200 and page.context["current_area"].department == turnen
+
+
+def test_club_area_kept_for_personal_union(turnen, pending):
+    """Vereinsleiter, der zugleich Abteilungsleiter in Turnen ist: Aus dem Verein (Filter Turnen) bleiben Vorlage,
+    Erfassen auf Papier, Nachweis und ihre Weiterleitungen im Verein (Herkunft ``bereich``)."""
+    from django.utils import timezone
+
+    from .test_declarations import template as declaration_template
+
+    user = with_role(RoleKind.CLUB_HEAD, first="Vera")
+    f.role(user.person, RoleKind.DEPARTMENT_HEAD, turnen)
+    client = f.client_of(user)
+    origin = "?bereich=verein"
+    made = pending["turnen"].version.template
+    url = reverse("compliance_template", args=[made.pk])
+    listing = client.get(reverse("compliance_templates", args=["verein"]), {"abteilung": turnen.pk})
+    assert f'href="{url}{origin}"' in listing.content.decode()
+    page = client.get(url + origin)
+    assert page.context["current_area"].kind == "club"
+    assert f'href="{reverse("compliance_version_new", args=[made.pk])}{origin}"' in page.content.decode()
+    response = client.post(reverse("compliance_version_new", args=[made.pk]) + origin, {"text": "Neu"})
+    assert response.url == url + origin
+    assert client.get(response.url).context["current_area"].kind == "club"
+    # Angelegt im Verein mit Filter: weiter im Verein
+    new = reverse("compliance_template_new", args=["verein"]) + f"?abteilung={turnen.pk}"
+    data = {"kind": "declaration", "name": "Kodex", "cycle": "once", "reminder_days": "30", "is_active": "on"}
+    response = client.post(new, data)
+    assert response.status_code == 302 and response.url.endswith(origin)
+    # Übersicht → Erfassen auf Papier → Speichern bleibt im Verein
+    declaration = declaration_template(turnen)
+    person = pending["turnen"].person
+    overview = reverse("compliance_overview", args=["verein"])
+    content = client.get(overview, {"abteilung": turnen.pk}).content.decode()
+    paper = reverse("compliance_declaration_paper", args=[declaration.pk, person.pk])
+    assert f'href="{paper}{origin}&amp;next=' in content
+    assert f'href="{detail(pending["turnen"])}{origin}"' in content
+    paper_page = client.get(paper + origin)
+    assert paper_page.context["current_area"].kind == "club"
+    posted = client.post(paper + origin, {"given_on": timezone.localdate().isoformat()})
+    assert posted.url == paper + origin
+    # Nachweis prüfen: Weiterleitung bei Fehlern zurück zum Nachweis im Verein
+    reject = reverse("compliance_proof_reject", args=[pending["turnen"].pk]) + origin
+    assert client.post(reject, {"reason": ""}).url == detail(pending["turnen"]) + origin

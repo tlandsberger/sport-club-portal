@@ -2,7 +2,7 @@
 {% load events help %}
 {% block title %}Teilnehmer – {{ event.title }} am {{ occurrence.starts_at|date:"d.m.Y" }}{% endblock %}
 {% block width %}wide{% endblock %}
-{% block back_url %}{% url 'occurrence_detail' occurrence.pk %}{% endblock %}
+{% block back_url %}{% url 'occurrence_detail' occurrence.pk %}{{ area_origin }}{% endblock %}
 {% block back_label %}{{ event.title }}{% endblock %}
 {% block heading %}Teilnehmer{% endblock %}
 {% block heading_extra %}{% help_link "uebungsleiter" %}{% endblock %}

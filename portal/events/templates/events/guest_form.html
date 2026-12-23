@@ -2,7 +2,7 @@
 {% load events help %}
 {% block title %}{% if is_new %}Gast eintragen{% else %}Gast {{ person.display_name }}{% endif %} – {{ event.title }}{% endblock %}
 {% block width %}narrow{% endblock %}
-{% block back_url %}{% if is_new %}{% url 'occurrence_detail' occurrence.pk %}{% else %}{% url 'occurrence_participants' occurrence.pk %}{% endif %}{% endblock %}
+{% block back_url %}{% if is_new %}{% url 'occurrence_detail' occurrence.pk %}{{ area_origin }}{% else %}{% url 'occurrence_participants' occurrence.pk %}{{ area_origin }}{% endif %}{% endblock %}
 {% block back_label %}{% if is_new %}{{ event.title }}{% else %}Teilnehmer{% endif %}{% endblock %}
 {% block heading %}{% if is_new %}Gast eintragen{% else %}Daten des Gastes{% endif %}{% endblock %}
 {% block heading_extra %}<span class="badge badge-ghost">Gast</span>{% help_link "uebungsleiter" %}{% endblock %}
@@ -32,7 +32,7 @@
     {% endif %}
     {% if form.consent %}{{ form.consent.as_field_group }}{% endif %}
     <div class="flex flex-wrap gap-2"><button type="submit" class="btn btn-primary">{% if is_new %}Eintragen{% else %}Speichern{% endif %}</button>
-      <a class="btn" href="{% if is_new %}{% url 'occurrence_detail' occurrence.pk %}{% else %}{% url 'occurrence_participants' occurrence.pk %}{% endif %}">Abbrechen</a></div>
+      <a class="btn" href="{% if is_new %}{% url 'occurrence_detail' occurrence.pk %}{{ area_origin }}{% else %}{% url 'occurrence_participants' occurrence.pk %}{{ area_origin }}{% endif %}">Abbrechen</a></div>
   </form>
 </div></div>
 {% endblock %}

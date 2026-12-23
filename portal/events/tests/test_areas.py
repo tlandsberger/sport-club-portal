@@ -199,3 +199,90 @@ def test_club_filter_kept_after_sorting_and_on_trainer_page(users, turnen, clien
     schedule = event.schedules.first()
     page = client.get(reverse("schedule_trainers", args=[event.pk, schedule.pk])).content.decode()
     assert f'href="{reverse("event_functions", args=["verein"])}?abteilung={turnen.pk}"' in page
+
+
+def test_club_area_kept_on_event_pages_for_personal_union(users, turnen, client_for):
+    """Vereinsleiter, der zugleich Abteilungsleiter in Turnen ist: Aus Verein · Veranstaltungen (Filter Turnen) über
+    die Veranstaltung, „Bearbeiten“, Speichern und zurück bleibt er im Verein (Herkunft ``bereich`` in Folge-Links,
+    Formular-Zielen und Weiterleitungen)."""
+    assign_role(users["club_head"].person, RoleKind.DEPARTMENT_HEAD, turnen, by=None)
+    client = client_for("club_head")
+    event = create(turnen, mode="weekly", title="Turnstunde")
+    schedule = event.schedules.first()
+    origin = "?bereich=verein"
+    detail = reverse("event_detail", args=[event.pk]) + origin
+    listing = client.get(reverse("event_list", args=["verein"]), {"abteilung": turnen.pk})
+    assert f'href="{detail}"' in listing.text
+    page = client.get(detail)
+    assert page.context["current_area"].kind == "club"
+    for name, args in (
+        ("event_edit", [event.pk]),
+        ("occurrence_create", [event.pk]),
+        ("schedule_create", [event.pk]),
+        ("schedule_edit", [event.pk, schedule.pk]),
+        ("schedule_trainers", [event.pk, schedule.pk]),
+        ("event_questions", [event.pk]),
+        ("event_cancel_range", [event.pk]),
+        ("event_export", [event.pk]),
+        ("target_group_create", [event.pk]),
+        ("attachment_create", [event.pk]),
+    ):
+        assert f'href="{reverse(name, args=args)}{origin}"' in page.text, name
+    for name in ("event_delete", "schedule_delete"):
+        args = [event.pk] if name == "event_delete" else [event.pk, schedule.pk]
+        assert f'action="{reverse(name, args=args)}{origin}"' in page.text, name
+    # Zurück-Links der Unterseiten führen zur Veranstaltung im Verein
+    for name, args in (
+        ("event_edit", [event.pk]),
+        ("schedule_create", [event.pk]),
+        ("schedule_trainers", [event.pk, schedule.pk]),
+        ("event_export", [event.pk]),
+        ("attachment_create", [event.pk]),
+        ("event_questions", [event.pk]),
+        ("event_cancel_range", [event.pk]),
+        ("target_group_create", [event.pk]),
+    ):
+        sub = client.get(reverse(name, args=args) + origin)
+        assert sub.context["current_area"].kind == "club", name
+        assert f'href="{detail}"' in sub.text, name
+    # Bearbeiten → Speichern → zurück: weiter im Verein
+    response = client.post(reverse("event_edit", args=[event.pk]) + origin, {"title": "Neu", "target_mode": "required"})
+    assert response.url == detail
+    back = client.get(response.url)
+    assert back.context["current_area"].kind == "club"
+    assert f'href="{reverse("event_list", args=["verein"])}?abteilung={turnen.pk}"' in back.text
+    # Weitere Weiterleitungen zur Veranstaltung behalten die Herkunft
+    cancel = {"first": "2030-01-01", "last": "2030-01-02"}
+    assert client.post(reverse("event_cancel_range", args=[event.pk]) + origin, cancel).url == detail
+    trainers = reverse("schedule_trainers", args=[event.pk, schedule.pk])
+    from portal.events.models import EventFunction
+
+    function = EventFunction.objects.create(department=turnen, name="Trainer")
+    data = {"person": users["club_head"].person.pk, "function": function.pk}
+    assert client.post(trainers + origin, data).url == trainers + origin
+    delete = reverse("schedule_delete", args=[event.pk, schedule.pk]) + origin
+    assert client.post(delete).url == f"{detail}&loeschen={schedule.pk}"
+    assert client.post(delete, {"confirmed": "1"}).url == detail
+    # Ohne Herkunft wie bisher (Bereich des Veranstalters)
+    plain = reverse("event_detail", args=[event.pk])
+    assert client.post(reverse("event_edit", args=[event.pk]), {"title": "X", "target_mode": "required"}).url == plain
+    assert client.get(plain).context["current_area"].department == turnen
+
+
+def test_non_ascii_digits_in_parameters_are_harmless(users, turnen, client_for):
+    """Unicode-Ziffern („²“) in ``loeschen`` oder beim Sortieren ohne JavaScript: ignoriert bzw. 404 statt
+    Fehler 500."""
+    from portal.events.models import EventFunction
+
+    event = create(turnen, title="Turnstunde")
+    client = client_for("turnen_head")
+    for url in (reverse("event_detail", args=[event.pk]), reverse("event_questions", args=[event.pk])):
+        assert client.get(url, {"loeschen": "²"}).status_code == 200, url
+    admin = client_for("turnen_admin")
+    assert admin.get(reverse("event_types", args=[turnen.pk]), {"loeschen": "²"}).status_code == 200
+    EventFunction.objects.create(department=turnen, name="Trainer")
+    sort = reverse("event_function_sort", args=[turnen.pk])
+    assert admin.post(sort, {"down": "²"}).status_code == 404
+    assert admin.post(sort, {"order": ["²"]}).status_code == 204
+    apply = reverse("target_group_apply_template", args=[event.pk])
+    assert client.post(apply, {"template": "²"}).status_code == 404

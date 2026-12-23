@@ -2,7 +2,7 @@
 {% load help navigation %}
 {% block title %}Fest eingeteilt – {{ event.title }}{% endblock %}
 {% block width %}narrow{% endblock %}
-{% block back_url %}{% url 'event_detail' event.pk %}{% endblock %}
+{% block back_url %}{% url 'event_detail' event.pk %}{{ area_origin }}{% endblock %}
 {% block back_label %}{{ event.title }}{% endblock %}
 {% block heading %}Fest eingeteilte Übungsleiter{% endblock %}
 {% block heading_extra %}{% help_link "veranstaltungen" %}{% endblock %}

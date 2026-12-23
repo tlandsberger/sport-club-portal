@@ -62,8 +62,9 @@ def test_overview_consent_counts_and_rights(users, turnen):
         response = f.client_of(users[name]).get(url(turnen), follow=True)
         content = response.content.decode()
         back = url(turnen) if name.startswith("turnen") else f"{url()}%3Fabteilung%3D{turnen.pk}"
+        origin = turnen.pk if name.startswith("turnen") else "verein"
         assert made.name in content and f"{today} im Portal" in content
-        assert f'href="{paper(made, yes)}?next={back}"' in content
+        assert f'href="{paper(made, yes)}?bereich={origin}&amp;next={back}"' in content
     for name in ("trainer", "parent"):
         assert f.client_of(users[name]).get(url(turnen)).status_code in (403, 404)
     assert f.client_of(users["trainer"]).get(url(turnen)).status_code == 403
@@ -149,7 +150,10 @@ def test_inactive_template_shows_only_standing_consents(users, turnen):
     assert not row.persons and numbers(row) == (0, 0, 0)
     content = f.client_of(users["turnen_head"]).get(url(turnen)).content.decode()
     assert "Nicht mehr abgefragt" in content and "Unbenutzt" not in content
-    assert f'href="{paper(made, yes)}?next={url(turnen)}"' in content and paper(made, no) not in content
+    assert (
+        f'href="{paper(made, yes)}?bereich={turnen.pk}&amp;next={url(turnen)}"' in content
+        and paper(made, no) not in content
+    )
     assert f.client_of(users["turnen_head"]).get(paper(made, yes)).status_code == 200
 
 

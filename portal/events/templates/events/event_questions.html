@@ -1,11 +1,11 @@
 {% extends "layouts/page.html" %}
-{% load events help %}
+{% load events help navigation %}
 {% block title %}Angaben bei der Anmeldung – {{ event.title }}{% endblock %}
-{% block back_url %}{% url 'event_detail' event.pk %}{% endblock %}
+{% block back_url %}{% url 'event_detail' event.pk %}{{ area_origin }}{% endblock %}
 {% block back_label %}{{ event.title }}{% endblock %}
 {% block heading %}Angaben bei der Anmeldung{% endblock %}
 {% block heading_extra %}{% help_link "veranstaltungen" %}{% endblock %}
-{% block primary %}<a class="btn btn-primary" href="{% url 'event_question_create' event.pk %}"><i class="bi bi-plus-lg" aria-hidden="true"></i> Frage anlegen</a>{% endblock %}
+{% block primary %}<a class="btn btn-primary" href="{% url 'event_question_create' event.pk %}{{ area_origin }}"><i class="bi bi-plus-lg" aria-hidden="true"></i> Frage anlegen</a>{% endblock %}
 {% block intro %}{{ event.title }} · Was die Veranstaltung bei der Anmeldung erhebt. Ohne Auswahl wird nichts abgefragt.{% endblock %}
 {% block page %}
 <div class="flex flex-col gap-6">
@@ -28,19 +28,19 @@
   <h2 class="card-title" id="h-fragen">Eigene Fragen</h2>
   <p class="text-sm text-base-content/70">Die Antworten stehen nur an der Anmeldung, nicht im Profil. Änderungen gelten nur für neue Antworten.</p>
   {% if questions %}
-  {% url 'event_question_sort' event.pk as sort_url %}{% url 'event_questions' event.pk as list_url %}
+  {% origin_url 'event_question_sort' event.pk as sort_url %}{% origin_url 'event_questions' event.pk as list_url %}
   <form id="reihenfolge" method="post" action="{{ sort_url }}" hidden>{% csrf_token %}</form>
   <ul class="list" data-sortable-url="{{ sort_url }}">
     {% for question in questions %}
     <li class="list-row items-center px-0" id="sort-{{ question.pk }}">
       {% include "partials/sort_buttons.html" with pk=question.pk name=question.label %}
       <div class="list-col-grow">
-        <a class="link link-hover font-semibold" href="{% url 'event_question_edit' event.pk question.pk %}">{{ question.label }}</a>
+        <a class="link link-hover font-semibold" href="{% url 'event_question_edit' event.pk question.pk %}{{ area_origin }}">{{ question.label }}</a>
         <span class="badge badge-ghost badge-sm">{{ question.get_type_display }}</span>
         {% if question.required %}<span class="badge badge-ghost badge-sm">Pflichtangabe</span>{% endif %}
         {% if question.options %}<div class="text-sm text-base-content/70">{{ question.options|join:", " }}</div>{% endif %}
       </div>
-      {% url 'event_question_delete' event.pk question.pk as delete_url %}
+      {% origin_url 'event_question_delete' event.pk question.pk as delete_url %}
       {% include "partials/row_delete.html" with pk=question.pk name=question.label kind="Frage" url=delete_url list_url=list_url confirm=confirm blocked="" %}
     </li>
     {% endfor %}

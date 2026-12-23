@@ -17,14 +17,14 @@
       {% if can_manage %}{% include "partials/sort_buttons.html" with pk=department.pk name=department.name %}{% endif %}
       <div class="list-col-grow">
         {% if can_manage %}<a class="link link-hover font-semibold" href="{% url 'club_department_edit' department.pk %}">{{ department.name }}</a>
-        {% elif department.pk in configurable %}<a class="link link-hover font-semibold" href="{% url 'club_department_branding' department.pk %}">{{ department.name }}</a>
+        {% elif department.pk in configurable %}<a class="link link-hover font-semibold" href="{% url 'club_department_branding' department.pk %}{{ area_origin }}">{{ department.name }}</a>
         {% else %}<span class="font-semibold">{{ department.name }}</span>{% endif %}
         {% if not department.is_active %}<span class="badge badge-ghost badge-sm">inaktiv</span>{% endif %}
         {% if department.short_name %}<div class="text-sm text-base-content/70">{{ department.short_name }}</div>{% endif %}
       </div>
       {% if department.pk in configurable %}
-      <a class="btn btn-ghost btn-sm" href="{% url 'club_department_branding' department.pk %}"><i class="bi bi-palette" aria-hidden="true"></i> Erscheinungsbild</a>
-      <a class="btn btn-ghost btn-sm" href="{% url 'people:department_fields' department.pk %}"><i class="bi bi-ui-checks" aria-hidden="true"></i> Eigene Felder</a>
+      <a class="btn btn-ghost btn-sm" href="{% url 'club_department_branding' department.pk %}{{ area_origin }}"><i class="bi bi-palette" aria-hidden="true"></i> Erscheinungsbild</a>
+      <a class="btn btn-ghost btn-sm" href="{% url 'people:department_fields' department.pk %}{{ area_origin }}"><i class="bi bi-ui-checks" aria-hidden="true"></i> Eigene Felder</a>
       {% endif %}
     </li>
     {% endfor %}

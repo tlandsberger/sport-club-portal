@@ -58,13 +58,13 @@
             </div>
             {% if line.may_record %}
             {% if row.template.kind == "consent" %}
-            <a class="btn btn-sm" href="{% url 'compliance_consent_paper' row.template.pk entry.person.pk %}?next={{ request.get_full_path|urlencode }}">Auf Papier erfassen<span class="sr-only">: {{ row.template.name }} ({{ entry.person.display_name }})</span></a>
+            <a class="btn btn-sm" href="{% url 'compliance_consent_paper' row.template.pk entry.person.pk %}{{ area_origin }}{% if area_origin %}&amp;{% else %}?{% endif %}next={{ request.get_full_path|urlencode }}">Auf Papier erfassen<span class="sr-only">: {{ row.template.name }} ({{ entry.person.display_name }})</span></a>
             {% elif row.template.kind == "declaration" %}
-            <a class="btn btn-sm" href="{% url 'compliance_declaration_paper' row.template.pk entry.person.pk %}?next={{ request.get_full_path|urlencode }}">{% if entry.state == "valid" %}Einträge ansehen{% else %}Auf Papier erfassen{% endif %}<span class="sr-only">: {{ row.template.name }} ({{ entry.person.display_name }})</span></a>
+            <a class="btn btn-sm" href="{% url 'compliance_declaration_paper' row.template.pk entry.person.pk %}{{ area_origin }}{% if area_origin %}&amp;{% else %}?{% endif %}next={{ request.get_full_path|urlencode }}">{% if entry.state == "valid" %}Einträge ansehen{% else %}Auf Papier erfassen{% endif %}<span class="sr-only">: {{ row.template.name }} ({{ entry.person.display_name }})</span></a>
             {% elif entry.state == "pending" %}
-            <a class="btn btn-sm" href="{% url 'compliance_proof_detail' entry.answer.pk %}">Prüfen<span class="sr-only">: {{ row.template.name }} ({{ entry.person.display_name }})</span></a>
+            <a class="btn btn-sm" href="{% url 'compliance_proof_detail' entry.answer.pk %}{{ area_origin }}">Prüfen<span class="sr-only">: {{ row.template.name }} ({{ entry.person.display_name }})</span></a>
             {% else %}
-            <a class="btn btn-sm" href="{% url 'compliance_proof' row.template.pk entry.person.pk %}">Nachweis erfassen<span class="sr-only">: {{ row.template.name }} ({{ entry.person.display_name }})</span></a>
+            <a class="btn btn-sm" href="{% url 'compliance_proof' row.template.pk entry.person.pk %}{{ area_origin }}">Nachweis erfassen<span class="sr-only">: {{ row.template.name }} ({{ entry.person.display_name }})</span></a>
             {% endif %}
             {% endif %}
           </li>
@@ -89,7 +89,7 @@
               {% include "compliance/_consent_state.html" with state=line.label %}
               <div class="text-sm text-base-content/70">{{ line.record.recorded_at|date:"d.m.Y" }} {{ line.record.get_channel_display }}</div>
             </div>
-            <a class="btn btn-sm" href="{% url 'compliance_consent_paper' row.template.pk line.entry.person.pk %}?next={{ request.get_full_path|urlencode }}">Widerruf erfassen<span class="sr-only">: {{ row.template.name }} ({{ line.entry.person.display_name }})</span></a>
+            <a class="btn btn-sm" href="{% url 'compliance_consent_paper' row.template.pk line.entry.person.pk %}{{ area_origin }}{% if area_origin %}&amp;{% else %}?{% endif %}next={{ request.get_full_path|urlencode }}">Widerruf erfassen<span class="sr-only">: {{ row.template.name }} ({{ line.entry.person.display_name }})</span></a>
           </li>
           {% endfor %}
         </ul>

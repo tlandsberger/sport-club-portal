@@ -21,7 +21,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from portal.accounts.permissions import reauthenticated_required, rights_required
-from portal.core import audit, ordering
+from portal.core import areas, audit, ordering
 from portal.core.models import Area
 from portal.people import rights
 
@@ -85,7 +85,7 @@ def logo(request: HttpRequest, scope: str, variant: str) -> FileResponse:
     owner: Branding
     if scope == "verein":
         owner = Club.load()
-    elif scope.isdigit():
+    elif scope.isascii() and scope.isdigit():
         owner = get_object_or_404(Department, pk=int(scope))
     else:
         raise Http404
@@ -390,7 +390,7 @@ def department_branding(request: HttpRequest, pk: int) -> HttpResponse:
                 Area.CLUB, "department_branding", f"Erscheinungsbild von {department} geändert", actor=request.user
             )
         messages.success(request, "Erscheinungsbild gespeichert.")
-        return redirect("club_department_branding", department.pk)
+        return redirect(areas.keep_origin(request, reverse("club_department_branding", args=[department.pk])))
     department.refresh_from_db()
     return render(
         request,
@@ -424,7 +424,8 @@ def pictograms(request: HttpRequest) -> HttpResponse:
         (pictogram, branding.pictogram_url(pictogram, club.branding_version), _usage_warning(pictogram, club))
         for pictogram in Pictogram.objects.prefetch_related("departments")
     ]
-    confirm = int(request.GET["loeschen"]) if request.GET.get("loeschen", "").isdigit() else None
+    wanted = request.GET.get("loeschen", "")
+    confirm = int(wanted) if wanted.isascii() and wanted.isdigit() else None
     return render(
         request,
         "club/pictograms.html",

@@ -1,21 +1,21 @@
 {% extends "layouts/page.html" %}
 {% block title %}{% if field %}Feld „{{ field.label }}“{% else %}Feld anlegen{% endif %}{% endblock %}
 {% block width %}narrow{% endblock %}
-{% block back_url %}{% url 'people:department_fields' department.pk %}{% endblock %}
+{% block back_url %}{% url 'people:department_fields' department.pk %}{{ area_origin }}{% endblock %}
 {% block back_label %}Eigene Felder{% endblock %}
 {% block heading %}{% if field %}Feld „{{ field.label }}“{% else %}Feld anlegen{% endif %}{% endblock %}
 {% block more %}{% if field %}
-{% if field.type == "choice" or field.type == "multi_choice" %}<li><a href="{% url 'people:field_options' department.pk field.pk %}"><i class="bi bi-list-ol" aria-hidden="true"></i> Auswahlwerte</a></li>{% endif %}
+{% if field.type == "choice" or field.type == "multi_choice" %}<li><a href="{% url 'people:field_options' department.pk field.pk %}{{ area_origin }}"><i class="bi bi-list-ol" aria-hidden="true"></i> Auswahlwerte</a></li>{% endif %}
 <li><button type="submit" form="feld-aktiv"><i class="bi bi-{% if field.is_active %}eye-slash{% else %}eye{% endif %}" aria-hidden="true"></i> {% if field.is_active %}Feld deaktivieren{% else %}Feld aktivieren{% endif %}</button></li>
 {% endif %}{% endblock %}
-{% block more_forms %}{% if field %}<form id="feld-aktiv" method="post" action="{% url 'people:field_toggle' department.pk field.pk %}" hidden>{% csrf_token %}</form>{% endif %}{% endblock %}
+{% block more_forms %}{% if field %}<form id="feld-aktiv" method="post" action="{% url 'people:field_toggle' department.pk field.pk %}{{ area_origin }}" hidden>{% csrf_token %}</form>{% endif %}{% endblock %}
 {% block intro %}{% if field %}Gespeicherte Werte bleiben bei Änderungen erhalten. Inaktive Felder sind ausgeblendet.{% else %}Für {{ department }}.{% endif %}{% endblock %}
 {% block page %}
 <div class="card bg-base-100 shadow-sm"><div class="card-body">
   <form method="post" class="flex flex-col gap-4" novalidate>{% csrf_token %}
     {{ form }}
     <div class="flex flex-wrap gap-2"><button type="submit" class="btn btn-primary">{% if field %}Speichern{% else %}Anlegen{% endif %}</button>
-      <a class="btn" href="{% url 'people:department_fields' department.pk %}">Abbrechen</a></div>
+      <a class="btn" href="{% url 'people:department_fields' department.pk %}{{ area_origin }}">Abbrechen</a></div>
   </form>
 </div></div>
 {% endblock %}

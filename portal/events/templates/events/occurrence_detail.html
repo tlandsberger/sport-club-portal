@@ -6,25 +6,25 @@
 {% block heading %}{{ event.title }}{% endblock %}
 {% block heading_extra %}{% if occurrence.is_cancelled %}<span class="badge badge-soft badge-error">abgesagt</span>{% elif occurrence.is_modified %}<span class="badge badge-ghost">geändert</span>{% endif %}{% if event.event_type %}<span class="badge badge-ghost">{{ event.event_type }}</span>{% endif %}{% help_link "termine" %}{% endblock %}
 {% block intro %}{{ occurrence.starts_at|date:"l, d.m.Y, H:i" }}–{{ occurrence.ends_at|date:"H:i" }} · {{ event.department|organizer_name }}{% endblock %}
-{% block primary %}{% if can_lead %}<a class="btn btn-primary" href="{% url 'occurrence_edit' occurrence.pk %}"><i class="bi bi-pencil" aria-hidden="true"></i> Bearbeiten</a>{% endif %}{% endblock %}
+{% block primary %}{% if can_lead %}<a class="btn btn-primary" href="{% url 'occurrence_edit' occurrence.pk %}{{ area_origin }}"><i class="bi bi-pencil" aria-hidden="true"></i> Bearbeiten</a>{% endif %}{% endblock %}
 {% block more %}{% if can_see_participants %}
-<li><a href="{% url 'occurrence_participants' occurrence.pk %}"><i class="bi bi-person-lines-fill" aria-hidden="true"></i> Teilnehmer</a></li>
+<li><a href="{% url 'occurrence_participants' occurrence.pk %}{{ area_origin }}"><i class="bi bi-person-lines-fill" aria-hidden="true"></i> Teilnehmer</a></li>
 <li><a href="{% url 'occurrence_export' occurrence.pk %}" download><i class="bi bi-file-earmark-spreadsheet" aria-hidden="true"></i> Excel-Export</a></li>
 {% endif %}{% if can_add_guest %}
-<li><a href="{% url 'occurrence_guest_add' occurrence.pk %}"><i class="bi bi-person-plus" aria-hidden="true"></i> Gast eintragen</a></li>
+<li><a href="{% url 'occurrence_guest_add' occurrence.pk %}{{ area_origin }}"><i class="bi bi-person-plus" aria-hidden="true"></i> Gast eintragen</a></li>
 {% endif %}{% if can_manage %}
-<li><a href="{% url 'event_detail' event.pk %}"><i class="bi bi-calendar-event" aria-hidden="true"></i> Veranstaltung verwalten</a></li>
-<li><a href="{% url 'occurrence_target_groups' occurrence.pk %}"><i class="bi bi-people" aria-hidden="true"></i> Zielgruppen und wer passt</a></li>
+<li><a href="{% url 'event_detail' event.pk %}{{ area_origin }}"><i class="bi bi-calendar-event" aria-hidden="true"></i> Veranstaltung verwalten</a></li>
+<li><a href="{% url 'occurrence_target_groups' occurrence.pk %}{{ area_origin }}"><i class="bi bi-people" aria-hidden="true"></i> Zielgruppen und wer passt</a></li>
 {% elif can_add_occurrence %}
 <li><a href="{% url 'occurrence_create' event.pk %}"><i class="bi bi-calendar-plus" aria-hidden="true"></i> Termin anlegen</a></li>
 {% endif %}{% if can_lead %}
 {% if occurrence.is_cancelled %}
 <li><button type="submit" form="termin-findet-statt"><i class="bi bi-calendar-check" aria-hidden="true"></i> Findet statt</button></li>
 {% else %}
-<li><a href="{% url 'occurrence_cancel' occurrence.pk %}" class="text-error"><i class="bi bi-calendar-x" aria-hidden="true"></i> {% if occurrence.has_started %}Hat nicht stattgefunden{% else %}Absagen{% endif %}</a></li>
+<li><a href="{% url 'occurrence_cancel' occurrence.pk %}{{ area_origin }}" class="text-error"><i class="bi bi-calendar-x" aria-hidden="true"></i> {% if occurrence.has_started %}Hat nicht stattgefunden{% else %}Absagen{% endif %}</a></li>
 {% endif %}
 {% endif %}{% endblock %}
-{% block more_forms %}{% if can_lead and occurrence.is_cancelled %}<form id="termin-findet-statt" method="post" action="{% url 'occurrence_uncancel' occurrence.pk %}" hidden>{% csrf_token %}</form>{% endif %}{% endblock %}
+{% block more_forms %}{% if can_lead and occurrence.is_cancelled %}<form id="termin-findet-statt" method="post" action="{% url 'occurrence_uncancel' occurrence.pk %}{{ area_origin }}" hidden>{% csrf_token %}</form>{% endif %}{% endblock %}
 {% block page %}
 <div class="flex flex-col gap-6">
 {% if occurrence.is_cancelled %}

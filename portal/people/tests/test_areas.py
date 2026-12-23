@@ -117,3 +117,65 @@ def test_access_actions_return_into_area(users, turnen, child, client_for):
     page = client_for("club_head").get(reverse("people:detail", args=[child.pk]), {"bereich": turnen.pk}).text
     back = f"{reverse('people:detail', args=[child.pk])}?bereich={turnen.pk}"
     assert f'name="weiter" value="{back}"' in page
+
+
+def test_department_fields_stay_in_club_for_personal_union(users, turnen, client_for):
+    """Vereinsadministrator, der zugleich Abteilungsadministrator in Turnen ist: „Eigene Felder“ aus dem Verein
+    (Personen, Abteilungen) bleibt samt Folgeseiten und Weiterleitungen im Verein (Herkunft ``bereich``)."""
+    from portal.people.models import FieldDefinition
+
+    assign_role(users["club_admin"].person, RoleKind.DEPARTMENT_ADMIN, turnen, by=None)
+    client = client_for("club_admin")
+    origin = "?bereich=verein"
+    fields = reverse("people:department_fields", args=[turnen.pk])
+    people = client.get(reverse("people:list", args=["verein"]), {"abteilung": turnen.pk})
+    assert f'href="{fields}{origin}"' in people.text
+    departments = client.get(reverse("club_departments"))
+    assert f'href="{fields}{origin}"' in departments.text
+    branding = reverse("club_department_branding", args=[turnen.pk])
+    assert f'href="{branding}{origin}"' in departments.text
+    page = client.get(fields + origin)
+    assert page.context["current_area"].kind == "club"
+    create = reverse("people:field_create", args=[turnen.pk])
+    assert f'href="{create}{origin}"' in page.text
+    response = client.post(create + origin, {"label": "Lieblingsgerät", "type": "choice", "is_active": "on"})
+    field = FieldDefinition.objects.get(label="Lieblingsgerät")
+    options = reverse("people:field_options", args=[turnen.pk, field.pk])
+    assert response.url == options + origin
+    assert client.get(response.url).context["current_area"].kind == "club"
+    assert client.post(reverse("people:field_toggle", args=[turnen.pk, field.pk]) + origin).url == fields + origin
+    assert client.get(branding + origin).context["current_area"].kind == "club"
+    # Ohne Herkunft wie bisher: Bereich der Abteilung
+    assert client.get(fields).context["current_area"].department == turnen
+
+
+def test_non_ascii_digits_in_scope_and_filter_are_harmless(users, turnen, client_for):
+    """Hochgestellte und andere Unicode-Ziffern („²“) im Segment oder Filter: 404 bzw. ignoriert statt Fehler 500."""
+    client = client_for("turnen_head")
+    assert client.get("/personen/bereich/%C2%B2/").status_code == 404
+    assert client.get(reverse("people:list_start"), {"abteilung": "²"}).status_code in (200, 302)
+    assert client.get(reverse("people:list", args=[turnen.pk]), {"abteilung": "²"}).status_code == 200
+    club = client_for("club_head")
+    assert club.get(reverse("people:list", args=["verein"]), {"abteilung": "²"}).status_code == 200
+    # Rückfrage ohne JavaScript (``loeschen``) mit Unicode-Ziffer: ignoriert
+    from portal.people.models import FieldDefinition, FieldType
+
+    field = FieldDefinition.objects.create(department=turnen, label="Gerät", type=FieldType.CHOICE)
+    options = reverse("people:field_options", args=[turnen.pk, field.pk])
+    assert client_for("turnen_admin").get(options, {"loeschen": "²"}).status_code == 200
+    # Ohne Bereich (eigene und vertretene Personen): Filter ignoriert
+    assert client_for("parent").get(reverse("people:list_start"), {"abteilung": "²"}).status_code == 200
+
+
+def test_club_filter_includes_persons_only_in_deactivated_departments(users, turnen, athletics, client_for):
+    """Filter „Verein“: Personen ohne Mitgliedschaft in einer aktiven Abteilung, also auch solche, die nur in einer
+    deaktivierten Abteilung sind (Ruling R9)."""
+    from portal.club.models import Department
+    from portal.events.tests import factories as f
+
+    former = Department.objects.create(name="Ehemalige", position=3, is_active=False)
+    f.member(former, first="Dora")
+    f.member(turnen, first="Tim")
+    f.member(athletics, first="Ali")
+    page = client_for("club_head").get(reverse("people:list", args=["verein"]), {"abteilung": "verein"})
+    assert "Dora" in page.text and "Tim" not in page.text and "Ali" not in page.text

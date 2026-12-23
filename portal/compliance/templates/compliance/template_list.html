@@ -17,7 +17,7 @@
       {% for item in rows %}
       <li class="list-row items-center px-0">
         <div class="list-col-grow">
-          <a class="link link-hover font-semibold" href="{% url 'compliance_template' item.pk %}">{{ item.name }}</a>
+          <a class="link link-hover font-semibold" href="{% url 'compliance_template' item.pk %}{{ area_origin }}">{{ item.name }}</a>
           <span class="badge badge-ghost badge-sm">{{ item.get_kind_display }}</span>
           {% if not item.is_active %}<span class="badge badge-ghost badge-sm">inaktiv</span>{% endif %}
           <div class="text-sm text-base-content/70">{% if item.version %}Version {{ item.version }}{% else %}Noch keine Version{% endif %}{% if item.feature %} · {{ item.get_feature_display }}{% endif %}</div>

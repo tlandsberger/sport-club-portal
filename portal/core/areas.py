@@ -72,13 +72,14 @@ def department_area(department: Department) -> Area:
     return Area("department", department, department.name, "bi-people", str(department.pk))
 
 
-def areas_for(user: Any) -> list[Area]:
+def areas_for(user: Any, viewer: Viewer | None = None) -> list[Area]:
     """Bereiche in der Reihenfolge des Umschalters: Ich, Abteilungen (Sortierung des Vereins), Verein. Eine Abteilung
     nur mit der Rolle Abteilungsleiter oder Abteilungsadministrator dort (auch für Vereinsleiter) und nur, solange sie
-    aktiv ist (``people.rights.offices``). Ohne Person (anonym, inaktiv) keine. Feste Zahl Abfragen."""
+    aktiv ist (``people.rights.offices``). Ohne Person (anonym, inaktiv) keine. Feste Zahl Abfragen. ``viewer``: die
+    schon geladenen Ämter derselben Anfrage (``request_viewer``)."""
     if rights.person_of(user) is None:
         return []
-    found = rights.offices(user)
+    found = (viewer or Viewer(user)).offices
     club = [CLUB] if found.club_manager else []
     return [PERSONAL, *(department_area(department) for department in found.departments), *club]
 
@@ -126,7 +127,7 @@ def request_areas(request: HttpRequest) -> list[Area]:
     """``areas_for`` des angemeldeten Benutzers, einmal je Anfrage."""
     cached: list[Area] | None = getattr(request, "_portal_areas", None)
     if cached is None:
-        cached = areas_for(getattr(request, "user", None))
+        cached = areas_for(getattr(request, "user", None), request_viewer(request))
         request._portal_areas = cached  # type: ignore[attr-defined]
     return cached
 
@@ -147,7 +148,10 @@ def current_area(request: HttpRequest) -> Area:
         if isinstance(scope, str):
             wanted.append(scope)
         elif match.view_name in DEPARTMENT_PAGES:
-            wanted += [str(match.kwargs.get("pk")), CLUB_SCOPE]
+            # Herkunft Verein (``?bereich=verein``) geht vor, damit der Verein auch für Leiter der Abteilung bleibt.
+            own = [str(match.kwargs.get("pk")), CLUB_SCOPE]
+            origin = request.GET.get(ORIGIN_PARAM, "")
+            wanted += [*([origin] if origin in own else []), *own]
         elif match.view_name in CLUB_PAGES:
             wanted.append(CLUB_SCOPE)
     if not wanted:
@@ -188,6 +192,16 @@ def origin_query(request: HttpRequest) -> str:
     selben Bereich bleiben; leer in „Ich“."""
     area = current_area(request)
     return "" if area.scope is None else f"?{ORIGIN_PARAM}={area.scope}"
+
+
+def keep_origin(request: HttpRequest, url: str) -> str:
+    """``url`` mit der Herkunft der Anfrage (``bereich``), wenn sie eine hatte: für Weiterleitungen nach dem Speichern
+    auf Seiten ohne Segment, damit z. B. ein Vereinsleiter, der zugleich Abteilungsleiter ist, im Verein bleibt. Ohne
+    Herkunft unverändert (die Zielseite ordnet sich selbst zu). Ein Anker bleibt am Ende."""
+    if ORIGIN_PARAM not in request.GET or not (query := origin_query(request)):
+        return url
+    base, hash_, fragment = url.partition("#")
+    return with_query(base, query.removeprefix("?")) + hash_ + fragment
 
 
 def area_url(request: HttpRequest, url_name: str, organizer: Department | str | None, *args: str | int) -> str:
@@ -332,7 +346,7 @@ class Slot:
 
 @dataclass
 class Viewer:
-    """Der Benutzer, für den ein Menü entsteht, mit Zwischenspeicher für dieses eine Menü: die Ämter
+    """Der Benutzer, für den Menüs entstehen, mit Zwischenspeicher (je Anfrage über ``request_viewer``): die Ämter
     (``people.rights.offices``, eine Abfrage) und was Fach-Apps über ``memo`` merken."""
 
     user: Any
@@ -347,6 +361,16 @@ class Viewer:
     def offices(self) -> rights.Offices:
         offices: rights.Offices = self.memo("offices", lambda: rights.offices(self.user))
         return offices
+
+
+def request_viewer(request: HttpRequest) -> Viewer:
+    """``Viewer`` des angemeldeten Benutzers, einmal je Anfrage: Bereiche, Menü, Umschalter und Views teilen sich die
+    Ämter (``people.rights.offices``) und den Zwischenspeicher ``memo``."""
+    cached: Viewer | None = getattr(request, "_portal_viewer", None)
+    if cached is None:
+        cached = Viewer(getattr(request, "user", None))
+        request._portal_viewer = cached  # type: ignore[attr-defined]
+    return cached
 
 
 MenuProvider = Callable[[Area, Viewer], Iterable[tuple[int, Item]]]
@@ -411,7 +435,7 @@ def switcher(request: HttpRequest) -> list[Choice]:
     if len(available) < 2:
         return []
     current = current_area(request)
-    viewer = Viewer(getattr(request, "user", None))
+    viewer = request_viewer(request)
     choices = []
     for area in available:
         if area.is_personal:

@@ -71,3 +71,37 @@ def test_messages_survive_in_club_filter(users, turnen, client_for):
     response = client.post(delete, {"confirmed": "1"})
     assert response.url == club
     assert "gelöscht" in client.get(club).text
+
+
+def test_club_area_kept_for_personal_union(users, turnen, client_for):
+    """Vereinsleiter, der zugleich Abteilungsleiter in Turnen ist: Aus der Prüfansicht im Verein bleibt die Abrechnung
+    samt Zurückgeben im Verein, der Zurück-Link führt in die Prüfansicht des Vereins (Filter Turnen)."""
+    from datetime import date
+
+    from portal.billing import services
+    from portal.events.tests.factories import event_of
+
+    from .conftest import add, billable, held, last_month, worked
+
+    theo = users["trainer"].person
+    function = billable(turnen)
+    add(theo, function, date(2020, 1, 1), "15.00", by=users["club_head"])
+    month = last_month()
+    worked(held(event_of(turnen, title="Turnstunde"), month.replace(day=3)), theo, function, 90)
+    claim = services.submit(theo, turnen, month, users["trainer"])
+    assign_role(users["club_head"].person, RoleKind.DEPARTMENT_HEAD, turnen, by=None)
+    client = client_for("club_head")
+    origin = "?bereich=verein"
+    detail = reverse("billing_claim", args=[claim.pk])
+    review = reverse("billing_review", args=["verein", f"{month:%Y-%m}"])
+    page = client.get(review, {"abteilung": turnen.pk})
+    for name in ("billing_claim", "billing_claim_return", "billing_claim_approve"):
+        assert f'"{reverse(name, args=[claim.pk])}{origin}"' in page.text, name
+    claim_page = client.get(detail + origin)
+    assert claim_page.context["current_area"].kind == "club"
+    assert f'href="{review}?abteilung={turnen.pk}"' in claim_page.text
+    assert '<input type="hidden" name="bereich" value="verein">' in claim_page.text
+    response = client.post(reverse("billing_claim_return", args=[claim.pk]) + origin, {"feedback": "Bitte prüfen"})
+    assert response.url == detail + origin
+    # Ohne Herkunft wie bisher: Bereich der Abteilung
+    assert client.get(detail).context["current_area"].department == turnen

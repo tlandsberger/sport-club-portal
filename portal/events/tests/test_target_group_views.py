@@ -282,7 +282,8 @@ def test_who_fits_link_skips_cancelled(client_for, turnen):
     cancelled.cancelled_at = timezone.now()
     cancelled.save()
     detail = client_for("turnen_head").get(reverse("event_detail", args=[event.pk])).content.decode()
-    link = f'href="{reverse("occurrence_target_groups", args=[later.pk])}"><i class="bi bi-person-check"'
+    target = f"{reverse('occurrence_target_groups', args=[later.pk])}?bereich={turnen.pk}"
+    link = f'href="{target}"><i class="bi bi-person-check"'
     assert link in detail
     assert (
         f'href="{reverse("occurrence_target_groups", args=[cancelled.pk])}"><i class="bi bi-person-check"' not in detail

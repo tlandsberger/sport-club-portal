@@ -8,7 +8,7 @@
 {% block more %}
 {% if can_import %}<li><a href="{% url 'people:import' %}"><i class="bi bi-upload" aria-hidden="true"></i> Importieren</a></li>{% endif %}
 {% for department in configurable %}
-<li><a href="{% url 'people:department_fields' department.pk %}"><i class="bi bi-ui-checks" aria-hidden="true"></i> Eigene Felder{% if multi_department %} ({{ department }}){% endif %}</a></li>
+<li><a href="{% url 'people:department_fields' department.pk %}{{ area_origin }}"><i class="bi bi-ui-checks" aria-hidden="true"></i> Eigene Felder{% if multi_department %} ({{ department }}){% endif %}</a></li>
 {% endfor %}
 {% endblock %}
 {% block intro %}{% if can_create %}Alle Personen des Vereins.{% elif department_area %}Personen mit Bezug zur Abteilung.{% elif manages_departments %}Personen deiner Abteilungen.{% else %}Du und die Personen, die du vertrittst.{% endif %}{% endblock %}

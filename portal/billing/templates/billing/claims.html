@@ -19,7 +19,7 @@
       <li class="list-row items-center">
         <div class="list-col-grow">
           <a class="link link-hover font-semibold" href="{% area_url 'billing_review' item row.month|date:'Y-m' %}">{{ row.month|date:"F Y" }}</a>
-          {% if department_filter %}<span class="badge badge-ghost badge-sm">{{ item|organizer_label }}</span>{% endif %}
+          {% if department_filter %}<span class="badge badge-ghost badge-sm">{{ item|organizer_label }}{% if item and not item.is_active %} (deaktiviert){% endif %}</span>{% endif %}
           <div class="mt-1 flex flex-wrap gap-2 text-sm">
             {% if row.submitted %}<span class="badge badge-soft badge-error">{{ row.submitted }} eingereicht</span>{% endif %}
             {% if row.approved %}<span class="badge badge-ghost">{{ row.approved }} freigegeben</span>{% endif %}

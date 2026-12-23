@@ -1,5 +1,5 @@
 {# Liste der Anhänge. Erwartet items (attachment, url, dialog); optional manage (Pflege), show_event (Veranstaltung nennen). #}
-<ul class="list">
+{% load navigation %}<ul class="list">
   {% for item in items %}
   <li class="list-row items-center px-0">
     <i class="bi bi-paperclip" aria-hidden="true"></i>
@@ -9,11 +9,11 @@
     </div>
     {% if manage %}
     {% if item.attachment.public %}<span class="badge badge-ghost">für Gäste sichtbar</span>{% endif %}
-    <form method="post" action="{% url 'attachment_public' item.attachment.event_id item.attachment.pk %}">{% csrf_token %}
+    <form method="post" action="{% url 'attachment_public' item.attachment.event_id item.attachment.pk %}{{ area_origin }}">{% csrf_token %}
       <input type="hidden" name="public" value="{% if item.attachment.public %}0{% else %}1{% endif %}">
       <button type="submit" class="btn btn-ghost btn-sm" aria-label="{% if item.attachment.public %}Nicht mehr für Gäste{% else %}Für Gäste freigeben{% endif %}: {{ item.attachment.title }}">{% if item.attachment.public %}Nicht mehr für Gäste{% else %}Für Gäste freigeben{% endif %}</button>
     </form>
-    {% url 'attachment_delete' item.attachment.event_id item.attachment.pk as delete_url %}{% url 'event_detail' item.attachment.event_id as detail_url %}
+    {% origin_url 'attachment_delete' item.attachment.event_id item.attachment.pk as delete_url %}{% origin_url 'event_detail' item.attachment.event_id as detail_url %}
     {% include "partials/row_delete.html" with pk=item.dialog name=item.attachment.title kind="Anhang" url=delete_url list_url=detail_url confirm=confirm_attachment blocked="" warning="" %}
     {% endif %}
   </li>

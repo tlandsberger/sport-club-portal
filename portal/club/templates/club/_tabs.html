@@ -1,6 +1,6 @@
 {% comment %}Bereiche unter „Verein“; tab: general | appearance | mail | keys | departments | pictograms. Erscheinungsbild, E-Mail-Versand, Schlüssel und Piktogramme nur für den Vereinsadministrator.
    Inaktive Reiter in base-content/70: DaisyUIs halbe Deckkraft reicht nicht für den Kontrast nach WCAG AA.{% endcomment %}
-<nav class="mb-6 overflow-x-auto" aria-label="Bereiche des Vereins">
+<nav class="mb-6 overflow-x-auto" aria-label="Einstellungen des Vereins">
   <div class="tabs tabs-border flex-nowrap">
     <a class="tab whitespace-nowrap{% if tab == 'general' %} tab-active{% else %} text-base-content/70{% endif %}" href="{% url 'club_settings' %}"{% if tab == 'general' %} aria-current="page"{% endif %}>Allgemein</a>
     {% if is_club_admin %}<a class="tab whitespace-nowrap{% if tab == 'appearance' %} tab-active{% else %} text-base-content/70{% endif %}" href="{% url 'club_appearance' %}"{% if tab == 'appearance' %} aria-current="page"{% endif %}>Erscheinungsbild</a>{% endif %}

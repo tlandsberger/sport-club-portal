@@ -23,7 +23,7 @@
     {% for claim, may_decide, nobody in claims %}
     <li class="list-row items-center px-0">
       <div class="list-col-grow">
-        <a class="link link-hover font-semibold" href="{% url 'billing_claim' claim.pk %}">{{ claim.person.display_name }}</a>
+        <a class="link link-hover font-semibold" href="{% url 'billing_claim' claim.pk %}{{ area_origin }}">{{ claim.person.display_name }}</a>
         <div class="mt-1 flex flex-wrap items-center gap-2 text-sm">
           <span>{{ claim.total_minutes|duration }} Std. · {{ claim.total_amount|euro }}</span>
           {% if claim.status == "submitted" %}<span class="badge badge-soft badge-error badge-sm">eingereicht</span>{% else %}<span class="badge badge-ghost badge-sm">{{ claim.get_status_display }}</span>{% endif %}
@@ -35,9 +35,9 @@
       </div>
       {% if may_decide %}
       <div class="flex flex-wrap items-center gap-2 max-sm:list-col-wrap">
-        <a class="btn btn-ghost btn-sm" href="{% url 'billing_claim_return' claim.pk %}" aria-label="Abrechnung von {{ claim.person.display_name }} zurückgeben"><i class="bi bi-arrow-return-left" aria-hidden="true"></i> Zurückgeben</a>
+        <a class="btn btn-ghost btn-sm" href="{% url 'billing_claim_return' claim.pk %}{{ area_origin }}" aria-label="Abrechnung von {{ claim.person.display_name }} zurückgeben"><i class="bi bi-arrow-return-left" aria-hidden="true"></i> Zurückgeben</a>
         {% if claim.status == "submitted" %}
-        <form method="post" action="{% url 'billing_claim_approve' claim.pk %}">{% csrf_token %}
+        <form method="post" action="{% url 'billing_claim_approve' claim.pk %}{{ area_origin }}">{% csrf_token %}
           <input type="hidden" name="next" value="{{ url }}">
           <button type="submit" class="btn btn-primary btn-sm" aria-label="Abrechnung von {{ claim.person.display_name }} freigeben"><i class="bi bi-check-lg" aria-hidden="true"></i> Freigeben</button>
         </form>
@@ -66,7 +66,7 @@
         <tbody>
           {% for item in group.lines %}
           <tr>
-            <th scope="row" class="font-normal"><a class="link link-hover" href="{% url 'billing_claim' item.claim.pk %}">{{ item.claim.person.display_name }}</a></th>
+            <th scope="row" class="font-normal"><a class="link link-hover" href="{% url 'billing_claim' item.claim.pk %}{{ area_origin }}">{{ item.claim.person.display_name }}</a></th>
             <td>{{ item.line.function_name }}</td>
             <td class="text-right">{{ item.line.minutes|duration }}{% if item.too_long %} <span class="badge badge-soft badge-error badge-sm">zu lang</span>{% endif %}</td>
             <td class="text-right">{{ item.line.amount|euro }}</td>

@@ -207,3 +207,18 @@ def test_club_filter_department_includes_club_templates_of_its_persons(data, tur
     assert set(labels(overview)) == {"Turnen", "Verein"}
     club = client.get(reverse("compliance_review", args=["verein"]), {"abteilung": "verein"}).content.decode()
     assert detail in club and "Kurs Turnen" not in club
+
+
+def test_deactivated_department_labelled_in_club_claims(data, athletics, client_for):
+    """Abrechnungen im Verein: Monate einer deaktivierten Abteilung tragen wie im Filter „(deaktiviert)“."""
+    athletics.is_active = False
+    athletics.save()
+    html = client_for("club_head").get(reverse("billing_claims", args=["verein"])).content.decode()
+    assert re.search(r'<span class="badge badge-ghost[^"]*">Leichtathletik \(deaktiviert\)</span>', html)
+    assert "Turnen" in labels(html) and "Turnen (deaktiviert)" not in html
+
+
+def test_club_tabs_named_settings(users, client_for):
+    """Reiter unter „Verein“ heißen „Einstellungen des Vereins“ (kein Sammelbegriff „Bereiche“ in der Oberfläche)."""
+    html = client_for("club_admin").get(reverse("club_departments")).content.decode()
+    assert 'aria-label="Einstellungen des Vereins"' in html and "Bereiche des Vereins" not in html

@@ -6,11 +6,11 @@
     <div class="text-sm text-base-content/70">{{ occurrence.place }}{% if occurrence.cancel_reason %} · {{ occurrence.cancel_reason }}{% endif %}{% if occurrence.note %} · {{ occurrence.note }}{% endif %}</div>
   </div>
   {% if can_manage %}
-  <a class="btn btn-ghost btn-sm btn-square" href="{% url 'occurrence_target_groups' occurrence.pk %}" aria-label="Zielgruppen: {{ occurrence.starts_at|date:'d.m.Y, H:i' }}" title="Zielgruppen und wer passt"><i class="bi bi-people" aria-hidden="true"></i></a>
+  <a class="btn btn-ghost btn-sm btn-square" href="{% url 'occurrence_target_groups' occurrence.pk %}{{ area_origin }}" aria-label="Zielgruppen: {{ occurrence.starts_at|date:'d.m.Y, H:i' }}" title="Zielgruppen und wer passt"><i class="bi bi-people" aria-hidden="true"></i></a>
   {% if occurrence.is_cancelled %}
-  <form method="post" action="{% url 'occurrence_uncancel' occurrence.pk %}">{% csrf_token %}<button class="btn btn-outline btn-sm" aria-label="Findet statt: {{ occurrence.starts_at|date:'d.m.Y, H:i' }}">Findet statt</button></form>
+  <form method="post" action="{% url 'occurrence_uncancel' occurrence.pk %}{{ area_origin }}">{% csrf_token %}<button class="btn btn-outline btn-sm" aria-label="Findet statt: {{ occurrence.starts_at|date:'d.m.Y, H:i' }}">Findet statt</button></form>
   {% else %}
-  <a class="btn btn-outline btn-sm" href="{% url 'occurrence_cancel' occurrence.pk %}" aria-label="{% if occurrence.has_started %}Hat nicht stattgefunden{% else %}Absagen{% endif %}: {{ occurrence.starts_at|date:'d.m.Y, H:i' }}">{% if occurrence.has_started %}Hat nicht stattgefunden{% else %}Absagen{% endif %}</a>
+  <a class="btn btn-outline btn-sm" href="{% url 'occurrence_cancel' occurrence.pk %}{{ area_origin }}" aria-label="{% if occurrence.has_started %}Hat nicht stattgefunden{% else %}Absagen{% endif %}: {{ occurrence.starts_at|date:'d.m.Y, H:i' }}">{% if occurrence.has_started %}Hat nicht stattgefunden{% else %}Absagen{% endif %}</a>
   {% endif %}
   {% endif %}
 </li>
