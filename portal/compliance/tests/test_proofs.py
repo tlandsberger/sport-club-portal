@@ -177,7 +177,7 @@ def test_reject_via_page(turnen):
     head = f.client_of(leader(turnen))
     reject = reverse("compliance_proof_reject", args=[proof.pk])
     assert head.post(reject, {"reason": ""}).url == reverse("compliance_proof_detail", args=[proof.pk])
-    assert head.post(reject, {"reason": "Unleserlich."}).url == reverse("compliance_review")
+    assert head.post(reject, {"reason": "Unleserlich."}).url == reverse("compliance_review", args=[turnen.pk])
     content = f.client_of(user_of(person)).get(reverse("compliance_my_records")).content.decode()
     assert "abgelehnt" in content and "Unleserlich." in content
 

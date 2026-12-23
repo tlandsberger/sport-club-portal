@@ -27,7 +27,7 @@ from portal.events.models import GuestProfile
 from portal.people import rights as people_rights
 from portal.people.models import Person
 
-from . import catalog, consents, declarations, overview, proofs, rights, status
+from . import audience, catalog, consents, declarations, overview, proofs, rights, status
 from .forms import (
     AcceptForm,
     ConsentPaperForm,
@@ -71,8 +71,10 @@ def _organizer(request: HttpRequest, scope: str) -> Department | None:
 
 
 def _template(request: HttpRequest, pk: int) -> Template:
+    """Vorlage, die der Benutzer pflegt; die Seite gehört zum Bereich ihres Veranstalters."""
     template = get_object_or_404(Template.objects.select_related("department"), pk=pk)
     _require(request, template.department)
+    areas.assign_area(request, template.department, strict=True)
     return template
 
 
@@ -86,10 +88,11 @@ def templates_start(request: HttpRequest) -> HttpResponse:
     available = rights.template_organizers(request.user)
     if not available:
         raise Http404
-    return redirect("compliance_templates", organizers.scope_of(available[0]))
+    return redirect("compliance_templates", areas.first_scope(request, available))
 
 
 @login_required
+@areas.area_scoped
 def template_list(request: HttpRequest, scope: str) -> HttpResponse:
     department = _organizer(request, scope)
     # Mit Aggregat gilt ``Meta.ordering`` nicht, deshalb ausdrücklich sortieren.
@@ -131,7 +134,7 @@ def _form_page(
         "form": form,
         "department": department,
         "template": template,
-        "list_url": reverse("compliance_templates", args=[organizers.scope_of(department)]),
+        "list_url": areas.area_url(request, "compliance_templates", department),
     }
     if template is not None:
         confirm = request.GET.get("loeschen", "")
@@ -144,6 +147,7 @@ def _form_page(
 
 
 @login_required
+@areas.area_scoped
 def template_new(request: HttpRequest, scope: str) -> HttpResponse:
     department = _organizer(request, scope)
     form = TemplateForm(request.POST or None, department=department)
@@ -258,10 +262,11 @@ def overview_start(request: HttpRequest) -> HttpResponse:
     available = rights.template_organizers(request.user)
     if not available:
         raise Http404
-    return redirect("compliance_overview", organizers.scope_of(available[0]))
+    return redirect("compliance_overview", areas.first_scope(request, available))
 
 
 @login_required
+@areas.area_scoped
 def overview_page(request: HttpRequest, scope: str) -> HttpResponse:
     department = _organizer(request, scope)
     available = rights.template_organizers(request.user)
@@ -272,7 +277,7 @@ def overview_page(request: HttpRequest, scope: str) -> HttpResponse:
             "department": department,
             "scope": scope,
             "rows": overview.rows(request.user, department),
-            "review_link": rights.menu_flags(request.user)["reviews"],
+            "review_link": scope in {organizers.scope_of(item) for item in _review_organizers(request)},
             "organizers": areas.organizers_without_area(
                 request, [(item, organizers.scope_of(item)) for item in available]
             ),
@@ -374,6 +379,7 @@ def declaration_paper(request: HttpRequest, template_pk: int, person_pk: int) ->
     template, person = _declaration_target(request, template_pk, person_pk)
     if not rights.can_record(request.user, template, person):
         raise PermissionDenied
+    _assign_review(request, template, person)
     entry = declarations.entry_for(person, template)
     rows = list(Declaration.objects.filter(person=person, version__template=template).select_related("version"))
     if entry is None and not rows:
@@ -575,6 +581,7 @@ def consent_paper(request: HttpRequest, template_pk: int, person_pk: int) -> Htt
         raise Http404
     if not allowed:
         raise PermissionDenied
+    _assign_review(request, template, person)
     entry = consents.entry_for(person, template)
     rows = consents.history(person, [template]).get(template.pk, [])
     if entry is None and not rows:
@@ -661,7 +668,7 @@ def proof(request: HttpRequest, template_pk: int, person_pk: int) -> HttpRespons
             return redirect("compliance_proof", template_pk, person_pk)
     own = declarations.can_answer(request.user, person)
     if not own:
-        areas.assign_area(request, template.department)
+        _assign_review(request, template, person)
     return render(
         request,
         "compliance/proof_form.html",
@@ -675,19 +682,69 @@ def proof(request: HttpRequest, template_pk: int, person_pk: int) -> HttpRespons
             "recording": recording,
             "police": proofs.is_police(template),
             "back_to_review": recording,
+            "review_url": _review_url(request),
             # Die Seite gehört je nach Benutzer zu einem von zwei Menüpunkten (``partials/sidebar.html``).
             "menu_url_name": "compliance_my_records" if own else "compliance_review",
         },
     )
 
 
-@login_required
-def review_list(request: HttpRequest) -> HttpResponse:
-    """Prüfliste: eingereichte Nachweise, die der Benutzer prüft."""
+def _review_organizers(request: HttpRequest) -> list[Department | None]:
+    """Veranstalter, deren Nachweise der Benutzer prüft (``ReviewScope``: Vereinsleiter alle, Abteilungsleiter ihre
+    aktiven Abteilungen); leer ohne Prüfrecht."""
     if not rights.reviews_any(request.user):
+        return []
+    scope = rights.ReviewScope.of(request.user)
+    if scope is None:
+        return []
+    if scope.club_head:  # Vereinsleiter prüfen in jeder aktiven Abteilung
+        return [None, *Department.objects.filter(is_active=True).order_by("position", "name")]
+    return list(Department.objects.filter(pk__in=scope.led, is_active=True).order_by("position", "name"))
+
+
+@login_required
+def review_start(request: HttpRequest) -> HttpResponse:
+    """Alte Adresse ohne Bereich: zur Prüfliste des aktuellen bzw. ersten Bereichs, in dem der Benutzer prüft."""
+    target = areas.first_scope(request, _review_organizers(request))
+    if target is None:
         raise Http404
-    items = proofs.review_list(request.user)
-    return render(request, "compliance/review_list.html", {"items": items, "second_person": proofs.SECOND_PERSON})
+    query = request.GET.copy()
+    query.pop(areas.ORIGIN_PARAM, None)
+    url = areas.with_query(reverse("compliance_review", args=[target]), query.urlencode())
+    return areas.keep_method_redirect(request, url)
+
+
+@login_required
+@areas.area_scoped
+def review_list(request: HttpRequest, scope: str) -> HttpResponse:
+    """Prüfliste eines Bereichs: im Verein alle Nachweise, die der Benutzer prüft; in einer Abteilung die zu ihren
+    Vorlagen und zu Vereinsvorlagen ihrer Übungsleiter. Ohne Prüfrecht dort 404."""
+    allowed = {organizers.scope_of(item): item for item in _review_organizers(request)}
+    if scope not in allowed:
+        raise Http404
+    department = allowed[scope]
+    items = proofs.review_list(request.user, department=department)
+    return render(
+        request,
+        "compliance/review_list.html",
+        {"items": items, "second_person": proofs.SECOND_PERSON, "department": department},
+    )
+
+
+def _assign_review(request: HttpRequest, template: Template, person: Person) -> None:
+    """Prüf- und Erfassungsseiten gehören zum Bereich des Veranstalters der Vorlage; Vereinsvorlagen ohne Bereich
+    „Verein“ zu einer Abteilung, die der Benutzer leitet und in der die Person Übungsleiter ist."""
+    more: list[Department] = []
+    if template.department is None:
+        found = audience.organizers_of(timezone.localdate(), [person.pk]).get(person.pk, set())
+        more = [item for item in people_rights.led_departments(request.user) if item.pk in found]
+    areas.assign_area(request, template.department, *more)
+
+
+def _review_url(request: HttpRequest) -> str:
+    """Prüfliste im aktuellen Bereich; ohne Bereich die alte Adresse (sie leitet weiter)."""
+    scope = areas.current_area(request).scope
+    return reverse("compliance_review", args=[scope]) if scope else reverse("compliance_review_start")
 
 
 def _proof(request: HttpRequest, pk: int) -> Proof:
@@ -706,7 +763,7 @@ def proof_detail(request: HttpRequest, pk: int) -> HttpResponse:
     template = row.version.template
     reviewer = rights.can_review(request.user, row)
     if reviewer:
-        areas.assign_area(request, template.department)
+        _assign_review(request, template, row.person)
     reviews, needed = proofs.review_state(row)
     mine = any(review.reviewer_id == request.user.pk for review in row.reviews.all())
     police = proofs.is_police(template)
@@ -729,6 +786,7 @@ def proof_detail(request: HttpRequest, pk: int) -> HttpResponse:
             "accept_form": AcceptForm(police=police, initial={"seen_on": timezone.localdate()}) if can_act else None,
             "reject_form": RejectForm() if can_act and not mine and not police else None,
             "second_person": proofs.SECOND_PERSON,
+            "review_url": _review_url(request),
         },
     )
 
@@ -782,7 +840,8 @@ def proof_accept(request: HttpRequest, pk: int) -> HttpResponse:
         messages.success(request, f"Nachweis „{row.version.template}“ von {row.person} {verb}.")
     else:
         messages.success(request, f"Deine Prüfung ist vermerkt (1 von 2 Prüfungen). {proofs.SECOND_PERSON}")
-    return redirect("compliance_review")
+    _assign_review(request, row.version.template, row.person)
+    return redirect(_review_url(request))
 
 
 @login_required
@@ -805,4 +864,5 @@ def proof_reject(request: HttpRequest, pk: int) -> HttpResponse:
     except proofs.ProofError as problem:
         messages.error(request, str(problem))
         return redirect("compliance_proof_detail", pk)
-    return redirect("compliance_review")
+    _assign_review(request, template, person)
+    return redirect(_review_url(request))

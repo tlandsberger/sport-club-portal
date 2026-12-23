@@ -27,6 +27,7 @@ from django.http import FileResponse
 from django.urls import reverse
 from django.utils import timezone
 
+from portal.club.models import Department
 from portal.core import audit
 from portal.core.audit import Area
 from portal.events.attachments import clean_filename, file_response
@@ -439,8 +440,9 @@ def _with_reviews(rows: QuerySet[Proof]) -> QuerySet[Proof]:
     )
 
 
-def review_list(user: Any, today: date | None = None) -> list[ReviewItem]:
-    """Eingereichte Nachweise aktiver Vorlagen, die der Benutzer prüft; feste Zahl Abfragen."""
+def review_list(user: Any, today: date | None = None, *, department: Department | None = None) -> list[ReviewItem]:
+    """Eingereichte Nachweise aktiver Vorlagen, die der Benutzer prüft; feste Zahl Abfragen. ``department``: nur die
+    Nachweise einer Abteilung – zu ihren Vorlagen und zu Vereinsvorlagen, wenn die Person dort Übungsleiter ist."""
     scope = rights.ReviewScope.of(user)
     if scope is None or not scope.any:
         return []
@@ -452,8 +454,16 @@ def review_list(user: Any, today: date | None = None) -> list[ReviewItem]:
         )
     )
     loaded: dict[int, set[int | None]] = {}
-    if any(row.version.template.department_id is None for row in rows) and not scope.club_head:
+    club_rows = any(row.version.template.department_id is None for row in rows)
+    if club_rows and (not scope.club_head or department is not None):
         loaded = audience.organizers_of(today or timezone.localdate(), {row.person_id for row in rows})
+    if department is not None:
+        rows = [
+            row
+            for row in rows
+            if row.version.template.department_id == department.pk
+            or (row.version.template.department_id is None and department.pk in loaded.get(row.person_id, set()))
+        ]
     items = []
     for row in rows:
         if scope.allows(row.version.template, row.person_id, rights.organizers_in(loaded, row.person_id)):

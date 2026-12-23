@@ -2,7 +2,9 @@
 und das Menü je Bereich (Spec 5.3, 5.4).
 
 Der Bereich einer Seite ergibt sich aus der Adresse: aus dem Veranstalter-Segment ``scope`` (``verein`` oder die ID
-einer aktiven Abteilung), sonst aus einer kleinen Zuordnung von URL-Namen. Die Menüpunkte steuern die Fach-Apps über
+einer aktiven Abteilung), sonst aus einer kleinen Zuordnung von URL-Namen, sonst aus der Herkunft (``?bereich=``) bzw.
+dem Veranstalter des Eintrags (``assign_area``). Seiten mit Segment nutzen ``area_scoped`` (Vereinsleitung ohne Amt in
+der Abteilung → Verein mit Filter). Die Menüpunkte steuern die Fach-Apps über
 ``register_menu`` bei (in ``AppConfig.ready``) und prüfen ihre Rechte dort bezogen auf den Veranstalter des Bereichs,
 über die einmal geladenen Ämter (``people.rights.offices``) nach denselben Regeln wie ihre Rechte-Funktionen (Test
 ``test_menu_matches_app_rights``); ``core`` kennt nur ``people.rights`` und ``club``.
@@ -12,9 +14,10 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
-from typing import Any, Final, Literal
+from functools import wraps
+from typing import Any, Final, Literal, overload
 
-from django.http import HttpRequest
+from django.http import Http404, HttpRequest, HttpResponseBase, HttpResponseRedirect
 from django.urls import reverse
 
 from portal.club.models import Department
@@ -37,13 +40,11 @@ class Item:
     active: tuple[str, ...] = ()  # weitere URL-Namen, bei denen der Punkt aktiv ist
     tile: bool = True  # auch als Kachel auf der Startseite
     args: tuple[str | int, ...] = ()  # z. B. Veranstalter-Segment
-    query: str = ""  # Filter ohne „?“, z. B. „abteilung=3“
     section: str = ""  # Überschrift im Menü, z. B. „Technik“
 
     @property
     def url(self) -> str:
-        url = reverse(self.url_name, args=self.args)
-        return f"{url}?{self.query}" if self.query else url
+        return reverse(self.url_name, args=self.args)
 
     def is_active(self, url_name: str | None) -> bool:
         return url_name is not None and (url_name == self.url_name or url_name in self.active)
@@ -99,9 +100,9 @@ CLUB_PAGES = frozenset(
         "club_pictogram_sort",
         "club_pictogram_delete",
         "components",
-        "people:list",  # ohne Filter: alle Personen, also der Verein (bis die Seite ein Segment hat)
         "people:create",
         "people:import",
+        "privacy:person_delete",
     }
 )
 DEPARTMENT_PAGES = frozenset(
@@ -120,11 +121,6 @@ DEPARTMENT_PAGES = frozenset(
 )
 
 
-# Übergang, bis diese Seiten ein Segment haben: Menüziele, die den Bereich als Filter tragen. Andere Seiten
-# filtern nach Veranstalter, ohne den Bereich zu wechseln (z. B. „Termine“).
-FILTER_PAGES = frozenset({"people:list", "event_list", "event_create"})
-
-
 def request_areas(request: HttpRequest) -> list[Area]:
     """``areas_for`` des angemeldeten Benutzers, einmal je Anfrage."""
     cached: list[Area] | None = getattr(request, "_portal_areas", None)
@@ -134,43 +130,177 @@ def request_areas(request: HttpRequest) -> list[Area]:
     return cached
 
 
+ORIGIN_PARAM = "bereich"
+
+
 def current_area(request: HttpRequest) -> Area:
-    """Bereich der aufgerufenen Seite: aus dem Segment ``scope``; sonst (Übergang, bis die Seiten ein Segment haben)
-    auf ``FILTER_PAGES`` aus den Filtern ``veranstalter`` bzw. ``abteilung``, dann aus ``CLUB_PAGES`` bzw.
-    ``DEPARTMENT_PAGES``; sonst „Ich“. Nur Bereiche, die der Benutzer hat; sonst „Ich“ ohne Fehler (die Rechte prüft
-    die Seite)."""
-    assigned: Area | None = getattr(request, "_portal_current_area", None)
-    if assigned is not None:
-        return assigned
+    """Bereich der aufgerufenen Seite: aus dem Segment ``scope``; sonst aus ``CLUB_PAGES`` bzw. ``DEPARTMENT_PAGES``;
+    sonst aus dem Parameter ``bereich`` (Herkunft eines Links aus einer Liste, z. B. zur Person); sonst die Zuordnung
+    der View (``assign_area``); sonst „Ich“. Nur Bereiche, die der Benutzer hat; sonst „Ich“ ohne Fehler (die Rechte
+    prüft die Seite)."""
     available = {area.scope: area for area in request_areas(request)}
     match = getattr(request, "resolver_match", None)
-    if match is None:
-        return PERSONAL
     wanted: list[str] = []
-    scope = match.kwargs.get("scope")
-    if isinstance(scope, str):
-        wanted.append(scope)
-    else:
-        if match.view_name in FILTER_PAGES:
-            wanted += [request.GET.get("veranstalter", ""), request.GET.get("abteilung", "")]
-        if match.view_name in DEPARTMENT_PAGES:
+    if match is not None:
+        scope = match.kwargs.get("scope")
+        if isinstance(scope, str):
+            wanted.append(scope)
+        elif match.view_name in DEPARTMENT_PAGES:
             wanted += [str(match.kwargs.get("pk")), CLUB_SCOPE]
         elif match.view_name in CLUB_PAGES:
             wanted.append(CLUB_SCOPE)
+    if not wanted:
+        wanted.append(request.GET.get(ORIGIN_PARAM, ""))
+        assigned: Area | None = getattr(request, "_portal_current_area", None)
+        if assigned is not None:
+            wanted.append(str(assigned.scope))
     for key in wanted:
         if key and key in available:
             return available[key]
     return PERSONAL
 
 
-def assign_area(request: HttpRequest, department: Department | None) -> None:
-    """Prüfseiten zu einem einzelnen Eintrag (Nachweis, Abrechnung) tragen kein Segment; ihre View ordnet sie dem
-    Veranstalter des Eintrags zu: der Abteilung, sonst dem Verein, sofern der Benutzer den Bereich hat."""
+def assign_area(request: HttpRequest, department: Department | None, *more: Department, strict: bool = False) -> None:
+    """Seiten zu einem einzelnen Eintrag (Person, Veranstaltung, Termin, Vorlage, Nachweis, Abrechnung) tragen kein
+    Segment; ihre View ordnet sie dem Veranstalter des Eintrags zu: der Abteilung, sonst dem Verein, sonst einer der
+    Abteilungen ``more`` (z. B. wo die Person einer Vereinsvorlage Übungsleiter ist), sofern der Benutzer den Bereich
+    hat. Ein Parameter ``bereich`` (Herkunft) geht vor. ``strict`` (Eintrag mit festem Veranstalter, Spec 5.6): Eine
+    Herkunft außer dem Verein und der Abteilung des Veranstalters führt per ``WrongArea`` in den richtigen Bereich."""
     available = {area.scope: area for area in request_areas(request)}
-    for key in (CLUB_SCOPE if department is None else str(department.pk), CLUB_SCOPE):
-        if key in available:
-            request._portal_current_area = available[key]  # type: ignore[attr-defined]
-            return
+    keys = [CLUB_SCOPE if department is None else str(department.pk), CLUB_SCOPE, *(str(item.pk) for item in more)]
+    chosen = next((key for key in keys if key in available), None)
+    if chosen is not None:
+        request._portal_current_area = available[chosen]  # type: ignore[attr-defined]
+    origin = request.GET.get(ORIGIN_PARAM, "")
+    if strict and request.method in ("GET", "HEAD") and origin in available and origin not in keys[:2]:
+        query = request.GET.copy()
+        if chosen is None:
+            del query[ORIGIN_PARAM]
+        else:
+            query[ORIGIN_PARAM] = chosen
+        raise WrongArea(with_query(request.path, query.urlencode()))
+
+
+def origin_query(request: HttpRequest) -> str:
+    """``?bereich=<Segment>`` für Links aus einem Bereich auf Seiten ohne Segment (Person, Termin …), damit sie im
+    selben Bereich bleiben; leer in „Ich“."""
+    area = current_area(request)
+    return "" if area.scope is None else f"?{ORIGIN_PARAM}={area.scope}"
+
+
+def area_url(request: HttpRequest, url_name: str, organizer: Department | str | None, *args: str | int) -> str:
+    """Seite ``url_name`` (erstes Argument das Segment) für den Veranstalter ``organizer`` (Abteilung, ``None`` für den
+    Verein oder ein Segment) im aktuellen Bereich: im Verein für eine Abteilung mit dem Filter ``abteilung``, sonst
+    unter dem Segment des Veranstalters. Für Links, Formular-Ziele und Weiterleitungen nach dem Speichern, damit sie
+    im Bereich bleiben (keine Umwege über ``require_area``)."""
+    scope = organizer if isinstance(organizer, str) else CLUB_SCOPE if organizer is None else str(organizer.pk)
+    if current_area(request).kind == "club" and scope != CLUB_SCOPE:
+        return f"{reverse(url_name, args=[CLUB_SCOPE, *args])}?abteilung={scope}"
+    return reverse(url_name, args=[scope, *args])
+
+
+def with_query(url: str, query: str) -> str:
+    """``query`` (ohne „?“) an ``url`` anhängen, auch wenn sie schon Parameter hat."""
+    return f"{url}{'&' if '?' in url else '?'}{query}" if query else url
+
+
+def check_scope(scope: str) -> str:
+    """Segment aus Parametern alter Adressen: ``verein`` oder eine Zahl, sonst 404 (statt eines Fehlers beim
+    Zusammensetzen der Adresse)."""
+    if scope != CLUB_SCOPE and not (scope.isascii() and scope.isdigit()):
+        raise Http404
+    return scope
+
+
+def keep_method_redirect(request: HttpRequest, url: str) -> HttpResponseRedirect:
+    """Weiterleitung alter Adressen: GET mit 302; andere Methoden mit 307, damit Methode und Daten erhalten bleiben."""
+    response = HttpResponseRedirect(url)
+    if request.method not in ("GET", "HEAD"):
+        response.status_code = 307
+    return response
+
+
+class WrongArea(Exception):
+    """Eine Seite mit festem Veranstalter wurde mit fremder Herkunft (``?bereich=``) aufgerufen; ``url`` ist dieselbe
+    Seite im richtigen Bereich (``portal.core.middleware.AreaMiddleware`` leitet dorthin)."""
+
+    def __init__(self, url: str) -> None:
+        super().__init__(url)
+        self.url = url
+
+
+def first_scope(request: HttpRequest, organizers: list[Department | None]) -> str | None:
+    """Segment für Seiten ohne Segment (alte Adressen, Start-Weiterleitungen): der aktuelle Bereich (``bereich``),
+    sonst der erste Bereich des Benutzers, sonst der erste Veranstalter aus ``organizers`` (Veranstalter, auf die der
+    Benutzer dort ein Recht hat); ``None`` ohne Veranstalter."""
+    allowed = {CLUB_SCOPE if item is None else str(item.pk) for item in organizers}
+    current = current_area(request)
+    for area in [current, *request_areas(request)]:
+        if area.scope is not None and area.scope in allowed:
+            return area.scope
+    if not organizers:
+        return None
+    return CLUB_SCOPE if organizers[0] is None else str(organizers[0].pk)
+
+
+def club_filter(request: HttpRequest, scope: str) -> Department | None:
+    """Abteilung aus dem Filter ``abteilung`` auf Seiten des Vereins, für Benutzer mit dem Bereich „Verein“ (auch
+    deaktivierte Abteilungen; ob die Seite sie zeigt, entscheidet sie selbst)."""
+    value = request.GET.get("abteilung", "")
+    if scope != CLUB_SCOPE or not (value.isascii() and value.isdigit()):
+        return None
+    if CLUB_SCOPE not in {area.scope for area in request_areas(request)}:
+        return None
+    return Department.objects.filter(pk=int(value)).first()
+
+
+def require_area(request: HttpRequest, scope: str) -> str | None:
+    """Adresse für eine Seite mit Abteilungssegment, auf der der Benutzer dort kein Amt hat, aber den Bereich
+    „Verein“: dieselbe Seite im Verein mit dem Filter ``abteilung`` (Spec 5.2); sonst ``None`` (Verhalten der Seite
+    wie bisher, die Rechte prüft sie). Nur für GET; weitere Parameter bleiben."""
+    if request.method not in ("GET", "HEAD") or not (scope.isascii() and scope.isdigit()):
+        return None
+    available = {area.scope for area in request_areas(request)}
+    if scope in available or CLUB_SCOPE not in available:
+        return None
+    match = getattr(request, "resolver_match", None)
+    if match is None or not Department.objects.filter(pk=int(scope)).exists():
+        return None
+    url = reverse(match.view_name, kwargs={**match.captured_kwargs, "scope": CLUB_SCOPE})
+    query = request.GET.copy()
+    query["abteilung"] = scope
+    return f"{url}?{query.urlencode()}"
+
+
+type View = Callable[..., HttpResponseBase]
+
+
+@overload
+def area_scoped[V: View](view: V) -> V: ...
+@overload
+def area_scoped[V: View](*, substitute: bool = True) -> Callable[[V], V]: ...
+def area_scoped(view: Any = None, *, substitute: bool = True) -> Any:
+    """Für Views mit Segment ``scope``: Vereinsleitung ohne Amt in der Abteilung landet vor der View auf derselben Seite
+    im Verein mit Filter (``require_area``); dort prüft die View mit demselben Segment dieselben Rechte (403/404 also
+    eine Weiterleitung später). ``substitute``: Auf Seiten des Vereins zeigt die View mit Filter ``abteilung`` die
+    Daten dieser Abteilung (sie bekommt deren Segment, der Bereich bleibt der Verein) – bis der Verein alle Abteilungen
+    zusammen zeigt; Links und Weiterleitungen baut sie mit ``area_url``. Ohne ``substitute`` wertet die View den Filter
+    selbst aus."""
+
+    def decorate(func: Any) -> Any:
+        @wraps(func)
+        def wrapper(request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponseBase:
+            scope = kwargs.get("scope")
+            if isinstance(scope, str):
+                if (target := require_area(request, scope)) is not None:
+                    return HttpResponseRedirect(target)
+                if substitute and (department := club_filter(request, scope)) is not None:
+                    kwargs["scope"] = str(department.pk)
+            return func(request, *args, **kwargs)
+
+        return wrapper
+
+    return decorate(view) if view is not None else decorate
 
 
 # Menü je Bereich

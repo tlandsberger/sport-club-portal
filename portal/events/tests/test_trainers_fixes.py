@@ -143,7 +143,7 @@ def test_create_event_with_fixed_trainers(turnen, users):
 def test_create_event_form_with_fixed_trainers(turnen, users, client_for):
     function = function_of(turnen)
     client = client_for("turnen_head")
-    url = reverse("event_create")
+    url = reverse("event_create", args=[turnen.pk])
     assert "Fest eingeteilte Übungsleiter" in client.get(url).text
     day = today() + timedelta(days=7)
     data = {
@@ -214,7 +214,7 @@ def test_fixed_trainer_rows_only_with_one_organizer(turnen, users, client_for):
     function_of(None)
     trainer(None, first="Vera")
     hint = "Fest eingeteilte Übungsleiter trägst du nach dem Anlegen am Zeitplan bzw. Termin ein."
-    single = client_for("turnen_head").get(reverse("event_create")).text
+    single = client_for("turnen_head").get(reverse("event_create", args=[turnen.pk])).text
     assert 'name="trainer_1"' in single and hint not in single
-    several = client_for("club_head").get(reverse("event_create")).text
+    several = client_for("club_head").get(reverse("event_create", args=["verein"])).text
     assert 'name="trainer_1"' not in several and hint in several

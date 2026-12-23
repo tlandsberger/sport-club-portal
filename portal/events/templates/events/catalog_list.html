@@ -2,7 +2,7 @@
 {% load navigation %}
 {% load events help %}
 {% block title %}{{ catalog.title }}{% organizer_suffix department %}{% endblock %}
-{% block back_url %}{% url 'event_list' %}{% endblock %}
+{% block back_url %}{% area_url 'event_list' department %}{% endblock %}
 {% block back_label %}Veranstaltungen{% endblock %}
 {% block heading %}{{ catalog.title }}{% organizer_suffix department %}{% endblock %}
 {% block heading_extra %}{% help_link "veranstaltungen" %}{% endblock %}

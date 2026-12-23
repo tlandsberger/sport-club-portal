@@ -84,8 +84,8 @@ def actions(request: HttpRequest, person: Person) -> list[PersonAction]:
     result = []
     if people_rights.is_club_manager(request.user) and rights.can_export(request.user, person):
         url = reverse("privacy:export", args=[person.pk])
-        result.append(PersonAction("Auskunft", url, icon="bi-file-earmark-text"))
+        result.append(PersonAction("Auskunft", url, icon="bi-file-earmark-text", club_only=True))
     if rights.can_delete(request.user, person):
         url = reverse("privacy:person_delete", args=[person.pk])
-        result.append(PersonAction("Person löschen", url, icon="bi-trash", danger=True))
+        result.append(PersonAction("Person löschen", url, icon="bi-trash", danger=True, club_only=True))
     return result

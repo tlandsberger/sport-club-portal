@@ -5,6 +5,7 @@ from typing import Any
 from django import template
 
 from portal.club.models import Club, Department
+from portal.core import areas
 from portal.core.areas import CLUB_SCOPE, Item
 
 register = template.Library()
@@ -23,3 +24,9 @@ def organizer_suffix(context: template.Context, department: Department | None) -
     if getattr(current, "scope", None) == (CLUB_SCOPE if department is None else str(department.pk)):
         return ""
     return f" – {department.name if department else Club.load().name}"
+
+
+@register.simple_tag(takes_context=True)
+def area_url(context: template.Context, url_name: str, department: Department | None, *args: Any) -> str:
+    """Seite ``url_name`` des Veranstalters im aktuellen Bereich (``areas.area_url``), z. B. für Zurück-Links."""
+    return areas.area_url(context["request"], url_name, department, *args)

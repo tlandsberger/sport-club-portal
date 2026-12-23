@@ -3,7 +3,7 @@
 {% load events help %}
 {% block title %}Kalender importieren{% organizer_suffix department %}{% endblock %}
 {% block width %}narrow{% endblock %}
-{% block back_url %}{% url 'closure_list' scope %}{% endblock %}
+{% block back_url %}{% area_url 'closure_list' scope %}{% endblock %}
 {% block back_label %}Ferien und Feiertage{% endblock %}
 {% block heading %}Kalender importieren{% organizer_suffix department %}{% endblock %}
 {% block heading_extra %}{% help_link "veranstaltungen" %}{% endblock %}
@@ -39,7 +39,7 @@
     <p class="text-sm text-base-content/70">Einträge mit „ferien“ im Namen werden nach Ferienart zusammengefasst, alle anderen landen unter „Feiertage“.</p>
     <div class="flex flex-wrap gap-2">
       <button type="submit" class="btn btn-primary">Hochladen</button>
-      <a class="btn" href="{% url 'closure_list' scope %}">Abbrechen</a>
+      <a class="btn" href="{% area_url 'closure_list' scope %}">Abbrechen</a>
     </div>
   </form>
 </div></div>

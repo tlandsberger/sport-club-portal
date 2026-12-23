@@ -343,8 +343,9 @@ def test_rights_per_organizer(turnen, athletics, users, client_for):
     base = f"/veranstalter/{turnen.pk}/ferien-und-feiertage/"
     club = "/veranstalter/verein/ferien-und-feiertage/"
     for name in ("turnen_head", "turnen_admin", "club_head", "club_admin"):
-        assert client_for(name).get(base).status_code == 200
-        assert client_for(name).get(base + "import/").status_code == 200
+        # Vereinsleitung ohne Amt in Turnen: über den Verein mit Filter
+        assert client_for(name).get(base, follow=True).status_code == 200
+        assert client_for(name).get(base + "import/", follow=True).status_code == 200
     for name in ("athletics_member", "parent", "trainer"):
         assert client_for(name).get(base).status_code == 404
         assert client_for(name).post(base + "import/", {"step": "apply"}).status_code == 404
@@ -363,7 +364,7 @@ def test_rights_per_organizer(turnen, athletics, users, client_for):
 def test_pages_add_import_delete(turnen, users, client_for):
     base = f"/veranstalter/{turnen.pk}/ferien-und-feiertage/"
     client = client_for("turnen_head")
-    assert base in client.get("/veranstaltungen/").text
+    assert base in client.get("/veranstaltungen/", follow=True).text
     data = {"closure_name": "Herbstferien", "name": "Herbst", "first": "2027-10-04", "last": "2027-10-01"}
     assert "liegt vor" in client.post(base, data).text
     assert client.post(base, {**data, "last": "2027-10-15"}).status_code == 302

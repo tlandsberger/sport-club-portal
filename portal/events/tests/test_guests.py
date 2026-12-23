@@ -350,7 +350,7 @@ def test_audit_guest_created_updated(turnen, users):
 
 
 def test_event_form_guests_welcome(turnen, users, client_for):
-    page = client_for("turnen_head").get(reverse("event_create") + f"?veranstalter={turnen.pk}").text
+    page = client_for("turnen_head").get(reverse("event_create", args=[turnen.pk])).text
     assert 'name="guests_welcome"' in page and "Gäste willkommen" in page
     event = event_of(turnen)
     edit = reverse("event_edit", args=[event.pk])

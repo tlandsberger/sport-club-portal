@@ -46,6 +46,6 @@ def area_items(area: Area, viewer: Viewer) -> Iterator[tuple[int, Item]]:
                 "event_list",
                 "Veranstaltungen und Termine, Ferien und Feiertage, Arten und Funktionen.",
                 active=EVENT_PAGES,
-                query=f"veranstalter={area.scope}",
+                args=(str(area.scope),),
             ),
         )

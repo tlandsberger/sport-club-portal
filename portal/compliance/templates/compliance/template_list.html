@@ -4,15 +4,15 @@
 {% block title %}Vorlagen{% organizer_suffix department %}{% endblock %}
 {% block heading %}Vorlagen{% organizer_suffix department %}{% endblock %}
 {% block intro %}Erklärungen, die Übungsleiter abgeben, Nachweise, die sie einreichen, und Einwilligungen der gewählten Zielgruppe. Ohne aktive Vorlage verlangt das Portal nichts.{% endblock %}
-{% block back_url %}{% url 'compliance_overview' scope %}{% endblock %}
+{% block back_url %}{% area_url 'compliance_overview' scope %}{% endblock %}
 {% block back_label %}Übersicht Nachweise{% endblock %}
-{% block primary %}<a class="btn btn-primary" href="{% url 'compliance_template_new' scope %}"><i class="bi bi-plus-lg" aria-hidden="true"></i> Vorlage anlegen</a>{% endblock %}
+{% block primary %}<a class="btn btn-primary" href="{% area_url 'compliance_template_new' scope %}"><i class="bi bi-plus-lg" aria-hidden="true"></i> Vorlage anlegen</a>{% endblock %}
 {% block page %}
 <div class="flex flex-col gap-6">
   {% if organizers %}
   <nav class="flex flex-wrap gap-2" aria-label="Veranstalter wählen">
     {% for item, item_scope in organizers %}
-    <a class="btn btn-sm{% if item_scope == scope %} btn-neutral{% endif %}" href="{% url 'compliance_templates' item_scope %}"{% if item_scope == scope %} aria-current="page"{% endif %}>{{ item|organizer_name }}</a>
+    <a class="btn btn-sm{% if item_scope == scope %} btn-neutral{% endif %}" href="{% area_url 'compliance_templates' item_scope %}"{% if item_scope == scope %} aria-current="page"{% endif %}>{{ item|organizer_name }}</a>
     {% endfor %}
   </nav>
   {% endif %}

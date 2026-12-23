@@ -261,7 +261,8 @@ async function consentPages(page: Page): Promise<Entry[]> {
 /** Prüfliste mit Ulfs eingereichtem Nachweis, der Nachweis selbst, die Übersicht sowie das Erfassen auf Papier und
  * direkt (Abteilungsleiterin Leichtathletik). */
 async function proofPages(page: Page): Promise<Entry[]> {
-  await page.goto("/nachweise/pruefen/");
+  await page.goto("/nachweise/pruefen/"); // alte Adresse: leitet in den Bereich der Abteilung weiter
+  const review = new URL(page.url()).pathname;
   const name = DEMO.athleticsTrainer.name;
   const detail = await hrefOf(page.getByRole("link", { name: `${name}: Erste-Hilfe-Kurs`, exact: true }));
   await page.goto("/nachweise/uebersicht/");
@@ -275,7 +276,7 @@ async function proofPages(page: Page): Promise<Entry[]> {
   );
   return [
     { path: consent, heading: "Fotos und Veröffentlichung" },
-    { path: "/nachweise/pruefen/", heading: "Nachweise prüfen" },
+    { path: review, heading: "Nachweise prüfen" },
     { path: detail, heading: "Erste-Hilfe-Kurs" },
     { path: overview, heading: "Übersicht Nachweise" },
     { path: paper, heading: "Ehrenkodex" },

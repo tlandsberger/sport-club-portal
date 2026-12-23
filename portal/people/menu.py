@@ -20,10 +20,10 @@ def area_items(area: Area, viewer: Viewer) -> Iterator[tuple[int, Item]]:
             )
         return
     description = "Personen, Mitgliedschaften, Rollen und Einladungen."
+    args = (str(area.scope),)
     if area.department is None:
         if viewer.offices.club_manager:
             active = (*PERSON_PAGES, "people:create", "people:import")
-            yield Slot.PEOPLE, Item("Personen", "bi-people", "people:list", description, active=active)
+            yield Slot.PEOPLE, Item("Personen", "bi-people", "people:list", description, active=active, args=args)
     elif viewer.offices.manages(area.department):
-        query = f"abteilung={area.department.pk}"
-        yield Slot.PEOPLE, Item("Personen", "bi-people", "people:list", description, active=PERSON_PAGES, query=query)
+        yield Slot.PEOPLE, Item("Personen", "bi-people", "people:list", description, active=PERSON_PAGES, args=args)

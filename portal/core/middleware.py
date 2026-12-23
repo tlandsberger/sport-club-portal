@@ -11,6 +11,8 @@ Der Proxy muss den Header vertrauenswürdig setzen. Der Reverse-Proxy übernimmt
 
 So verwenden „Angemeldete Geräte“ (allauth usersessions) und die Sperre gegen Durchprobieren (allauth-Ratelimits)
 die echte IP. Anfragen von nicht vertrauenswürdigen Adressen können keine IP vortäuschen.
+
+Außerdem ``AreaMiddleware``: Weiterleitung in den richtigen Bereich (``portal.core.areas.WrongArea``).
 """
 
 from __future__ import annotations
@@ -20,7 +22,7 @@ from collections.abc import Callable
 from functools import cache
 
 from django.conf import settings
-from django.http import HttpRequest, HttpResponse
+from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 
 Network = ipaddress.IPv4Network | ipaddress.IPv6Network
 
@@ -64,3 +66,21 @@ class ClientIPMiddleware:
             request.META["PORTAL_PROXY_ADDR"] = request.META.get("REMOTE_ADDR", "")
             request.META["REMOTE_ADDR"] = ip
         return self.get_response(request)
+
+
+class AreaMiddleware:
+    """Leitet ``areas.WrongArea`` (Eintrag mit festem Veranstalter aus fremdem Bereich aufgerufen) in den richtigen
+    Bereich um."""
+
+    def __init__(self, get_response: Callable[[HttpRequest], HttpResponse]) -> None:
+        self.get_response = get_response
+
+    def __call__(self, request: HttpRequest) -> HttpResponse:
+        return self.get_response(request)
+
+    def process_exception(self, request: HttpRequest, exception: Exception) -> HttpResponse | None:
+        from portal.core.areas import WrongArea
+
+        if isinstance(exception, WrongArea):
+            return HttpResponseRedirect(exception.url)
+        return None

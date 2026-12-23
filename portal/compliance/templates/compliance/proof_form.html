@@ -2,7 +2,7 @@
 {% load events %}
 {% block title %}{{ template.name }} – {{ person.display_name }}{% endblock %}
 {% block width %}narrow{% endblock %}
-{% block back_url %}{% if back_to_review %}{% url 'compliance_review' %}{% else %}{% url 'compliance_my_records' %}{% endif %}{% endblock %}
+{% block back_url %}{% if back_to_review %}{{ review_url }}{% else %}{% url 'compliance_my_records' %}{% endif %}{% endblock %}
 {% block back_label %}{% if back_to_review %}Nachweise prüfen{% else %}Meine Nachweise{% endif %}{% endblock %}
 {% block heading %}{{ template.name }}{% endblock %}
 {% block heading_extra %}{% if entry %}{% include "compliance/_proof_state.html" with state=entry.state %}{% endif %}{% endblock %}

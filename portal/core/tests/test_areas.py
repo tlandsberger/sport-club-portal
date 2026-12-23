@@ -81,8 +81,8 @@ def test_department_head_areas(users, turnen, athletics):
     menu = areas.menu(area, head)
     assert [item.label for item in menu] == ["Personen", "Veranstaltungen", "Abrechnungen", "Nachweise"]
     assert [item.url for item in menu] == [
-        reverse("people:list") + f"?abteilung={turnen.pk}",
-        reverse("event_list") + f"?veranstalter={turnen.pk}",
+        reverse("people:list", args=[turnen.pk]),
+        reverse("event_list", args=[turnen.pk]),
         reverse("billing_claims", args=[turnen.pk]),
         reverse("compliance_overview", args=[turnen.pk]),
     ]
@@ -146,7 +146,7 @@ def test_menu_items_follow_rights(users, turnen, athletics):
     assert "Einstellungen" not in turnen_menu
     assert "Abrechnungen" not in athletics_menu
     assert athletics_menu["Einstellungen"] == reverse("club_department_branding", args=[athletics.pk])
-    assert athletics_menu["Veranstaltungen"] == reverse("event_list") + f"?veranstalter={athletics.pk}"
+    assert athletics_menu["Veranstaltungen"] == reverse("event_list", args=[athletics.pk])
     # Ein fremder Bereich ergibt keine Punkte
     foreign = areas.Area("department", athletics, athletics.name, "bi-people", str(athletics.pk))
     assert areas.menu(foreign, users["trainer"]) == []
@@ -179,10 +179,10 @@ def test_current_area_from_address(users, turnen, client_for):
     assert home.context["current_area"].kind == "personal"
     settings_page = client_for("club_admin").get(reverse("club_settings"))
     assert settings_page.context["current_area"].kind == "club"
-    # Abteilung ohne Amt dort (Vereinsleiter): kein Fehler, Bereich „Ich“; die Rechte prüft die Seite
-    club_head = client_for("club_head").get(reverse("billing_claims", args=[turnen.pk]))
+    # Abteilung ohne Amt dort (Vereinsleiter): dieselbe Seite im Verein mit Filter
+    club_head = client_for("club_head").get(reverse("billing_claims", args=[turnen.pk]), follow=True)
     assert club_head.status_code == 200
-    assert club_head.context["current_area"].kind == "personal"
+    assert club_head.context["current_area"].kind == "club"
 
 
 def test_current_area_for_department_pages_by_pk(users, turnen, client_for):
@@ -199,22 +199,61 @@ def area_at(user, url: str) -> areas.Area:
     return areas.current_area(request)
 
 
-def test_current_area_from_filter_until_scoped_pages(users, turnen, athletics):
-    """Übergang bis Task 3: Filter ``abteilung``/``veranstalter`` wählen den Bereich, aber nur einen eigenen."""
+def test_area_from_origin_parameter(users, turnen, athletics):
+    """Seiten ohne Segment (Person, Termin …) bleiben im Bereich, aus dem der Link kommt (``?bereich=``), aber nur in
+    einem eigenen; die frühere Auswertung von ``abteilung``/``veranstalter`` gibt es nicht mehr."""
     head = users["turnen_head"]
-    people = reverse("people:list")
-    events = reverse("event_list")
-    assert area_at(head, f"{people}?abteilung={turnen.pk}").department == turnen
-    assert area_at(head, f"{events}?veranstalter={turnen.pk}").department == turnen
-    assert area_at(head, f"{events}?veranstalter={athletics.pk}").kind == "personal"
-    assert area_at(head, f"{events}?veranstalter=verein").kind == "personal"
-    assert area_at(head, people).kind == "personal"
-    club_head = users["club_head"]
-    assert area_at(club_head, people).kind == "club"
-    assert area_at(club_head, f"{people}?abteilung={turnen.pk}").kind == "club"
-    assert area_at(club_head, f"{events}?veranstalter=verein").kind == "club"
-    assert area_at(club_head, events).kind == "personal"
-    assert area_at(users["parent"], f"{people}?abteilung={turnen.pk}").kind == "personal"
+    person = reverse("people:detail", args=[head.person.pk])
+    assert area_at(head, f"{person}?bereich={turnen.pk}").department == turnen
+    assert area_at(head, f"{person}?bereich={athletics.pk}").kind == "personal"
+    assert area_at(head, f"{person}?bereich=verein").kind == "personal"
+    assert area_at(head, person).kind == "personal"
+    assert area_at(users["club_head"], f"{person}?bereich=verein").kind == "club"
+    assert area_at(head, f"{reverse('agenda')}?abteilung={turnen.pk}").kind == "personal"
+    # Das Segment geht vor
+    assert area_at(head, f"{reverse('billing_claims', args=[turnen.pk])}?bereich=verein").department == turnen
+
+
+def redirect_for(user, url: str, method: str = "get") -> str | None:
+    request = getattr(RequestFactory(), method)(url)
+    request.user = user
+    request.resolver_match = resolve(url.split("?")[0])
+    return areas.require_area(request, request.resolver_match.kwargs["scope"])
+
+
+def test_require_area(users, turnen):
+    """Vereinsleitung ohne Amt in der Abteilung → dieselbe Seite im Verein mit Filter; alle anderen wie bisher."""
+    url = reverse("billing_review", args=[turnen.pk, "2026-01"])
+    club = reverse("billing_review", args=["verein", "2026-01"])
+    assert redirect_for(users["club_head"], f"{url}?x=1") == f"{club}?x=1&abteilung={turnen.pk}"
+    assert redirect_for(users["club_admin"], url) == f"{club}?abteilung={turnen.pk}"
+    assert redirect_for(users["club_head"], url, "post") is None
+    assert redirect_for(users["club_head"], club) is None
+    for name in ("turnen_head", "turnen_admin", "trainer", "parent"):
+        assert redirect_for(users[name], url) is None, name
+    assign_role(users["club_head"].person, RoleKind.DEPARTMENT_HEAD, turnen, by=None)
+    assert redirect_for(User.objects.get(pk=users["club_head"].pk), url) is None
+    # Unbekannte Abteilung: die Seite antwortet selbst (404)
+    assert redirect_for(users["club_admin"], reverse("billing_claims", args=[999])) is None
+
+
+def test_menu_targets_carry_the_area(users, turnen):
+    """Alle Menüziele von Abteilung und Verein tragen den Bereich im Segment (oder sind Seiten des Vereins bzw. der
+    Abteilung), keine Filter-Parameter mehr."""
+    head = users["club_head"]
+    assign_role(head.person, RoleKind.DEPARTMENT_ADMIN, turnen, by=None)
+    head = User.objects.get(pk=head.pk)
+    for area in areas.areas_for(head):
+        if area.is_personal:
+            continue
+        for item in areas.menu(area, head):
+            if item.url_name.startswith("admin:"):  # Technische Verwaltung: eigener Rahmen
+                continue
+            assert "?" not in item.url, item
+            request = RequestFactory().get(item.url)
+            request.user = head
+            request.resolver_match = resolve(item.url)
+            assert areas.current_area(request) == area, (area.label, item.label)
 
 
 def test_offices_in_one_query(users, turnen, athletics):
@@ -339,4 +378,4 @@ def test_agenda_filter_keeps_personal_area(users, turnen):
     agenda = reverse("agenda")
     assert area_at(users["turnen_head"], f"{agenda}?veranstalter={turnen.pk}").kind == "personal"
     assert area_at(users["club_head"], f"{agenda}?veranstalter=verein").kind == "personal"
-    assert area_at(users["turnen_head"], f"{reverse('event_create')}?veranstalter={turnen.pk}").department == turnen
+    assert area_at(users["turnen_head"], reverse("event_create", args=[turnen.pk])).department == turnen

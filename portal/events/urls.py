@@ -88,8 +88,11 @@ urlpatterns = [
         views.event_question_delete,
         name="event_question_delete",
     ),
-    path("veranstaltungen/", views.event_list, name="event_list"),
-    path("veranstaltungen/neu/", views.event_create, name="event_create"),
+    # Alte Adressen ohne Bereich: leiten in den Bereich weiter.
+    path("veranstaltungen/", views.event_list_start, name="event_list_start"),
+    path("veranstaltungen/neu/", views.event_create_start, name="event_create_start"),
+    path("veranstalter/<str:scope>/veranstaltungen/", views.event_list, name="event_list"),
+    path("veranstalter/<str:scope>/veranstaltungen/neu/", views.event_create, name="event_create"),
     path("veranstaltungen/<int:pk>/", views.event_detail, name="event_detail"),
     path("veranstaltungen/<int:pk>/export/", views.event_export, name="event_export"),
     path("veranstaltungen/<int:pk>/bearbeiten/", views.event_edit, name="event_edit"),

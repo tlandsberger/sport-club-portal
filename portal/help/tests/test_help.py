@@ -79,7 +79,7 @@ def test_sidebar_links_to_help(client_for):
 
 
 def test_help_link_only_for_visible_chapter(client_for):
-    page = client_for("club_admin").get(reverse("people:list")).content.decode()
+    page = client_for("club_admin").get(reverse("people:list", args=["verein"])).content.decode()
     assert 'aria-label="Hilfe: Personen verwalten"' in page
     own = client_for("parent").get(reverse("people:my_data")).content.decode()
     assert 'aria-label="Hilfe: Meine Daten"' in own

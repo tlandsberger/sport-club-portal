@@ -404,7 +404,7 @@ def test_shifted_window_is_validated_in_form(client_for, turnen):
 @pytest.mark.parametrize("name", ["opens_hours_before", "closes_hours_before"])
 def test_hours_before_have_a_maximum(client_for, turnen, name):
     client = client_for("turnen_head")
-    response = client.post(reverse("event_create"), form_data(**{name: "999999999"}))
+    response = client.post(reverse("event_create", args=[turnen.pk]), form_data(**{name: "999999999"}))
     assert response.status_code == 200 and response.context["form"].errors[name]
     assert not Event.objects.exists()
     event = create(turnen, "later")
@@ -438,19 +438,23 @@ def test_admin_occurrence_protected(client_for, turnen):
 
 
 def test_manage_rights_by_organizer(client_for, turnen, athletics):
+    """Der Veranstalter steht in der Adresse (Bereich); im Verein wählt das Formular die Abteilung."""
     head = client_for("turnen_head")
-    url = reverse("event_create")
-    assert head.post(url, form_data(organizer=str(turnen.pk))).status_code == 302
+    url = reverse("event_create", args=[turnen.pk])
+    assert head.post(url, form_data()).status_code == 302
     assert Event.objects.get().department == turnen
-    assert head.post(url, form_data(organizer=str(athletics.pk))).status_code == 404
-    assert head.post(url, form_data(organizer="verein")).status_code == 403
-    assert head.get(f"{url}?veranstalter={athletics.pk}").status_code == 404
+    assert head.post(reverse("event_create", args=[athletics.pk]), form_data()).status_code == 404
+    assert head.post(reverse("event_create", args=["verein"]), form_data()).status_code == 403
+    assert head.post(reverse("event_create_start"), form_data()).status_code == 307  # alte Adresse leitet weiter
+    assert head.get(reverse("event_create", args=[athletics.pk])).status_code == 404
+    assert head.get(f"{reverse('event_create_start')}?veranstalter={athletics.pk}", follow=True).status_code == 404
     assert Event.objects.count() == 1
     club = client_for("club_head")
     for scope in ("verein", str(athletics.pk)):
-        assert club.post(url, form_data(organizer=scope)).status_code == 302
+        assert club.post(reverse("event_create", args=["verein"]), form_data(organizer=scope)).status_code == 302
     assert Event.objects.count() == 3
     assert client_for("trainer").get(url).status_code == 403
+    assert client_for("trainer").get(reverse("event_create_start")).status_code == 403
 
 
 def test_foreign_events_are_hidden(client_for, athletics):
@@ -485,17 +489,23 @@ def test_schedule_of_other_event_is_404(client_for, turnen):
 
 
 def test_single_department_hides_organizer_choice(client_for, turnen, single_department):
-    url = reverse("event_create")
+    url = reverse("event_create", args=[turnen.pk])
     head = client_for("turnen_head")
     assert "organizer" not in head.get(url).context["form"].fields
     assert head.post(url, form_data()).status_code == 302
     assert Event.objects.get().department == turnen
-    choices = client_for("club_admin").get(url).context["form"].fields["organizer"].choices
+    choices = (
+        client_for("club_admin")
+        .get(reverse("event_create", args=["verein"]))
+        .context["form"]
+        .fields["organizer"]
+        .choices
+    )
     assert [value for value, _ in choices] == ["verein", str(turnen.pk)]
 
 
 def test_type_field_hidden_without_types(client_for, turnen, athletics):
-    url = reverse("event_create")
+    url = reverse("event_create", args=[turnen.pk])
     head = client_for("turnen_head")
     EventType.objects.create(department=athletics, name="Fremd")
     EventType.objects.create(department=turnen, name="Alt", is_active=False)
@@ -506,7 +516,8 @@ def test_type_field_hidden_without_types(client_for, turnen, athletics):
 
 def test_create_form_type_must_match_organizer(client_for, turnen, athletics):
     kind = EventType.objects.create(department=athletics, name="Kurs")
-    response = client_for("club_head").post(reverse("event_create"), form_data(organizer="verein", event_type=kind.pk))
+    url = reverse("event_create", args=["verein"])
+    response = client_for("club_head").post(url, form_data(organizer="verein", event_type=kind.pk))
     assert response.status_code == 200 and response.context["form"].errors["event_type"]
     assert not Event.objects.exists()
     page = response.content.decode()
@@ -526,15 +537,15 @@ def test_create_form_type_must_match_organizer(client_for, turnen, athletics):
         ),
     ],
 )
-def test_create_form_errors(client_for, changes, field):
-    response = client_for("turnen_head").post(reverse("event_create"), form_data(**changes))
+def test_create_form_errors(client_for, turnen, changes, field):
+    response = client_for("turnen_head").post(reverse("event_create", args=[turnen.pk]), form_data(**changes))
     assert response.status_code == 200 and field in response.context["form"].errors
     assert not Event.objects.exists()
 
 
-def test_create_form_weekly(client_for):
+def test_create_form_weekly(client_for, turnen):
     data = form_data(dates_mode="weekly", weekdays=["1", "3"], valid_from=today().isoformat())
-    assert client_for("turnen_head").post(reverse("event_create"), data).status_code == 302
+    assert client_for("turnen_head").post(reverse("event_create", args=[turnen.pk]), data).status_code == 302
     assert Schedule.objects.count() == 2 and Occurrence.objects.count() > 90
 
 
@@ -544,8 +555,8 @@ def test_pages_work(client_for, turnen):
     occurrence = event.occurrences.order_by("starts_at").last()
     client = client_for("turnen_head")
     for name, args in (
-        ("event_list", []),
-        ("event_create", []),
+        ("event_list", [turnen.pk]),
+        ("event_create", [turnen.pk]),
         ("event_detail", [event.pk]),
         ("event_edit", [event.pk]),
         ("event_cancel_range", [event.pk]),
@@ -587,7 +598,9 @@ def test_pages_work(client_for, turnen):
     assert "loeschen" in client.post(delete).url
     assert client.post(delete, {"confirmed": "1"}).url == detail
     assert "loeschen" in client.post(reverse("event_delete", args=[event.pk])).url
-    assert client.post(reverse("event_delete", args=[event.pk]), {"confirmed": "1"}).url == reverse("event_list")
+    assert client.post(reverse("event_delete", args=[event.pk]), {"confirmed": "1"}).url == reverse(
+        "event_list", args=[turnen.pk]
+    )
     assert not Event.objects.exists()
 
 
@@ -610,11 +623,15 @@ def test_event_list_filter(client_for, turnen, athletics):
     create(athletics, title="Waldlauf")
     create(None, title="Sommerfest")
     client = client_for("club_head")
-    page = client.get(reverse("event_list")).content.decode()
+    club = reverse("event_list", args=["verein"])
+    page = client.get(club).content.decode()
     assert all(title in page for title in ("Turnstunde", "Waldlauf", "Sommerfest"))
-    page = client.get(f"{reverse('event_list')}?veranstalter={turnen.pk}").content.decode()
-    assert "Turnstunde" in page and "Waldlauf" not in page and "Sommerfest" not in page
-    assert client_for("turnen_head").get(f"{reverse('event_list')}?veranstalter={athletics.pk}").status_code == 404
+    for query in (f"veranstalter={turnen.pk}", f"abteilung={turnen.pk}"):
+        page = client.get(f"{club}?{query}").content.decode()
+        assert "Turnstunde" in page and "Waldlauf" not in page and "Sommerfest" not in page
+    page = client.get(f"{club}?veranstalter=verein").content.decode()
+    assert "Sommerfest" in page and "Turnstunde" not in page
+    assert client_for("turnen_head").get(reverse("event_list", args=[athletics.pk])).status_code == 404
 
 
 # Abteilung deaktivieren

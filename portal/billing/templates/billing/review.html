@@ -3,7 +3,7 @@
 {% load events billing help %}
 {% block title %}Prüfansicht {{ month|date:"F Y" }}{% organizer_suffix department %}{% endblock %}
 {% block width %}wide{% endblock %}
-{% block back_url %}{% url 'billing_claims' scope %}{% endblock %}
+{% block back_url %}{% area_url 'billing_claims' scope %}{% endblock %}
 {% block back_label %}Abrechnungen{% endblock %}
 {% block heading %}Prüfansicht {{ month|date:"F Y" }}{% endblock %}
 {% block heading_extra %}{% help_link "abrechnung" %}{% endblock %}

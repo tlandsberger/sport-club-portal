@@ -71,8 +71,8 @@ def test_switcher_lists_areas(users, turnen, client_for):
         == entries(found[1])
         == [
             (reverse("home"), "Ich", False),
-            (reverse("people:list") + f"?abteilung={turnen.pk}", "Turnen", True),
-            (reverse("people:list"), "Verein", False),
+            (reverse("people:list", args=[turnen.pk]), "Turnen", True),
+            (reverse("people:list", args=["verein"]), "Verein", False),
         ]
     )
     assert found[0].count("<summary") == 1
@@ -124,9 +124,10 @@ def test_page_title_prefixed(users, turnen, client_for):
 
 
 def test_heading_keeps_department_without_own_area(users, turnen, client_for):
-    """Vereinsleiter ohne Amt in der Abteilung: kein Bereich davor, also bleibt die Abteilung im Titel."""
-    page = client_for("club_head").get(reverse("billing_claims", args=[turnen.pk])).content.decode()
-    assert h1(page) == "Abrechnungen – Turnen"
+    """Vereinsleiter ohne Amt in der Abteilung: die Seite im Verein mit Filter, die Abteilung bleibt im Titel."""
+    page = client_for("club_head").get(reverse("billing_claims", args=[turnen.pk]), follow=True).content.decode()
+    assert h1(page) == '<span class="sr-only">Verein · </span>Abrechnungen – Turnen'
+    assert area_label(page) == "Verein"
 
 
 SWITCHER = 'aria-label="Veranstalter wählen"'
@@ -154,11 +155,12 @@ def test_organizer_switcher_only_for_organizers_without_area(users, turnen, athl
     """Übergang bis zum Filter „Abteilung“ im Verein: Abteilungen ohne eigenen Bereich (auch deaktivierte) bleiben
     über die Seiten des Vereins erreichbar."""
     assign_role(users["club_head"].person, RoleKind.DEPARTMENT_HEAD, turnen, by=None)
-    for url, other in zip(scoped_pages("verein"), scoped_pages(athletics.pk), strict=True):
+    for url in scoped_pages("verein"):
         html = client_for("club_head").get(url).content.decode()
         chooser = html.split(SWITCHER, 1)[1].split("</nav>", 1)[0]
-        assert other in chooser and url in chooser, url
-        assert scoped_pages(turnen.pk)[scoped_pages("verein").index(url)] not in chooser
+        # Links bleiben im Verein (Filter), keine Umwege über die Abteilungsadresse
+        assert f'href="{url}?abteilung={athletics.pk}"' in chooser and f'href="{url}"' in chooser, url
+        assert f"?abteilung={turnen.pk}" not in chooser
 
 
 def test_department_pages_reachable_from_claims_and_records(users, turnen, client_for):
@@ -173,7 +175,7 @@ def test_department_pages_reachable_from_claims_and_records(users, turnen, clien
     admin = part(
         client_for("turnen_admin").get(reverse("compliance_overview", args=[turnen.pk])).content.decode(), "main"
     )
-    assert reverse("compliance_review") not in admin  # Administratoren prüfen nie
+    assert "/nachweise/pruefen/" not in admin  # Administratoren prüfen nie
 
 
 def test_review_link_on_overview_when_proofs_exist(users, turnen, client_for):
@@ -181,7 +183,7 @@ def test_review_link_on_overview_when_proofs_exist(users, turnen, client_for):
 
     proof_template(turnen)
     overview = client_for("turnen_head").get(reverse("compliance_overview", args=[turnen.pk])).content.decode()
-    assert f'href="{reverse("compliance_review")}"' in part(overview, "main")
+    assert f'href="{reverse("compliance_review", args=[turnen.pk])}"' in part(overview, "main")
 
 
 def test_home_tiles_come_from_personal_menu(users, turnen, client_for):

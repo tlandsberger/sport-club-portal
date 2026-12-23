@@ -22,7 +22,8 @@ def version_url(version: str) -> str:
 
 def portal(request: HttpRequest) -> dict[str, Any]:
     """Version des Portals, Bereiche des Benutzers (``areas``), aktueller Bereich (``current_area``), dessen Menü
-    (``area_menu``) und die Einträge des Umschalters (``area_switcher``); alles erst bei Bedarf berechnet.
+    (``area_menu``), die Einträge des Umschalters (``area_switcher``) und ``area_origin`` (``?bereich=…`` für Links auf
+    Seiten ohne Segment, ``areas.origin_query``); alles erst bei Bedarf berechnet.
     Die Vereinsdaten (``club``) liefert ``portal.club``."""
     user = getattr(request, "user", None)
     return {
@@ -32,4 +33,5 @@ def portal(request: HttpRequest) -> dict[str, Any]:
         "current_area": SimpleLazyObject(lambda: areas.current_area(request)),
         "area_menu": SimpleLazyObject(lambda: areas.menu(areas.current_area(request), user)),
         "area_switcher": SimpleLazyObject(lambda: areas.switcher(request)),
+        "area_origin": SimpleLazyObject(lambda: areas.origin_query(request)),
     }

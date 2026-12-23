@@ -58,38 +58,39 @@ def test_my_data_parent_edits_child_contact_not_name(client_for, child):
 
 
 def test_list_shows_only_visible_persons(client_for, child, athletics_member):
-    r = client_for("turnen_head").get(reverse("people:list"))
+    r = client_for("turnen_head").get(reverse("people:list_start"), follow=True)
     assert r.status_code == 200
     assert child.last_name in r.text and "Lea" not in r.text
 
 
 def test_list_filters_by_department_and_role(client_for, child, athletics_member, athletics):
     c = client_for("club_admin")
-    r = c.get(reverse("people:list"), {"abteilung": athletics.pk})
+    r = c.get(reverse("people:list", args=["verein"]), {"abteilung": athletics.pk})
     assert "Lea" in r.text and child.last_name not in r.text
-    r = c.get(reverse("people:list"), {"rolle": "department_head"})
+    r = c.get(reverse("people:list", args=["verein"]), {"rolle": "department_head"})
     assert "Tom" in r.text and "Lea" not in r.text
-    r = c.get(reverse("people:list"), {"q": "Beisp"})
+    r = c.get(reverse("people:list", args=["verein"]), {"q": "Beisp"})
     assert child.last_name in r.text and "Lea" not in r.text
 
 
 def test_list_department_filter_only_in_multi_department_club(client_for, athletics):
-    assert 'name="abteilung"' in client_for("club_admin").get(reverse("people:list")).text
+    assert 'name="abteilung"' in client_for("club_admin").get(reverse("people:list", args=["verein"])).text
     athletics.is_active = False
     athletics.save()
-    assert 'name="abteilung"' not in client_for("club_admin").get(reverse("people:list")).text
+    assert 'name="abteilung"' not in client_for("club_admin").get(reverse("people:list", args=["verein"])).text
 
 
 def test_navigation_shows_people_only_with_more_than_own_person(client_for):
     home = reverse("home")
-    assert reverse("people:list") in client_for("turnen_head").get(home).text
-    assert reverse("people:list") not in client_for("athletics_member").get(home).text
+    assert "/personen/bereich/" in client_for("turnen_head").get(home).text
+    assert "/personen/bereich/" not in client_for("athletics_member").get(home).text
     assert reverse("people:my_data") in client_for("athletics_member").get(home).text
 
 
 def test_anonymous_is_sent_to_login(client):
-    r = client.get(reverse("people:list"))
-    assert r.status_code == 302 and "login" in r.url
+    for url in (reverse("people:list_start"), reverse("people:list", args=["verein"])):
+        r = client.get(url)
+        assert r.status_code == 302 and "login" in r.url
 
 
 # Anlegen und Detail
@@ -551,9 +552,9 @@ def child_in_both(child, athletics):
 
 
 def test_department_head_sees_no_foreign_department_in_list(client_for, child_in_both):
-    r = client_for("turnen_head").get(reverse("people:list"))
+    r = client_for("turnen_head").get(reverse("people:list_start"), follow=True)
     assert child_in_both.last_name in r.text and "Leichtathletik" not in r.text
-    assert "Leichtathletik" in client_for("club_admin").get(reverse("people:list")).text
+    assert "Leichtathletik" in client_for("club_admin").get(reverse("people:list", args=["verein"])).text
 
 
 def test_department_head_sees_no_foreign_department_role_in_detail(client_for, child_in_both):
@@ -564,18 +565,18 @@ def test_department_head_sees_no_foreign_department_role_in_detail(client_for, c
 
 
 def test_foreign_department_filter_is_ignored(client_for, child_in_both, athletics, users):
-    r = client_for("turnen_head").get(reverse("people:list"), {"abteilung": athletics.pk})
+    r = client_for("turnen_head").get(reverse("people:list_start"), {"abteilung": athletics.pk}, follow=True)
     # Ignoriert: auch Personen nur aus Turnen bleiben in der Liste.
     assert child_in_both.last_name in r.text and "Theo" in r.text
 
 
 def test_foreign_department_role_filter_is_scoped(client_for, child_in_both):
-    r = client_for("turnen_head").get(reverse("people:list"), {"rolle": "department_head"})
+    r = client_for("turnen_head").get(reverse("people:list_start"), {"rolle": "department_head"}, follow=True)
     assert child_in_both.last_name not in r.text and "Tom" in r.text
 
 
 def test_representative_only_list_intro(client_for):
-    r = client_for("parent").get(reverse("people:list"))
+    r = client_for("parent").get(reverse("people:list_start"))
     assert "Du und die Personen, die du vertrittst." in r.text
 
 
@@ -744,10 +745,10 @@ def test_person_hooks_from_other_apps(client_for, child):
         assert services.person_notes([child.pk, 999]) == {child.pk: ["Kurz", "Ohne"]}
 
         c = client_for("club_admin")
-        listing = c.get(reverse("people:list")).text
+        listing = c.get(reverse("people:list", args=["verein"])).text
         assert ">Kurz</span>" in listing and "Zweiter" not in listing
         assert 'name="nur_kim"' in listing and 'name="niemand"' not in listing
-        filtered = c.get(reverse("people:list"), {"nur_kim": "1"}).text
+        filtered = c.get(reverse("people:list", args=["verein"]), {"nur_kim": "1"}).text
         assert child.last_name in filtered and "Lea" not in filtered
         detail = c.get(reverse("people:detail", args=[child.pk])).text
         assert "Lang" in detail and "Zweiter" in detail

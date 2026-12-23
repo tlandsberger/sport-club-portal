@@ -360,6 +360,6 @@ def weekly(now: datetime | None = None) -> None:
                 kind=KIND,
                 title="Nachweise: Stand der Woche",
                 body=f"Zu prüfen: {to_check}. Fehlende Nachweise: {absent}.",
-                url=reverse("compliance_review" if to_check else "compliance_overview_start"),
+                url=reverse("compliance_review_start" if to_check else "compliance_overview_start"),
                 mail_prefix=prefix,
             )

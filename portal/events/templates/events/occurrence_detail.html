@@ -1,8 +1,8 @@
 {% extends "layouts/page.html" %}
 {% load events help static %}
 {% block title %}{{ event.title }} am {{ occurrence.starts_at|date:"d.m.Y" }}{% endblock %}
-{% block back_url %}{% url 'agenda' %}{% endblock %}
-{% block back_label %}Termine{% endblock %}
+{% block back_url %}{{ back_url }}{% endblock %}
+{% block back_label %}{{ back_label }}{% endblock %}
 {% block heading %}{{ event.title }}{% endblock %}
 {% block heading_extra %}{% if occurrence.is_cancelled %}<span class="badge badge-soft badge-error">abgesagt</span>{% elif occurrence.is_modified %}<span class="badge badge-ghost">geändert</span>{% endif %}{% if event.event_type %}<span class="badge badge-ghost">{{ event.event_type }}</span>{% endif %}{% help_link "termine" %}{% endblock %}
 {% block intro %}{{ occurrence.starts_at|date:"l, d.m.Y, H:i" }}–{{ occurrence.ends_at|date:"H:i" }} · {{ event.department|organizer_name }}{% endblock %}

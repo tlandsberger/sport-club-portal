@@ -1,7 +1,7 @@
 {% extends "layouts/page.html" %}{% load navigation %}
 {% load help %}
 {% block title %}Eigene Felder{% endblock %}
-{% block back_url %}{% url 'people:list' %}{% endblock %}
+{% block back_url %}{% area_url 'people:list' department %}{% endblock %}
 {% block back_label %}Personen{% endblock %}
 {% block heading %}Eigene Felder{% if multi_department %}{% organizer_suffix department %}{% endif %}{% endblock %}
 {% block heading_extra %}{% help_link "abteilungen" %}{% endblock %}

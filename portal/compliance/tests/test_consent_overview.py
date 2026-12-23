@@ -58,9 +58,12 @@ def test_overview_consent_counts_and_rights(users, turnen):
 
     today = f"{timezone.localdate():%d.%m.%Y}"
     for name in ("turnen_head", "turnen_admin", "club_head", "club_admin"):
-        content = f.client_of(users[name]).get(url(turnen)).content.decode()
+        # Vereinsleitung ohne Amt in Turnen: im Verein mit Filter, der Rückweg behält ihn
+        response = f.client_of(users[name]).get(url(turnen), follow=True)
+        content = response.content.decode()
+        back = url(turnen) if name.startswith("turnen") else f"{url()}%3Fabteilung%3D{turnen.pk}"
         assert made.name in content and f"{today} im Portal" in content
-        assert f'href="{paper(made, yes)}?next={url(turnen)}"' in content
+        assert f'href="{paper(made, yes)}?next={back}"' in content
     for name in ("trainer", "parent"):
         assert f.client_of(users[name]).get(url(turnen)).status_code in (403, 404)
     assert f.client_of(users["trainer"]).get(url(turnen)).status_code == 403

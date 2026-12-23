@@ -1,7 +1,7 @@
 {% extends "layouts/page.html" %}
 {% load events help static %}
 {% block title %}{{ event.title }}{% endblock %}
-{% block back_url %}{% url 'event_list' %}{% endblock %}
+{% block back_url %}{{ list_url }}{% endblock %}
 {% block back_label %}Veranstaltungen{% endblock %}
 {% block heading %}{{ event.title }}{% endblock %}
 {% block heading_extra %}{% if event.event_type %}<span class="badge badge-ghost">{{ event.event_type }}</span>{% endif %}{% help_link "veranstaltungen" %}{% endblock %}

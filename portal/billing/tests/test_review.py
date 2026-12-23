@@ -118,9 +118,9 @@ def test_review_page_rights_and_links(turnen, athletics, users, client_for):
     assert "Turnstunde" in page and reverse("billing_claim", args=[claim.pk]) in page
     assert reverse("billing_claim_approve", args=[claim.pk]) in page
     assert reverse("billing_claim_return", args=[claim.pk]) in page
-    assert client_for("club_head").get(url).status_code == 200
+    assert client_for("club_head").get(url, follow=True).status_code == 200
     for name in ("club_admin", "turnen_admin", "trainer", "athletics_member"):
-        assert client_for(name).get(url).status_code == 404, name
+        assert client_for(name).get(url, follow=True).status_code == 404, name
     assert client_of(head_of(athletics, first="Lena")).get(url).status_code == 404
     assert client_for("turnen_head").get(reverse("billing_review", args=[turnen.pk, "kaputt"])).status_code == 404
     # Freigeben aus der Prüfansicht führt dorthin zurück.
@@ -165,7 +165,7 @@ def test_claims_page_counts_and_navigation(turnen, athletics, users, client_for)
     assert review_url(turnen, month) in response.text
     assert client_for("club_head").get(reverse("billing_claims", args=["verein"])).status_code == 200
     for name in ("club_admin", "turnen_admin", "trainer"):
-        assert client_for(name).get(url).status_code == 404, name
+        assert client_for(name).get(url, follow=True).status_code == 404, name
 
     # Menüpunkt „Abrechnungen“ nur für Leiter, führt zum ersten Veranstalter
     start = reverse("billing_claims_start")
@@ -180,5 +180,5 @@ def test_claims_page_counts_and_navigation(turnen, athletics, users, client_for)
     # Deaktivierte Abteilung: Vereinsleiter sieht die Abrechnungen weiter, der Abteilungsleiter nicht mehr.
     turnen.is_active = False
     turnen.save()
-    assert client_for("club_head").get(url).status_code == 200
+    assert client_for("club_head").get(url, follow=True).status_code == 200
     assert client_for("turnen_head").get(url).status_code == 404

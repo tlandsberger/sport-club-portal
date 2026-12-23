@@ -47,17 +47,18 @@ def _int(value: str) -> int | None:
 
 @login_required
 def rates_start(request: HttpRequest) -> HttpResponse:
-    """Menüpunkt „Stundensätze“: zum ersten Veranstalter, dessen Sätze der Benutzer pflegt."""
+    """Alte Adresse ohne Veranstalter: zum aktuellen bzw. ersten Bereich, dessen Sätze der Benutzer pflegt."""
     available = rights.rate_organizers(request.user)
     if not available:
         raise Http404
-    return redirect("billing_rates", organizers.scope_of(available[0]))
+    return redirect("billing_rates", areas.first_scope(request, available))
 
 
 @login_required
+@areas.area_scoped
 def rates_page(request: HttpRequest, scope: str) -> HttpResponse:
     department = _organizer(request, scope)
-    url = reverse("billing_rates", args=[scope])
+    url = areas.area_url(request, "billing_rates", scope)
     rows = rates.overview(request.user, department)
     editable = [row.person for row in rows if row.can_edit]
     functions = [item for item in rates.billable_functions(department) if item.is_active and item.is_billable]
@@ -103,15 +104,16 @@ def rates_page(request: HttpRequest, scope: str) -> HttpResponse:
 
 @login_required
 @require_POST
+@areas.area_scoped
 def rate_delete(request: HttpRequest, scope: str, pk: int) -> HttpResponse:
     """Satz löschen; ohne Bestätigung (ohne JavaScript) zurück zur Seite mit offener Rückfrage."""
     department = _organizer(request, scope)
     rate = get_object_or_404(
         HourlyRate.objects.select_related("person", "function__department"), pk=pk, function__department=department
     )
-    url = reverse("billing_rates", args=[scope])
+    url = areas.area_url(request, "billing_rates", scope)
     if not request.POST.get("confirmed"):
-        return redirect(f"{url}?loeschen={rate.pk}")
+        return redirect(areas.with_query(url, f"loeschen={rate.pk}"))
     try:
         rates.delete_rate(rate, request.user)
     except rates.BillingError as problem:
@@ -232,14 +234,15 @@ def _review_organizer(request: HttpRequest, scope: str) -> Department | None:
 
 @login_required
 def claims_start(request: HttpRequest) -> HttpResponse:
-    """Menüpunkt „Abrechnungen“: zum ersten Veranstalter, dessen Abrechnungen der Benutzer prüft."""
+    """Alte Adresse ohne Veranstalter: zum aktuellen bzw. ersten Bereich, dessen Abrechnungen der Benutzer prüft."""
     available = rights.review_organizers(request.user)
     if not available:
         raise Http404
-    return redirect("billing_claims", organizers.scope_of(available[0]))
+    return redirect("billing_claims", areas.first_scope(request, available))
 
 
 @login_required
+@areas.area_scoped
 def claims_page(request: HttpRequest, scope: str) -> HttpResponse:
     """„Abrechnungen“ eines Veranstalters: Monate mit Zahl eingereicht, freigegeben, zurückgegeben und offen."""
     department = _review_organizer(request, scope)
@@ -261,6 +264,7 @@ def claims_page(request: HttpRequest, scope: str) -> HttpResponse:
 
 
 @login_required
+@areas.area_scoped
 def review_page(request: HttpRequest, scope: str, month: str) -> HttpResponse:
     """Prüfansicht eines Monats: Abrechnungen mit Status und alle Zeilen nach Termin gruppiert."""
     department = _review_organizer(request, scope)

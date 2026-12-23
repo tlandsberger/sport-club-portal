@@ -179,7 +179,8 @@ export async function personPath(page: Page, name: string): Promise<string> {
   const [first, last] = name.split(" ");
   const href = await page.getByRole("link", { name: `${last}, ${first}`, exact: true }).getAttribute("href");
   if (!href) throw new Error(`Person ${name} nicht gefunden`);
-  return href;
+  // Ohne Herkunft (``?bereich=``): Pfade wie „/personen/<id>/bearbeiten/“ lassen sich daran anhängen
+  return href.split("?")[0];
 }
 
 /** Primärschlüssel einer Abteilung (aus dem Abteilungsfilter der Personenliste). */

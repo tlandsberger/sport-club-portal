@@ -89,7 +89,8 @@ def test_only_leaders_manage_rates(turnen, athletics, users):
     assert client_of(users["trainer"]).get(page(turnen)).status_code == 404
     assert client_of(turnen_head).get(page(athletics)).status_code == 404
     assert client_of(users["turnen_admin"]).get(page(turnen)).status_code == 403
-    assert client_of(users["club_admin"]).get(page(turnen)).status_code == 403
+    # ohne Amt in Turnen: eine Weiterleitung in den Verein später
+    assert client_of(users["club_admin"]).get(page(turnen), follow=True).status_code == 403
     assert client_of(users["club_admin"]).get(page(None)).status_code == 403
     data = {"person": theo.pk, "function": function.pk, "valid_from": "2026-01-01", "amount": "15.00"}
     assert client_of(users["turnen_admin"]).post(page(turnen), data).status_code == 403
@@ -235,12 +236,13 @@ def test_menu_item_for_leaders_only(turnen, athletics, users):
         assert f'href="{page(department)}"' in client_of(users[name]).get(claims).text
     for name in ("turnen_admin", "club_admin", "trainer"):
         for scope in (turnen.pk, "verein"):
-            assert client_of(users[name]).get(reverse("billing_claims", args=[scope])).status_code == 404
+            url = reverse("billing_claims", args=[scope])
+            assert client_of(users[name]).get(url, follow=True).status_code == 404
         assert client_of(users[name]).get(start).status_code == 404
     assert client_of(users["turnen_head"]).get(start).url == page(turnen)
     assert client_of(users["club_head"]).get(start).url == page(None)
-    response = client_of(users["club_head"]).get(page(turnen))
-    assert f'href="{page(athletics)}"' in response.text
+    response = client_of(users["club_head"]).get(page(turnen), follow=True)
+    assert f'href="{page(None)}?abteilung={athletics.pk}"' in response.text  # Wechsler bleibt im Verein
 
 
 def test_rate_page_has_bounded_queries(turnen, users, django_assert_max_num_queries):
@@ -304,7 +306,7 @@ def test_club_head_maintains_rates_of_deactivated_department(turnen, users):
     turnen.save(update_fields=["is_active"])
     url = reverse("billing_rates", args=[scope_of(turnen)])
     client = client_of(users["club_head"])
-    assert client.get(url).status_code == 200
+    assert client.get(url, follow=True).status_code == 200
     data = {"person": trainer.pk, "function": function.pk, "valid_from": "2026-06-01", "amount": "17,00"}
     assert client.post(url, data).status_code == 302
     assert HourlyRate.objects.filter(person=trainer, valid_from=date(2026, 6, 1), amount=Decimal("17.00")).exists()

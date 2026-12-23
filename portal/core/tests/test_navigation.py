@@ -49,7 +49,7 @@ def test_item_is_active_for_own_and_related_url_names():
     assert not item.is_active("other") and not item.is_active(None)
 
 
-def test_item_url_with_scope_and_filter():
-    item = Item("Abrechnungen", "bi-list", "billing_claims", args=("verein",), query="monat=1")
-    assert item.url == reverse("billing_claims", args=["verein"]) + "?monat=1"
+def test_item_url_with_scope():
+    item = Item("Abrechnungen", "bi-list", "billing_claims", args=("verein",))
+    assert item.url == reverse("billing_claims", args=["verein"])
     assert Item("Start", "bi-house", "home").url == reverse("home")

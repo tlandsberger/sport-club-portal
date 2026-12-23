@@ -44,14 +44,15 @@ def test_template_page_rights(client_for, turnen, athletics):
     for page in pages:
         assert client_for("turnen_head").get(page).status_code == 403
         assert client_for("turnen_admin").get(page).status_code == 200
-        assert client_for("club_admin").get(page).status_code == 200
-        assert client_for("trainer").get(page).status_code == 404
+        # ohne Amt in Turnen: über den Verein mit Filter
+        assert client_for("club_admin").get(page, follow=True).status_code == 200
+        assert client_for("trainer").get(page, follow=True).status_code == 404
         assert client_for("parent").get(page).status_code == 404
     assert client_for("turnen_admin").get(reverse("target_group_templates", args=[athletics.pk])).status_code == 404
     assert client_for("club_head").get(reverse("target_group_templates", args=["verein"])).status_code == 403
     assert client_for("club_admin").get(reverse("target_group_templates", args=["verein"])).status_code == 200
     foreign = reverse("target_group_template_edit", args=[athletics.pk, template.pk])
-    assert client_for("club_admin").get(foreign).status_code == 404
+    assert client_for("club_admin").get(foreign, follow=True).status_code == 404
     delete = reverse("target_group_template_delete", args=[turnen.pk, template.pk])
     assert client_for("turnen_head").post(delete, {"confirmed": "1"}).status_code == 403
     assert TargetGroupTemplate.objects.exists()
@@ -92,7 +93,7 @@ def test_event_group_rights(client_for, turnen, athletics):
     for page in pages:
         assert client_for("turnen_head").get(page).status_code == 200
         assert client_for("club_head").get(page).status_code == 200
-        assert client_for("trainer").get(page).status_code == 404
+        assert client_for("trainer").get(page, follow=True).status_code == 404
         assert client_for("athletics_member").get(page).status_code == 404
     club_event = event_of(None)
     assert client_for("turnen_head").get(reverse("target_group_create", args=[club_event.pk])).status_code == 403

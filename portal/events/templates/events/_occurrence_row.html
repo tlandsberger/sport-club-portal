@@ -1,6 +1,6 @@
 <li class="list-row items-center px-0">
   <div class="list-col-grow">
-    <a class="link link-hover font-semibold" href="{% url 'occurrence_detail' occurrence.pk %}">{{ occurrence.starts_at|date:"D, d.m.Y, H:i" }}–{{ occurrence.ends_at|date:"H:i" }}</a>
+    <a class="link link-hover font-semibold" href="{% url 'occurrence_detail' occurrence.pk %}{{ area_origin }}">{{ occurrence.starts_at|date:"D, d.m.Y, H:i" }}–{{ occurrence.ends_at|date:"H:i" }}</a>
     {% if occurrence.is_cancelled %}<span class="badge badge-soft badge-error badge-sm">abgesagt</span>{% elif occurrence.is_modified %}<span class="badge badge-ghost badge-sm">geändert</span>{% endif %}
     {% if occurrence.custom_target_groups %}<span class="badge badge-ghost badge-sm">eigene Zielgruppen</span>{% endif %}
     <div class="text-sm text-base-content/70">{{ occurrence.place }}{% if occurrence.cancel_reason %} · {{ occurrence.cancel_reason }}{% endif %}{% if occurrence.note %} · {{ occurrence.note }}{% endif %}</div>

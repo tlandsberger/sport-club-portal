@@ -336,9 +336,9 @@ def test_closure_sync_keeps_modified_occurrence(turnen, users):
         ("trainer", "agenda", "termine"),
         ("trainer", "my_claims", "abrechnung"),
         ("trainer", "day_plan", "uebungsleiter"),
-        ("turnen_head", "event_list", "veranstaltungen"),
+        ("turnen_head", "event_list_start", "veranstaltungen"),
     ],
 )
 def test_help_link_on_event_pages(users, client_for, name, url_name, chapter):
-    page = client_for(name).get(reverse(url_name)).content.decode()
+    page = client_for(name).get(reverse(url_name), follow=True).content.decode()
     assert f'href="{reverse("help_chapter", args=[chapter])}"' in page

@@ -136,7 +136,7 @@ def test_delete_page_shows_warnings(client_for, users, turnen, django_capture_on
 
     with django_capture_on_commit_callbacks(execute=True):
         response = client.post(delete_url(person), {"understood": "1"})
-    assert response.status_code == 302 and response.url == reverse("people:list")
+    assert response.status_code == 302 and response.url == reverse("people:list", args=["verein"])
     assert not Person.objects.filter(pk=person.pk).exists()
     assert Person.objects.filter(pk=kid.pk).exists()
     assert [str(m) for m in get_messages(response.wsgi_request)] == ["Paula Muster wurde gelöscht."]
@@ -159,7 +159,7 @@ def test_delete_blocked_by_hold(client_for, users, turnen):
     assert Person.objects.filter(pk=person.pk).exists()
 
     # Liste und Personenseite zeigen die Sperre statt des Datums
-    listing = client.get(reverse("people:list")).text
+    listing = client.get(reverse("people:list", args=["verein"])).text
     assert "Löschung wartet auf Freigabe einer Abrechnung" in listing
     detail = client.get(reverse("people:detail", args=[person.pk])).text
     assert "Löschung wartet auf Freigabe einer Abrechnung" in detail
@@ -171,19 +171,19 @@ def test_list_badge_and_filter(client_for, users, turnen, athletics, child):
     client = client_for("club_admin")
     due = f"Löschung am {entry.due_on:%d.%m.%Y}"
 
-    response = client.get(reverse("people:list"))
+    response = client.get(reverse("people:list", args=["verein"]))
     assert due in response.text and 'class="badge badge-ghost' in response.text
     assert 'name="loeschung"' in response.text and "Löschung vorgemerkt" in response.text
 
-    filtered = client.get(reverse("people:list"), {"loeschung": "1"}).text
+    filtered = client.get(reverse("people:list", args=["verein"]), {"loeschung": "1"}).text
     assert "Frieda" in filtered and child.last_name not in filtered
     # Nur der Wert „1“ schaltet den Filter ein
-    other_value = client.get(reverse("people:list"), {"loeschung": "ja"}).text
+    other_value = client.get(reverse("people:list", args=["verein"]), {"loeschung": "ja"}).text
     assert child.last_name in other_value and 'name="loeschung" value="1" checked' not in other_value
 
     # Filter nur für Benutzer, die vorgemerkte Personen sehen
-    assert 'name="loeschung"' not in client_for("turnen_head").get(reverse("people:list")).text
-    assert 'name="loeschung"' not in client_for("parent").get(reverse("people:list")).text
+    assert 'name="loeschung"' not in client_for("turnen_head").get(reverse("people:list_start"), follow=True).text
+    assert 'name="loeschung"' not in client_for("parent").get(reverse("people:list_start")).text
 
     # Personenseite mit Datum und Grund
     detail = client.get(reverse("people:detail", args=[first.pk])).text
@@ -194,13 +194,13 @@ def test_list_badge_and_filter(client_for, users, turnen, athletics, child):
 
     # Feste Zahl Abfragen, egal wie viele Personen vorgemerkt sind
     with CaptureQueriesContext(connection) as few:
-        client.get(reverse("people:list"))
+        client.get(reverse("people:list", args=["verein"]))
     for name in ("Gesa", "Hanna", "Ida"):
         other = member(athletics, first=name)
         schedule(other)
         submitted_claim(other)
     with CaptureQueriesContext(connection) as many:
-        response = client.get(reverse("people:list"))
+        response = client.get(reverse("people:list", args=["verein"]))
     assert response.text.count("Löschung wartet auf Freigabe einer Abrechnung") == 3
     assert len(many) == len(few)
 
@@ -249,14 +249,14 @@ def test_hold_text_only_for_club_managers(client_for, users, turnen):
     detail = reverse("people:detail", args=[person.pk])
     for name in ("turnen_admin", "turnen_head"):
         client = client_for(name)
-        listing = client.get(reverse("people:list")).text
+        listing = client.get(reverse("people:list", args=[turnen.pk])).text
         page = client.get(detail).text
         assert due not in listing and due not in page, name
         assert ">Löschung vorgemerkt<" in listing.replace("\n", "").replace("  ", ""), name
         assert "Löschung vorgemerkt" in page, name
         assert "Löschung wartet" not in listing and "Löschung wartet" not in page, name
     manager = client_for("club_head")
-    assert "Löschung wartet auf Freigabe einer Abrechnung" in manager.get(reverse("people:list")).text
+    assert "Löschung wartet auf Freigabe einer Abrechnung" in manager.get(reverse("people:list", args=["verein"])).text
     assert "Löschung wartet auf Freigabe einer Abrechnung" in manager.get(detail).text
 
 
@@ -274,7 +274,7 @@ def test_delete_already_deleted_person(client_for, users, turnen, monkeypatch):
     monkeypatch.setattr(deletion, "delete_person", raced)
     response = client_for("club_head").post(delete_url(person), {"understood": "1"})
 
-    assert response.status_code == 302 and response.url == reverse("people:list")
+    assert response.status_code == 302 and response.url == reverse("people:list", args=["verein"])
     assert [str(m) for m in get_messages(response.wsgi_request)] == ["Paula Muster ist bereits gelöscht."]
     assert not AuditEntry.objects.filter(action="person_deleted").exists()
 
@@ -295,14 +295,14 @@ def test_undelivered_notice_shown(client_for, users, turnen):
 
     for name in ("club_head", "club_admin"):
         client = client_for(name)
-        listing = client.get(reverse("people:list")).text
+        listing = client.get(reverse("people:list", args=["verein"])).text
         page = client.get(detail).text
         assert NOT_DELIVERED in listing and due not in listing, name
         assert NOT_DELIVERED in page and CHECK_MAIL in page and due not in page, name
         assert f"Kein Grund für die Speicherung mehr seit {entry.unbound_since:%d.%m.%Y}" in page, name
     for name in ("turnen_admin", "turnen_head"):
         client = client_for(name)
-        listing = client.get(reverse("people:list")).text
+        listing = client.get(reverse("people:list", args=[turnen.pk])).text
         page = client.get(detail).text
         assert ">Löschung vorgemerkt<" in listing.replace("\n", "").replace("  ", ""), name
         assert "Löschung vorgemerkt" in page, name
@@ -311,7 +311,7 @@ def test_undelivered_notice_shown(client_for, users, turnen):
 
     # Nachricht verschickt: wieder mit Datum
     DeletionSchedule.objects.filter(pk=entry.pk).update(notice_sent_at=timezone.now())
-    listing = client_for("club_head").get(reverse("people:list")).text
+    listing = client_for("club_head").get(reverse("people:list", args=["verein"])).text
     assert due in listing and NOT_DELIVERED not in listing
     assert due in client_for("turnen_head").get(detail).text
 
@@ -321,7 +321,7 @@ def test_undelivered_notice_without_recipient_keeps_date(client_for, users, turn
     person = member(turnen, first="Paula")
     entry = schedule(person)
 
-    listing = client_for("club_head").get(reverse("people:list")).text
+    listing = client_for("club_head").get(reverse("people:list", args=["verein"])).text
 
     assert f"Löschung am {entry.due_on:%d.%m.%Y}" in listing and NOT_DELIVERED not in listing
 
@@ -332,16 +332,16 @@ def test_undelivered_notice_query_count(client_for, users, athletics):
     first.email = "frieda@example.org"
     first.save()
     schedule(first)
-    client.get(reverse("people:list"))  # Sitzung und Caches anwärmen
+    client.get(reverse("people:list", args=["verein"]))  # Sitzung und Caches anwärmen
     with CaptureQueriesContext(connection) as few:
-        client.get(reverse("people:list"))
+        client.get(reverse("people:list", args=["verein"]))
     for name in ("Gesa", "Hanna", "Ida"):
         other = member(athletics, first=name)
         other.email = f"{name.lower()}@example.org"
         other.save()
         schedule(other)
     with CaptureQueriesContext(connection) as many:
-        response = client.get(reverse("people:list"))
+        response = client.get(reverse("people:list", args=["verein"]))
 
     assert response.text.count(NOT_DELIVERED) == 4
     assert len(many) == len(few)

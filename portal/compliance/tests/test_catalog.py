@@ -78,7 +78,8 @@ def test_manage_pages(client_for, turnen, athletics, user, scope, status):
         reverse("compliance_version_new", args=[template.pk]),
         reverse("compliance_version", args=[template.pk, version.number]),
     ):
-        assert client.get(url).status_code == status, url
+        # Vereinsleitung ohne Amt in der Abteilung: Seite im Verein mit Filter, Status wie bisher
+        assert client.get(url, follow=True).status_code == status, url
 
 
 def test_inactive_department_only_club(users, client_for, turnen):
@@ -89,7 +90,7 @@ def test_inactive_department_only_club(users, client_for, turnen):
     assert rights.can_manage_templates(users["club_admin"], turnen)
     url = reverse("compliance_templates", args=[turnen.pk])
     assert client_for("turnen_head").get(url).status_code == 404
-    assert client_for("club_head").get(url).status_code == 200
+    assert client_for("club_head").get(url, follow=True).status_code == 200
     assert client_for("club_head").get(reverse("compliance_template", args=[template.pk])).status_code == 200
     assert turnen in rights.template_organizers(users["club_head"])
 

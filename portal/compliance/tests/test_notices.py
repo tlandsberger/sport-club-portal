@@ -163,7 +163,7 @@ def test_weekly_summary_monday_only(turnen, athletics, django_capture_on_commit_
     assert keys("compliance-weekly-") == [f"compliance-weekly-{head.pk}-{year}-{week:02d}"]
     assert len(mailoutbox) == 1
     assert "Zu prüfen: 1. Fehlende Nachweise: 2." in mailoutbox[0].body
-    assert reverse("compliance_review") in mailoutbox[0].body
+    assert reverse("compliance_review_start") in mailoutbox[0].body
     assert mailoutbox[0].subject.endswith(f"{branding.effective(None).name}: Nachweise: Stand der Woche")
 
 
@@ -202,7 +202,7 @@ def test_weekly_without_pending_links_overview(turnen, django_capture_on_commit_
     with django_capture_on_commit_callbacks(execute=True):
         notices.weekly(at(10, next_monday()))
     assert reverse("compliance_overview_start") in mailoutbox[0].body
-    assert reverse("compliance_review") not in mailoutbox[0].body
+    assert reverse("compliance_review_start") not in mailoutbox[0].body
 
 
 def age_sent(days):
