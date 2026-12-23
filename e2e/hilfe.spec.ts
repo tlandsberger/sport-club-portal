@@ -6,6 +6,7 @@ import {
   DEMO_PASSWORD,
   departmentId,
   freshNotificationPermission,
+  gotoReauthenticated,
   hrefOf,
   isoDate,
   loginWithPassword,
@@ -261,6 +262,12 @@ test("Screenshots für die Hilfe", async ({ browser }) => {
   await shoot(browser, ADMIN_STATE, "verein-mail", async (page) => {
     await page.goto("/verein/e-mail/");
     await expect(page.getByRole("heading", { level: 1, name: "Verein" })).toBeVisible();
+  });
+  await shoot(browser, ADMIN_STATE, "verein-schluessel", async (page) => {
+    // Jeder Kontext beginnt mit der gespeicherten Anmeldung: Die Seite fragt deshalb jedes Mal nach dem Passwort.
+    await gotoReauthenticated(page, "/verein/schluessel/");
+    await expect(page.getByText("Datei im Datenverzeichnis", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Exportieren" })).toBeVisible();
   });
   await shoot(browser, ADMIN_STATE, "verein-erscheinungsbild", async (page) => {
     await page.goto("/verein/erscheinungsbild/");

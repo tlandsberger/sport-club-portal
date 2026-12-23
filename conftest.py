@@ -20,6 +20,10 @@ def _test_settings(settings, tmp_path):
     from django.core.cache import cache
 
     cache.clear()
+    # VAPID-Schlüssel merkt sich der Prozess; die Datenbank jedes Tests beginnt leer.
+    from portal.notifications.services import reset_vapid_cache
+
+    reset_vapid_cache()
 
 
 @pytest.fixture

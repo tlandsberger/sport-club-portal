@@ -105,10 +105,14 @@ def _create_exclusive(path: Path, key: str) -> bool:
             file.write(key)
             file.flush()
             os.fsync(file.fileno())
-    except OSError as error:
-        raise SecretKeyError(
-            f"Die Schlüsseldatei {path} lässt sich nicht schreiben ({type(error).__name__})."
-        ) from None
+    except BaseException as error:
+        # Keine halb geschriebene Datei zurücklassen: Sie würde jeden weiteren Start blockieren.
+        path.unlink(missing_ok=True)
+        if isinstance(error, OSError):
+            raise SecretKeyError(
+                f"Die Schlüsseldatei {path} lässt sich nicht schreiben ({type(error).__name__})."
+            ) from None
+        raise
     return True
 
 

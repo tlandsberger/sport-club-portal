@@ -25,3 +25,4 @@ als Nachtrag am Ende des ADRs.
 | [0016](0016-erklaerungen-und-nachweise.md) | Erklärungen und Nachweise | angenommen |
 | [0017](0017-einwilligungen.md) | Einwilligungen | angenommen |
 | [0018](0018-datenschutz-auskunft-und-loeschen.md) | Datenschutz: Auskunft und Löschen | angenommen |
+| [0019](0019-schluessel-automatisch.md) | Schlüssel automatisch erzeugen, Geheimschlüssel exportieren und importieren | angenommen |

@@ -2,16 +2,18 @@
 
 from __future__ import annotations
 
+import hmac
 import smtplib
 from collections.abc import Callable
 from email.utils import formataddr, parseaddr
 from typing import Any
 
 from django.conf import settings
+from django.core.exceptions import PermissionDenied
 from django.core.mail import EmailMessage
 from django.db.models import Count, Q, QuerySet
 
-from portal.core import audit
+from portal.core import audit, restart, secret_key
 from portal.core.models import Area
 
 from .mail import smtp_backend
@@ -160,3 +162,71 @@ def send_test_mail(to: str) -> str | None:
     except (smtplib.SMTPException, OSError, ValueError) as error:
         return str(error) or error.__class__.__name__
     return None
+
+
+# Geheimschlüssel (Seite „Verein“ → „Schlüssel“, Spec 2026-12-23). Der Schlüssel erscheint nie in Protokoll,
+# Seite oder Meldung; nur der Export gibt ihn heraus.
+
+SECRET_KEY_SOURCES = {
+    "file": "Datei im Datenverzeichnis",
+    "env": "Umgebungsvariable PORTAL_SECRET_KEY",
+    "debug": "Entwicklungsmodus",
+}
+
+
+def secret_key_source() -> str:
+    """Woher der geladene Schlüssel kommt: ``"file"``, ``"env"`` oder ``"debug"``."""
+    return str(settings.SECRET_KEY_SOURCE)
+
+
+def secret_key_manageable() -> bool:
+    """Export und Import nur, wenn der Schlüssel aus der Datei kommt; eine Variable hat immer Vorrang."""
+    return secret_key_source() == "file"
+
+
+def secret_key_pending() -> bool:
+    """In der Datei liegt ein anderer Schlüssel als der geladene: Er gilt erst nach dem nächsten Neustart."""
+    if not secret_key_manageable():
+        return False
+    try:
+        stored = settings.SECRET_KEY_FILE.read_text(encoding="utf-8").strip()
+    except OSError, UnicodeDecodeError:
+        return False
+    return not hmac.compare_digest(stored.encode(), str(settings.SECRET_KEY).encode())
+
+
+def secret_key_exportable() -> bool:
+    """Export nur aus der Datei und nur, solange sie dem geladenen Schlüssel entspricht: Nach einem Import gilt bis zum
+    Neustart noch der alte, ein Export wäre zweideutig (Ruling R4)."""
+    return secret_key_manageable() and not secret_key_pending()
+
+
+def export_secret_key(by: Any) -> str:
+    """Den geladenen Schlüssel für den Download herausgeben und das protokollieren (ohne den Schlüssel)."""
+    if not secret_key_exportable():
+        raise PermissionDenied("Der Schlüssel lässt sich gerade nicht exportieren.")
+    audit.log(Area.CLUB, "secret_key_export", "Geheimschlüssel exportiert", actor=by)
+    return str(settings.SECRET_KEY)
+
+
+def import_secret_key(value: str, by: Any) -> None:
+    """Den Schlüssel prüfen und atomar in die Datei schreiben (bisherige als ``secret_key.bak``); gilt nach dem
+    Neustart. ``ValueError`` bei einem ungültigen Wert, ``OSError``, wenn die Datei nicht geschrieben werden kann."""
+    if not secret_key_manageable():
+        raise PermissionDenied("Der Schlüssel kommt nicht aus der Datei.")
+    secret_key.replace(settings.SECRET_KEY_FILE, value)
+    summary = (
+        "Geheimschlüssel importiert (gilt nach Neustart)"
+        if secret_key_pending()
+        else "Geheimschlüssel importiert (gilt bereits)"
+    )
+    audit.log(Area.CLUB, "secret_key_import", summary, actor=by)
+
+
+def restart_after_import(by: Any) -> bool:
+    """Das Portal neu starten, damit der importierte Schlüssel gilt (nur unter Gunicorn und nur, wenn er sich wirklich
+    ändert). Falsch: kein Neustart angefordert."""
+    if not secret_key_pending() or not restart.request_restart():
+        return False
+    audit.log(Area.CLUB, "portal_restart", "Neustart nach Import des Geheimschlüssels angefordert", actor=by)
+    return True

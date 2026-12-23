@@ -150,3 +150,16 @@ def test_env_wins(tmp_path):
     assert source == "file" and path.read_text() == key
     # Einstellungen der Tests: PORTAL_SECRET_KEY ist gesetzt
     assert settings.SECRET_KEY_SOURCE == "env"
+
+
+def test_fallback_write_error_removes_file(tmp_path, monkeypatch):
+    """Scheitert das Schreiben auf dem Ersatzweg, bleibt keine leere Schlüsseldatei zurück."""
+    path = tmp_path / "secret_key"
+
+    def no_fsync(fd):
+        raise OSError("Datenträger voll")
+
+    monkeypatch.setattr(secret_key.os, "fsync", no_fsync)
+    with pytest.raises(secret_key.SecretKeyError, match="nicht schreiben"):
+        secret_key._create_exclusive(path, VALID)
+    assert not path.exists()

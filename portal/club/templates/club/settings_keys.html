@@ -1,0 +1,33 @@
+{% extends "layouts/page.html" %}
+{% load help %}
+{% block title %}Schlüssel{% endblock %}
+{% block heading %}Verein{% endblock %}
+{% block heading_extra %}{% help_link "verein" %}{% endblock %}
+{% block primary %}{% if exportable %}<button type="submit" form="schluessel-export" class="btn btn-primary"><i class="bi bi-download" aria-hidden="true"></i> Exportieren</button>{% endif %}{% endblock %}
+{% block more_forms %}{% if exportable %}<form id="schluessel-export" method="post" action="{% url 'club_keys_export' %}" hidden>{% csrf_token %}</form>{% endif %}{% endblock %}
+{% block intro %}Mit dem Geheimschlüssel schützt das Portal Anmeldungen, Links in Mails und gespeicherte Passwörter wie das für den Mail-Versand. {% if pending %}Ein importierter Schlüssel wartet auf den Neustart des Portals.{% elif source == "env" %}Der Schlüssel kommt aus der Umgebungsvariable PORTAL_SECRET_KEY, die beim Start des Portals gesetzt ist.{% elif source == "debug" %}Im Entwicklungsmodus gilt ein fester Schlüssel.{% else %}Er liegt als Datei im Datenverzeichnis. Das Portal hat ihn beim ersten Start selbst erzeugt, sofern du keinen importiert hast.{% endif %}{% endblock %}
+{% block page %}
+{% include "club/_tabs.html" %}
+{% if pending %}<div role="status" class="alert alert-soft mb-4"><i class="bi bi-arrow-repeat" aria-hidden="true"></i><span>Ein neuer Schlüssel ist hinterlegt und gilt nach dem nächsten Neustart. Starte das Portal zuerst neu, dann kannst du den neuen Schlüssel exportieren.</span></div>{% endif %}
+<div class="card bg-base-100 shadow-sm mb-4"><div class="card-body">
+  <h2 class="card-title text-lg">Herkunft</h2>
+  <p>Der Schlüssel kommt aus: <strong>{{ source_label }}</strong></p>
+  {% if source == "env" %}
+  <p class="text-base-content/70">Die Variable hat Vorrang. Exportieren und Importieren sind deshalb gesperrt; den Schlüssel verwaltest du dort, wo die Variable gesetzt ist.</p>
+  {% elif source == "debug" %}
+  <p class="text-base-content/70">Exportieren und Importieren sind im Entwicklungsmodus gesperrt.</p>
+  {% else %}
+  <p class="text-base-content/70">„Exportieren“ lädt den Schlüssel als Textdatei herunter. Bewahre die Datei sicher und getrennt von den Backups auf. Mit ihr funktioniert eine alte Datenbank auch in einem neuen Portal.</p>
+  {% endif %}
+</div></div>
+{% if manageable %}
+<div class="card bg-base-100 shadow-sm"><div class="card-body">
+  <h2 class="card-title text-lg">Importieren</h2>
+  <p class="text-base-content/70">Ersetzt den Schlüssel durch einen aus einem Export. Der bisherige bleibt als Sicherung im Datenverzeichnis. Danach startet das Portal neu, damit der neue Schlüssel gilt; dabei werden alle abgemeldet.</p>
+  <form method="post" enctype="multipart/form-data" class="flex flex-col gap-2" novalidate>{% csrf_token %}
+    {{ form }}
+    <div><button type="submit" class="btn"><i class="bi bi-upload" aria-hidden="true"></i> Importieren</button></div>
+  </form>
+</div></div>
+{% endif %}
+{% endblock %}

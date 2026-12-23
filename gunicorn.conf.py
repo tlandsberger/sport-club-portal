@@ -9,6 +9,11 @@ forwarded_allow_ips = "*"
 
 
 def post_worker_init(worker):
-    from portal.core import scheduler
+    import os
+
+    from portal.core import restart, scheduler
+
+    # Nur so weiß das Portal, dass es unter Gunicorn läuft und wem es SIGHUP schicken darf (portal/core/restart.py).
+    os.environ[restart.MASTER_PID_ENV] = str(worker.ppid)
 
     scheduler.start()

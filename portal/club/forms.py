@@ -7,6 +7,8 @@ from typing import Any
 from django import forms
 from django.core.validators import RegexValidator
 
+from portal.core import secret_key
+
 from . import branding
 from .images import normalize_upload
 from .models import Club, Department, MailSecurity, MailSettings, Pictogram
@@ -289,3 +291,50 @@ class MailSettingsForm(forms.Form):
     @staticmethod
     def initial_for(cfg: MailSettings) -> dict[str, Any]:
         return {name: getattr(cfg, name) for name in ("host", "port", "security", "username", "from_address")}
+
+
+KEY_FILE_MAX_BYTES = 4096
+
+
+class _BlankTextarea(forms.Textarea):
+    """Zeigt nach einem Fehler den eingegebenen Wert nicht wieder an: Er kann ein Schlüssel sein."""
+
+    def format_value(self, value: Any) -> None:
+        return None
+
+
+class SecretKeyImportForm(forms.Form):
+    """Geheimschlüssel importieren: Datei aus dem Export hochladen oder den Schlüssel einfügen. Fehlermeldungen nennen
+    den Wert nie; ein Zeilenumbruch am Ende wird entfernt (``secret_key.validate``)."""
+
+    file = forms.FileField(
+        label="Datei aus dem Export",
+        required=False,
+        widget=forms.FileInput(attrs={"accept": ".txt,text/plain"}),
+    )
+    key = forms.CharField(
+        label="Oder Schlüssel einfügen",
+        required=False,
+        strip=False,
+        widget=_BlankTextarea(attrs={"rows": 3, "autocomplete": "off", "spellcheck": "false"}),
+    )
+
+    def clean(self) -> dict[str, Any]:
+        data = super().clean() or {}
+        upload, text = data.get("file"), data.get("key") or ""
+        if upload and text:
+            raise forms.ValidationError("Lade eine Datei hoch oder füge den Schlüssel ein, nicht beides.")
+        if not upload and not text:
+            raise forms.ValidationError("Lade eine Datei hoch oder füge den Schlüssel ein.")
+        if upload:
+            if upload.size > KEY_FILE_MAX_BYTES:
+                raise forms.ValidationError("Die Datei ist zu groß für einen Schlüssel.")
+            try:
+                text = upload.read().decode("utf-8-sig")  # BOM aus Windows-Editoren
+            except UnicodeDecodeError:
+                raise forms.ValidationError("Die Datei enthält keinen lesbaren Schlüssel.") from None
+        try:
+            data["value"] = secret_key.validate(text)
+        except ValueError as error:
+            raise forms.ValidationError(str(error)) from None
+        return data

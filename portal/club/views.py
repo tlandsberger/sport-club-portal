@@ -17,9 +17,10 @@ from django.http import FileResponse, Http404, HttpRequest, HttpResponse
 from django.http.response import HttpResponseBase
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from portal.accounts.permissions import rights_required
+from portal.accounts.permissions import reauthenticated_required, rights_required
 from portal.core import audit, ordering
 from portal.core.models import Area
 from portal.people import rights
@@ -33,6 +34,7 @@ from .forms import (
     DepartmentForm,
     MailSettingsForm,
     PictogramForm,
+    SecretKeyImportForm,
 )
 from .models import Branding, Club, Department, MailSettings, Pictogram
 
@@ -248,6 +250,64 @@ def mail_test(request: HttpRequest) -> HttpResponse:
     else:
         messages.success(request, f"Testmail an {address} gesendet.")
     return redirect("club_mail")
+
+
+# Schlüssel (Geheimschlüssel exportieren und importieren)
+
+KEY_SAVE_ERROR = "Der Schlüssel konnte nicht gespeichert werden. Prüfe, ob das Datenverzeichnis beschreibbar ist."
+KEY_IMPORTED = "Starte das Portal neu, damit der Schlüssel gilt. Alle werden dabei abgemeldet."
+KEY_UNCHANGED = "Dieser Schlüssel gilt bereits."
+KEY_RESTARTING = "Der Schlüssel ist gespeichert. Das Portal startet neu, melde dich gleich wieder an."
+
+
+@rights_required(rights.is_club_admin)
+@reauthenticated_required("club_keys")
+def settings_keys(request: HttpRequest) -> HttpResponse:
+    """Woher der Geheimschlüssel kommt (nie der Schlüssel selbst); Import nur, wenn er aus der Datei kommt."""
+    manageable = services.secret_key_manageable()
+    post = request.method == "POST"
+    if post and not manageable:
+        raise PermissionDenied
+    form = SecretKeyImportForm(request.POST if post else None, request.FILES if post else None)
+    if post and form.is_valid():
+        try:
+            services.import_secret_key(form.cleaned_data["value"], request.user)
+        except OSError:
+            form.add_error(None, KEY_SAVE_ERROR)
+        else:
+            if not services.secret_key_pending():
+                messages.success(request, KEY_UNCHANGED)
+            elif services.restart_after_import(request.user):
+                messages.success(request, KEY_RESTARTING)
+            else:
+                messages.success(request, KEY_IMPORTED)
+            return redirect("club_keys")
+    return render(
+        request,
+        "club/settings_keys.html",
+        {
+            "form": form,
+            "manageable": manageable,
+            "source": services.secret_key_source(),
+            "source_label": services.SECRET_KEY_SOURCES.get(services.secret_key_source(), ""),
+            "pending": services.secret_key_pending(),
+            "exportable": services.secret_key_exportable(),
+            **_tabs(request, "keys"),
+        },
+    )
+
+
+@require_POST
+@rights_required(rights.is_club_admin)
+@reauthenticated_required("club_keys")
+def keys_export(request: HttpRequest) -> HttpResponse:
+    """Download per POST, damit kein Link und kein Vorabruf den Schlüssel herausgibt."""
+    if not services.secret_key_exportable():
+        raise PermissionDenied
+    response = HttpResponse(services.export_secret_key(request.user) + "\n", content_type="text/plain; charset=utf-8")
+    response["Content-Disposition"] = f'attachment; filename="secret-key-{timezone.localdate():%Y-%m-%d}.txt"'
+    response["Cache-Control"] = "no-store"
+    return response
 
 
 # Abteilungen

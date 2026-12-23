@@ -33,9 +33,13 @@ Datenbank und wandern mit ihr).
   - **Exportieren:** Download `secret-key-<JJJJ-MM-TT>.txt`, `Cache-Control: no-store`, Hinweis „Bewahre die Datei
     sicher und getrennt von den Backups auf.“
   - **Importieren:** Datei hochladen oder Text einfügen; Prüfung (50–200 druckbare Zeichen ohne Leerraum). Schreibt
-    atomar nach `secret_key`, die bisherige Datei bleibt als `secret_key.bak`. Danach Hinweis: „Starte das Portal neu,
-    damit der Schlüssel gilt. Alle werden dabei abgemeldet.“
+    atomar nach `secret_key`, die bisherige Datei bleibt als `secret_key.bak`. Danach startet das Portal unter Gunicorn
+    von selbst neu (`SIGHUP` an den Hauptprozess, protokolliert): „Der Schlüssel ist gespeichert. Das Portal startet
+    neu, melde dich gleich wieder an.“ Ohne Gunicorn Hinweis: „Starte das Portal neu, damit der Schlüssel gilt. Alle
+    werden dabei abgemeldet.“ Gilt der Schlüssel schon: „Dieser Schlüssel gilt bereits.“, kein Neustart.
   - Kommt der Schlüssel aus der Variable, sind Export und Import gesperrt (Hinweis).
+  - Weicht die Datei nach einem Import vom geladenen Schlüssel ab, ist der Export bis zum Neustart gesperrt (Sicherung, falls der Neustart ausbleibt): „Starte
+    das Portal zuerst neu, dann kannst du den neuen Schlüssel exportieren.“
   - Export und Import werden protokolliert, ohne den Schlüssel.
 - Hilfe (Kapitel „Verein“), `docs/betrieb.md` (Variablen optional, Ablauf „alte Datenbank in neuem Container“),
   ADR 0019.

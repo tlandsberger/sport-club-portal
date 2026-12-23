@@ -34,8 +34,9 @@ DATA_DIR.mkdir(parents=True, exist_ok=True)
 DEBUG = env_bool("DEBUG", False)
 # PORTAL_SECRET_KEY hat Vorrang; sonst die Datei ``secret_key`` im Datenverzeichnis, beim ersten Start erzeugt.
 # Mit PORTAL_DEBUG=true ohne Variable gilt ein fester Entwicklungsschlüssel. Herkunft: "env", "file" oder "debug".
+SECRET_KEY_FILE = DATA_DIR / "secret_key"
 try:
-    SECRET_KEY, SECRET_KEY_SOURCE = secret_key.resolve(env("SECRET_KEY"), debug=DEBUG, path=DATA_DIR / "secret_key")
+    SECRET_KEY, SECRET_KEY_SOURCE = secret_key.resolve(env("SECRET_KEY"), debug=DEBUG, path=SECRET_KEY_FILE)
 except secret_key.SecretKeyError as error:
     raise ImproperlyConfigured(str(error)) from None
 

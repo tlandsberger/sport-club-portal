@@ -88,10 +88,11 @@ jobs:
 
       - name: Container starten
         # VAPID-Schlüssel nur für die Tests (öffentlich, ohne Wert): zeigt die Push-Einstellungen in der Oberfläche.
+        # Ohne PORTAL_SECRET_KEY wie im Betrieb: Das Portal legt den Geheimschlüssel als /data/secret_key an.
         run: |
           mkdir -p /tmp/portal-data/mails && chmod -R 777 /tmp/portal-data
           docker run -d --name portal -p 8000:8000 -v /tmp/portal-data:/data \
-            -e PORTAL_SECRET_KEY=ci -e PORTAL_BASE_URL=http://localhost:8000 -e PORTAL_SECURE_COOKIES=false \
+            -e PORTAL_BASE_URL=http://localhost:8000 -e PORTAL_SECURE_COOKIES=false \
             -e PORTAL_WEBAUTHN_ALLOW_INSECURE_ORIGIN=true -e PORTAL_TEST_MAIL_DIR=/data/mails \
             -e PORTAL_VAPID_PUBLIC_KEY=BG6yQHN5Y2DVbAZArgr83tLM0z-31Qa4vy1sJyJiypo2yQB595zpBIaz7yNjRFQ2y4rGgK67YM0uTLmhpXyKm4k \
             -e PORTAL_VAPID_PRIVATE_KEY=NpBS-KO1521c1ZzXKhffFK06MqwASAsF49FmBaA4XJk \

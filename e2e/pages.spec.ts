@@ -6,6 +6,7 @@ import {
   departmentId,
   expectNoA11yViolations,
   freshNotificationPermission,
+  gotoReauthenticated,
   guestPagePath,
   GUESTS,
   guestSignupPath,
@@ -362,6 +363,23 @@ for (const scheme of ["light", "dark"] as const) {
           await expectNoA11yViolations(page);
         });
       }
+      await context.close();
+    });
+
+    test("Verein → Schlüssel nach erneuter Anmeldung", async ({ browser }) => {
+      const context = await browser.newContext({ storageState: ADMIN_STATE, colorScheme: scheme });
+      await freshNotificationPermission(context);
+      const page = await context.newPage();
+      // Das Passwortformular von „Erneut anmelden“ gleich mitprüfen. Direkt aufgerufen: Die gespeicherte Anmeldung ist
+      // nach dem ersten Durchlauf noch bestätigt, die Umleitung dorthin prüft pytest (club/tests/test_keys.py).
+      await page.goto("/anmeldung/reauthenticate/?next=/verein/schluessel/");
+      await expect(page.locator('input[name="password"]')).toBeVisible();
+      await expectNoA11yViolations(page);
+      await gotoReauthenticated(page, "/verein/schluessel/");
+      await expect(page.getByRole("heading", { level: 1, name: "Verein" })).toBeVisible();
+      await expect(page.getByText("Datei im Datenverzeichnis", { exact: true })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Exportieren" })).toBeVisible();
+      await expectNoA11yViolations(page);
       await context.close();
     });
 
