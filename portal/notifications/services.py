@@ -9,6 +9,7 @@ Aktionsknöpfe an Push-Benachrichtigungen tragen einen signierten Link. Was eine
 
 from __future__ import annotations
 
+import base64
 import json
 import logging
 from collections.abc import Callable, Iterable
@@ -16,6 +17,8 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 from typing import Any
 
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from django.conf import settings
 from django.core import signing
 from django.core.mail import EmailMultiAlternatives
@@ -32,7 +35,7 @@ from portal.club.services import mail_sender
 from portal.people.models import Person
 from portal.people.services import recipients
 
-from .models import Channel, PushNotificationSubscription, SentNotification
+from .models import Channel, PushNotificationSubscription, SentNotification, VapidKeys
 
 log = logging.getLogger(__name__)
 
@@ -45,8 +48,62 @@ PUSH_NOTIFICATION_TTL = 24 * 60 * 60
 URGENT_KINDS = frozenset({"cancelled", "changed", "promoted", "deadline", "trainer_missing"})
 
 
+# Schlüsselpaar aus der Datenbank, je Prozess einmal gelesen. Es ändert sich nie (keine Rotation).
+_vapid_cache: tuple[str, str] | None = None
+
+
+def generate_vapid_pair() -> tuple[str, str]:
+    """Neues Schlüsselpaar (öffentlich, privat) im Format für Web Push: base64url ohne Auffüllzeichen."""
+    key = ec.generate_private_key(ec.SECP256R1())
+    private = key.private_numbers().private_value.to_bytes(32, "big")
+    public = key.public_key().public_bytes(Encoding.X962, PublicFormat.UncompressedPoint)
+    return _b64(public), _b64(private)
+
+
+def _b64(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
+
+
+def vapid_keys() -> tuple[str, str]:
+    """(öffentlicher, privater) Schlüssel: aus den Variablen, wenn beide gesetzt sind, sonst aus der Datenbank; fehlt
+    das Paar dort, wird es einmalig erzeugt und gespeichert."""
+    global _vapid_cache
+    if settings.VAPID_PUBLIC_KEY and settings.VAPID_PRIVATE_KEY:
+        return settings.VAPID_PUBLIC_KEY, settings.VAPID_PRIVATE_KEY
+    if _vapid_cache is not None:
+        return _vapid_cache
+    row = VapidKeys.objects.filter(pk=1).first()
+    if row is None:
+        public, private = generate_vapid_pair()
+        with transaction.atomic():
+            # Gleichzeitige Aufrufe: get_or_create fängt die doppelte Anlage ab, alle lesen dasselbe Paar.
+            row, created = VapidKeys.objects.get_or_create(
+                pk=1, defaults={"public_key": public, "private_key": private}
+            )
+        if created:
+            log.info("Schlüssel für Push-Benachrichtigungen erzeugt")
+            keys = (row.public_key, row.private_key)
+            # Erst nach dem Commit merken: Rollt eine äußere Transaktion zurück, gibt es das Paar nicht.
+            transaction.on_commit(lambda: _remember(keys))
+            return keys
+    _remember((row.public_key, row.private_key))
+    return row.public_key, row.private_key
+
+
+def _remember(keys: tuple[str, str]) -> None:
+    global _vapid_cache
+    _vapid_cache = keys
+
+
+def reset_vapid_cache() -> None:
+    """Für Tests: das gemerkte Paar vergessen."""
+    global _vapid_cache
+    _vapid_cache = None
+
+
 def push_notifications_enabled() -> bool:
-    return bool(settings.VAPID_PUBLIC_KEY and settings.VAPID_PRIVATE_KEY)
+    public, private = vapid_keys()
+    return bool(public and private)
 
 
 def has_push_notifications(user: User) -> bool:
@@ -221,7 +278,7 @@ def send_push_notification(
         webpush(
             subscription_info=subscription.as_subscription_info(),
             data=json.dumps(payload),
-            vapid_private_key=settings.VAPID_PRIVATE_KEY,
+            vapid_private_key=vapid_keys()[1],
             vapid_claims={"sub": settings.VAPID_SUBJECT},
             ttl=PUSH_NOTIFICATION_TTL,
             headers={"Urgency": urgency},

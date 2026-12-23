@@ -79,11 +79,12 @@ def test_mail_without_device(vapid, push_notifications, user, django_capture_on_
     assert SentNotification.objects.get().channel == Channel.MAIL
 
 
-def test_mail_without_vapid_keys(push_notifications, user, django_capture_on_commit_callbacks):
+def test_push_notification_without_vapid_variables(push_notifications, user, django_capture_on_commit_callbacks):
+    # Ohne Variablen erzeugt das Portal die Schlüssel selbst; Push-Benachrichtigungen gehen trotzdem raus.
     device(user)
     with django_capture_on_commit_callbacks(execute=True):
         send(user)
-    assert push_notifications.sent == [] and len(mail.outbox) == 1
+    assert len(push_notifications.sent) == 1 and mail.outbox == []
 
 
 def test_gone_subscription_removed_and_mail_sent(vapid, push_notifications, user, django_capture_on_commit_callbacks):
@@ -178,11 +179,12 @@ def test_subscribe_views(vapid, client, user):
     }
 
 
-def test_without_keys_no_push_notifications_offered(client, user):
+def test_push_notifications_offered_without_variables(client, user):
+    # Ohne Variablen erzeugt das Portal die Schlüssel selbst und bietet Push-Benachrichtigungen an.
     client.force_login(user)
     page = client.get(reverse("security")).content.decode()
-    assert "Benachrichtigungen bekommst du per E-Mail." in page
-    assert client.post(reverse("push_notification_subscribe"), "{}", content_type="application/json").status_code == 400
+    assert "Benachrichtigungen bekommst du per E-Mail." not in page
+    assert services.vapid_keys()[0] in page
 
 
 def test_urgency_high_only_for_time_critical(vapid, push_notifications, user, django_capture_on_commit_callbacks):
