@@ -142,7 +142,7 @@ REPRESENTATIONS = (("Petra", "Mia"),)
 class Command(BaseCommand):
     help = (
         "Legt Demo-Daten an (TSV Musterstadt, Leichtathletik und Turnen, zwölf Personen mit allen Rollen, "
-        "Veranstaltungen, Termine, Erklärungen und Nachweise). "
+        "Veranstaltungen, Termine, Erklärungen, Nachweise und Einwilligungen). "
         "Nur mit PORTAL_DEBUG=true oder --force und nur in ein leeres Portal; ein zweiter Lauf ändert nichts."
     )
 

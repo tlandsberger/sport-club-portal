@@ -36,7 +36,7 @@ Reverse-Proxy (TLS) ─▶ sport-club-portal (Docker)
 | `portal.notifications` | Push-Benachrichtigungen mit Mail als Ersatz, Empfänger über `people.services.recipients` | vorhanden |
 | `portal.events` | Veranstaltungen, Zeitpläne und Termine, Zielgruppen, Teilnahme mit Warteliste und Angaben, Funktionen der Übungsleiter mit Vertretungen und Stunden, Ferien und Feiertage, „Termine“ mit Favoriten, Benachrichtigungen, Gäste, Schnellzugang, Kalender-Abo, Anhänge, Excel-Export ([ADR 0008](adr/0008-veranstalter-und-sichtbarkeit.md)–[0014](adr/0014-schnellzugang-kalender-anhaenge-export.md)) | vorhanden |
 | `portal.billing` | Stundensätze, Abrechnungen mit Schnappschuss, Freigabe, PDF, CSV, Benachrichtigungen ([ADR 0015](adr/0015-uebungsleiterabrechnung.md)) | vorhanden |
-| `portal.compliance` | Erklärungen und Nachweise der Übungsleiter: Vorlagen mit nummerierten Versionen, Abgaben, Nachweise mit Prüfung, Führungszeugnis-Vermerk, Übersicht, Hinweise, Erinnerungen, Aufbewahrung ([ADR 0016](adr/0016-erklaerungen-und-nachweise.md)); Einwilligungen folgen in 4b | vorhanden |
+| `portal.compliance` | Erklärungen und Nachweise der Übungsleiter, Einwilligungen: Vorlagen mit nummerierten Versionen, Abgaben, Nachweise mit Prüfung, Führungszeugnis-Vermerk, Einwilligungen mit Widerruf (auch über die Gast-Seite), Übersicht, Hinweise, Erinnerungen, Aufbewahrung ([ADR 0016](adr/0016-erklaerungen-und-nachweise.md), [0017](adr/0017-einwilligungen.md)) | vorhanden |
 | `portal.help` | Hilfe im Portal: Kapitel je Rolle, Kontext-Links | vorhanden |
 
 Die Modelle von `club` kennen keine Personen; `people` baut auf ihnen auf, `accounts` hängt an `people`, `notifications` nutzt
@@ -83,7 +83,9 @@ importiert `compliance`. Die App meldet sich in `ComplianceConfig.ready` an:
 |---|---|
 | `events.trainers.register_assign_hint` | Hinweis beim Einteilen: was fehlt |
 | `billing.services.register_submit_hint` | Hinweis beim Einreichen |
-| `events.services.register_export` | Auskunft: Tätigkeit, Erklärungen, Nachweise |
+| `people.services.register_my_data_section` | Abschnitt „Einwilligungen“ unter „Meine Daten“ |
+| `events.guests.register_guest_page_section` | Abschnitt „Einwilligungen“ auf der Gast-Seite samt Verarbeitung |
+| `events.services.register_export` | Auskunft: Tätigkeit, Erklärungen, Nachweise, Einwilligungen |
 | `people.demo.register` | Demodaten: Vorlagen und Antworten |
 | `core.scheduler.register_daily` | „zuletzt Übungsleiter am“, danach Löschjob |
 | `core.scheduler.register_periodic` | Erinnerungen |
@@ -91,7 +93,7 @@ importiert `compliance`. Die App meldet sich in `ComplianceConfig.ready` an:
 Für den Freibetrag liest `compliance` direkt aus `billing.services`. Die Menüpunkte bekommt `core.navigation` über einen
 Context-Processor.
 
-## Erklärungen und Nachweise
+## Erklärungen, Nachweise und Einwilligungen
 
 | Modul | Aufgabe |
 |---|---|
@@ -100,7 +102,8 @@ Context-Processor.
 | `status.py` | Stand je Person und Vorlage (`register_answers`) |
 | `declarations.py` | Abgeben, auf Papier erfassen, löschen, wer für wen antwortet |
 | `proofs.py` | Einreichen, erfassen, prüfen, Führungszeugnis-Vermerk, Anhänge, Prüfliste |
-| `rights.py` | wer Vorlagen pflegt und wer prüft (über `people.rights`) |
+| `consents.py` | Einwilligen, ablehnen, widerrufen, auf Papier erfassen, Gast-Seite, Stand |
+| `rights.py` | wer Vorlagen pflegt, wer prüft, wer Einwilligungen auf Papier erfasst (über `people.rights`) |
 | `overview.py` | Übersicht je Veranstalter |
 | `hints.py` | Hinweise beim Einteilen und Einreichen |
 | `notices.py` | Benachrichtigungen und Erinnerungen |
@@ -108,8 +111,8 @@ Context-Processor.
 
 **Jobs:** Nachts (nach dem Backup) hält `audience.record_activity` je Person „zuletzt Übungsleiter am“ fest, danach
 löscht `retention.daily` Abgelaufenes. `notices.daily` läuft im Zeitplaner zwischen 9 und 20 Uhr (einmal am Tag),
-`notices.weekly` montags an die Prüfer. Seiten: `/nachweise/`, `/nachweise/pruefen/`, `/nachweise/uebersicht/`,
-`/vorlagen/`.
+`notices.weekly` montags an die Prüfer, `notices.coming_of_age` zum 18. Geburtstag. Seiten: `/nachweise/`,
+`/nachweise/pruefen/`, `/nachweise/uebersicht/`, `/vorlagen/`, dazu Einwilligungsseiten je Person und Vorlage.
 
 ## Abrechnung
 

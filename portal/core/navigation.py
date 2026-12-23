@@ -146,7 +146,7 @@ def groups(context: Any) -> list[Group]:
                 "Übersicht Nachweise",
                 "bi-list-check",
                 "compliance_overview_start",
-                "Stand der Erklärungen und Nachweise der Übungsleiter.",
+                "Stand der Erklärungen, Nachweise und Einwilligungen.",
                 active=("compliance_overview",),
             )
         )
@@ -155,7 +155,7 @@ def groups(context: Any) -> list[Group]:
                 "Vorlagen",
                 "bi-file-earmark-text",
                 "compliance_start",
-                "Erklärungen und Nachweise der Übungsleiter.",
+                "Vorlagen für Erklärungen, Nachweise und Einwilligungen.",
                 active=(
                     "compliance_templates",
                     "compliance_template",
