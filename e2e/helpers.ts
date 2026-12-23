@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type Browser, type BrowserContext, type BrowserContextOptions, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Browser, type BrowserContext, type BrowserContextOptions, type Locator, type Page } from "@playwright/test";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 
 export const MAIL_DIR = process.env.MAIL_DIR ?? "data/mails";
@@ -100,11 +100,20 @@ export async function addVirtualAuthenticator(context: BrowserContext, page: Pag
 }
 
 export async function loginWithPassword(page: Page, email: string, password: string) {
-  await page.goto("/anmeldung/login/");
-  await page.getByLabel("E-Mail-Adresse").fill(email);
-  await page.getByLabel("Passwort", { exact: true }).fill(password);
-  await page.getByRole("button", { name: "Mit Passwort anmelden" }).click();
-  await expect(page).toHaveURL(/\/$/);
+  for (let attempt = 1; ; attempt++) {
+    await page.goto("/anmeldung/login/");
+    await page.getByLabel("E-Mail-Adresse").fill(email);
+    await page.getByLabel("Passwort", { exact: true }).fill(password);
+    const response = page.waitForResponse(
+      (r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/anmeldung/login/",
+    );
+    await page.getByRole("button", { name: "Mit Passwort anmelden" }).click();
+    if ((await response).status() !== 429 || attempt > 1) break;
+    // Alle Tests kommen von einer IP, allauth erlaubt 30 Anmeldungen je Minute: Fenster abwarten, einmal neu versuchen
+    test.setTimeout(test.info().timeout + 61_000);
+    await page.waitForTimeout(61_000);
+  }
+  await expect(page).not.toHaveURL(/\/anmeldung\//);
 }
 
 export async function logout(page: Page) {

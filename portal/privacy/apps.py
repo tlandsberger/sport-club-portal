@@ -12,10 +12,12 @@ class PrivacyConfig(AppConfig):
 
     def ready(self) -> None:
         from portal.core import scheduler
+        from portal.people import demo as demo_data
         from portal.people import services as people
 
-        from . import display, holds, jobs, majority, views
+        from . import demo, display, holds, jobs, majority, views
 
+        demo_data.register(demo.create, phase=demo.PHASE)
         holds.register_hold(holds.billing_holds)
         scheduler.register_daily(jobs.daily)
         scheduler.register_periodic(majority.announce_job)

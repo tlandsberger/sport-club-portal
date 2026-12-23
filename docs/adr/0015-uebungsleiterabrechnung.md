@@ -80,3 +80,8 @@ und eine eingereichte Abrechnung darf sich durch spätere Änderungen nicht änd
 - **Abrechnung in `portal.events`:** `events` trüge Sätze, Freigaben und PDF, die Sperre wäre keine echte Grenze.
 - **Nur Export der bestätigten Stunden, Freigabe außerhalb:** verfehlt den Zweck, Freigabe im Portal ohne Papier.
 - **Nachtrag als zweite Abrechnung:** Es gäbe nicht mehr genau eine Abrechnung je Person, Monat und Veranstalter.
+
+## Nachtrag (Etappe 5)
+
+Die Fremdschlüssel von Abrechnungen und Stundensätzen auf die Person sind jetzt `CASCADE`: Sie werden mit der Person
+gelöscht, nach der Löschsperre aus [ADR 0018](0018-datenschutz-auskunft-und-loeschen.md).
