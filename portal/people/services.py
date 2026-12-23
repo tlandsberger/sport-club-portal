@@ -358,6 +358,20 @@ def leave_department(membership: DepartmentMembership, left_on: date, by: User |
         )
 
 
+def family_names(persons: Iterable[Person]) -> dict[int, str]:
+    """Kurze Namen der Personen einer Familie (eigene und vertretene Personen) je ID für Reiter, Zeilen, Knöpfe und
+    Meldungen: der Vorname; bei gleichem Vornamen in der Familie Vor- und Nachname; ohne Namen „Person“."""
+    found = list(persons)
+    counts: dict[str, int] = {}
+    for person in found:
+        counts[person.first_name] = counts.get(person.first_name, 0) + 1
+    names = {}
+    for person in found:
+        short = person.first_name if person.first_name and counts[person.first_name] == 1 else person.display_name
+        names[person.pk] = short or "Person"
+    return names
+
+
 def person_departments(person: Person, on: date | None = None) -> list[Department]:
     day = on or timezone.localdate()
     rows = (

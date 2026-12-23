@@ -33,6 +33,7 @@ from portal.core import areas, ordering
 from portal.core.middleware import client_ip
 from portal.people import fields as people_fields
 from portal.people import rights
+from portal.people import services as people_services
 from portal.people.models import DepartmentProfile, Person
 
 from . import agenda as agenda_service
@@ -1067,6 +1068,22 @@ def _int(value: str) -> int | None:
     return int(value) if value.isascii() and value.isdigit() else None
 
 
+def _agenda_url(request: HttpRequest, keep: tuple[str, ...] | None = None, **changes: Any) -> str:
+    """Adresse von „Termine“ mit den Parametern der Anfrage (nur ``keep``, wenn angegeben) und den Änderungen
+    ``changes`` (``None`` oder leer entfernt den Parameter)."""
+    query = request.GET.copy()
+    if keep is not None:
+        for key in list(query):
+            if key not in keep:
+                del query[key]
+    for key, value in changes.items():
+        if value in (None, ""):
+            query.pop(key, None)
+        else:
+            query[key] = str(value)
+    return areas.with_query(reverse("agenda"), query.urlencode())
+
+
 def _organizer_filter(value: str) -> int | None:
     """Veranstalter-Filter: „verein“ oder die ID einer Abteilung; alles andere (auch „0“) filtert nicht."""
     if value == organizers.CLUB_SCOPE:
@@ -1079,20 +1096,35 @@ def _organizer_filter(value: str) -> int | None:
 def agenda(request: HttpRequest) -> HttpResponse:
     schedules.ensure_generated()
     view = request.GET.get("ansicht", "")
+    view = view if view in ("alle", "favoriten") else ""
     organizer = request.GET.get("veranstalter", "")
     flt = agenda_service.AgendaFilter(
         mine=view != "alle",
         favorites=view == "favoriten",
         department=_organizer_filter(organizer),
         event=_int(request.GET.get("veranstaltung", "")),
+        person=_int(request.GET.get("person", "")),
     )
     result = agenda_service.agenda(request.user, flt)
+    person = result.person
     return render(
         request,
         "events/agenda.html",
         {
             "agenda": result,
-            "view": view if view in ("alle", "favoriten") else "",
+            "family_bar": [
+                (label, _agenda_url(request, person=pk), current)
+                for label, pk, current in [
+                    ("Alle", None, person is None),
+                    *((result.names[item.pk], item.pk, item == person) for item in result.family),
+                ]
+            ],
+            "view_links": [
+                (label, _agenda_url(request, keep=("person",), ansicht=value), view == value)
+                for label, value in (("Meine Termine", ""), ("Favoriten", "favoriten"), ("Alle", "alle"))
+            ],
+            "person": person,
+            "view": view,
             "organizer": organizer,
             "organizer_choices": [(item, organizers.scope_of(item)) for item in result.organizers]
             if len(result.organizers) > 1
@@ -1232,10 +1264,23 @@ def _own_person(request: HttpRequest, person_pk: int) -> Any:
     return person
 
 
-def _registered_message(participation: Participation) -> str:
+def _family_name(request: HttpRequest, person: Person) -> str | None:
+    """Name der Person in Knöpfen und Meldungen (Spec 5.3): ``None`` für die eigene Person ohne vertretene Personen
+    (Meldung in Du-Form), der kurze Name in der Familie (``people.services.family_names``) bei mehreren Personen,
+    sonst (fremde Person, z. B. beim Abmelden durch die Übungsleitung) der volle Name."""
+    persons = visibility.own_persons(request.user)
+    if person.pk not in {item.pk for item in persons}:
+        return person.display_name
+    if len(persons) < 2:
+        return None
+    return people_services.family_names(persons)[person.pk]
+
+
+def _registered_message(request: HttpRequest, participation: Participation) -> str:
+    name = _family_name(request, participation.person)
     if participation.status == ParticipationStatus.WAITLIST:
-        return f"{participation.person} steht auf der Warteliste."
-    return f"{participation.person} ist angemeldet."
+        return "Du stehst auf der Warteliste." if name is None else f"{name} steht auf der Warteliste."
+    return "Du bist angemeldet." if name is None else f"{name} ist angemeldet."
 
 
 @login_required
@@ -1266,7 +1311,7 @@ def occurrence_register(request: HttpRequest, pk: int, person_pk: int) -> HttpRe
             except ValidationError as problem:
                 form.add_error(None, problem)
             else:
-                messages.success(request, _registered_message(found))
+                messages.success(request, _registered_message(request, found))
                 return redirect(target)
     return render(
         request,
@@ -1275,6 +1320,7 @@ def occurrence_register(request: HttpRequest, pk: int, person_pk: int) -> HttpRe
             "occurrence": occurrence,
             "event": occurrence.event,
             "person": person,
+            "name": _family_name(request, person),
             "form": form,
             "error": error,
             "next": target,
@@ -1308,7 +1354,8 @@ def occurrence_unregister(request: HttpRequest, pk: int, person_pk: int) -> Http
     except registration.RegistrationError as problem:
         messages.error(request, str(problem))
     else:
-        messages.success(request, f"{participation.person} ist abgemeldet.")
+        name = _family_name(request, participation.person)
+        messages.success(request, "Du bist abgemeldet." if name is None else f"{name} ist abgemeldet.")
     return redirect(_next(request, occurrence))
 
 

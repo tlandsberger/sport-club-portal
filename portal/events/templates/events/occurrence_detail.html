@@ -61,7 +61,7 @@
   <ul class="list">
     {% for row in rows %}
     <li class="list-row items-center px-0">
-      <div class="list-col-grow">{{ row.person.display_name }}{% include "events/_missing.html" with missing=row.missing person=row.person %}</div>
+      <div class="list-col-grow">{{ row.name }}{% include "events/_missing.html" with missing=row.missing person=row.person %}</div>
       {% include "events/_match.html" %}
       {% include "events/_favorite.html" with person=row.person favorite=row.favorite next=request.get_full_path %}
       {% include "events/_action.html" with next=request.get_full_path %}

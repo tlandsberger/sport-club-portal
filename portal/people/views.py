@@ -945,8 +945,10 @@ def my_data(request: HttpRequest) -> HttpResponse:
             else:
                 messages.success(request, "Gespeichert.")
                 return redirect(back + f"#{entry['key']}")
+    names = services.family_names(persons)
     context = {
         "persons": persons,
+        "tabs": [(item, names[item.pk]) for item in persons] if len(persons) > 1 else [],
         "person": person,
         "contact_form": contact,
         "field_forms": field_forms,

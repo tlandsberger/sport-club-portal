@@ -19,10 +19,16 @@
     </form>
   </div>
   {% endif %}
+  {% if agenda.family %}
+  <nav aria-label="Person wählen">
+    <div class="tabs tabs-box">
+      {% for label, url, current in family_bar %}<a class="tab{% if current %} tab-active{% endif %}" href="{{ url }}"{% if current %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+    </div>
+  </nav>
+  {% endif %}
   <nav class="flex flex-wrap gap-2" aria-label="Ansicht">
-    <a class="btn btn-sm{% if not view %} btn-neutral{% endif %}" href="{% url 'agenda' %}"{% if not view %} aria-current="page"{% endif %}>Meine Termine</a>
-    <a class="btn btn-sm{% if view == 'favoriten' %} btn-neutral{% endif %}" href="?ansicht=favoriten"{% if view == 'favoriten' %} aria-current="page"{% endif %}>Favoriten</a>
-    <a class="btn btn-sm{% if view == 'alle' %} btn-neutral{% endif %}" href="?ansicht=alle"{% if view == 'alle' %} aria-current="page"{% endif %}>Alle</a>
+    {% for label, url, current in view_links %}<a class="btn btn-sm{% if current %} btn-neutral{% endif %}" href="{{ url }}"{% if current %} aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}
   </nav>
 
   <form method="get" action="{% url 'quick_code' %}" class="flex flex-wrap items-end gap-2" aria-label="Schnellzugang">
@@ -35,6 +41,7 @@
   {% if organizer_choices or agenda.events|length > 1 %}
   <form method="get" class="flex flex-wrap items-end gap-2" data-auto-submit aria-label="Termine filtern">
     {% if view %}<input type="hidden" name="ansicht" value="{{ view }}">{% endif %}
+    {% if person %}<input type="hidden" name="person" value="{{ person.pk }}">{% endif %}
     {% if organizer_choices %}
     <label class="flex flex-col gap-1" for="filter-veranstalter"><span class="text-sm">Veranstalter</span>
       <select class="select" id="filter-veranstalter" name="veranstalter">
