@@ -13,6 +13,7 @@ am 01.03.). Das Lösen läuft im nächtlichen Tagesjob (``jobs.daily``).
 
 from __future__ import annotations
 
+import logging
 from datetime import date, timedelta
 
 from django.urls import reverse
@@ -25,6 +26,8 @@ from portal.notifications import services as notifications
 from portal.notifications.models import SentNotification
 from portal.people import services as people
 from portal.people.models import Person, Representation
+
+logger = logging.getLogger(__name__)
 
 KIND = "privacy"
 ADULT_MONTHS = people.ADULT_AGE * 12
@@ -107,13 +110,19 @@ def _body(child: Person, birthday: date) -> str:
 
 
 def end_representations(today: date) -> int:
-    """Vertretungen Volljähriger lösen (protokolliert); liefert die Zahl der gelösten."""
+    """Vertretungen Volljähriger lösen (protokolliert); liefert die Zahl der gelösten. Ein Fehler bei einer Vertretung
+    bricht den Lauf nicht ab (der nächste Lauf versucht es erneut)."""
     representations = Representation.objects.filter(
         represented__birth_date__lte=add_months(today, -ADULT_MONTHS)
     ).select_related("represented", "representative")
     ended = 0
     for rep in representations:
-        if people.is_adult(rep.represented, today):
+        if not people.is_adult(rep.represented, today):
+            continue
+        try:
             people.unlink_representative(rep, by=None, how="automatisch: volljährig")
+        except Exception:
+            logger.exception("Vertretung %s konnte nicht gelöst werden", rep.pk)
+        else:
             ended += 1
     return ended

@@ -61,8 +61,10 @@ def greeting(person: Person | None) -> str:
     return f"Hallo {first_name}" if first_name else "Hallo"
 
 
-def send_template_mail(subject: str, template: str, context: dict[str, Any], to: str) -> None:
-    """Mail mit Textfassung und HTML-Fassung im Vereins-Look, Absendername des Vereins."""
+def send_template_mail(subject: str, template: str, context: dict[str, Any], to: str) -> int:
+    """Mail mit Textfassung und HTML-Fassung im Vereins-Look, Absendername des Vereins. Liefert die Zahl der
+    verschickten Mails: 0, wenn das Mail-Backend sie verworfen hat (kein Mail-Versand eingerichtet, Fehler beim
+    Server)."""
     context = {"club": Club.load(), **context}
     message = EmailMultiAlternatives(
         subject=settings.EMAIL_SUBJECT_PREFIX + subject,
@@ -71,7 +73,7 @@ def send_template_mail(subject: str, template: str, context: dict[str, Any], to:
         to=[to],
     )
     message.attach_alternative(render_to_string(f"{template}.html", context), "text/html")
-    message.send()
+    return message.send()
 
 
 # Einladungen

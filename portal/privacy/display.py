@@ -28,28 +28,48 @@ FILTER_KEY = "loeschung"
 FILTER_LABEL = "Löschung vorgemerkt"
 
 
+NOT_DELIVERED = "Löschung wartet auf Zustellung der Nachricht"
+CHECK_MAIL = "Die Nachricht zur Löschung konnte noch nicht zugestellt werden; prüfe den E-Mail-Versand."
+
+
 def notes(person_ids: list[int], detail: bool, user: AnyUser | None) -> dict[int, list[str]]:
     """Je vorgemerkter Person: in der Liste ein Text („Löschung am …“ bzw. „Löschung wartet …“), auf der
-    Personenseite dazu der Grund. Eine Sperre erscheint nur, wenn sie über das Löschdatum hinaus reicht, und nur für
-    Vereinsleiter und Vereinsadministratoren (sie verrät eine Abrechnung); andere sehen dann nur „Löschung
-    vorgemerkt“ ohne Datum."""
+    Personenseite dazu der Grund. Was die Löschung aufhält, sehen nur Vereinsleiter und Vereinsadministratoren; andere
+    sehen dann nur „Löschung vorgemerkt“ ohne (dann falsches) Datum:
+
+    - eine Sperre, wenn sie über das Löschdatum hinaus reicht (sie verrät eine Abrechnung);
+    - eine Nachricht, die noch nicht zugestellt ist, obwohl es einen Empfänger gibt
+      (``lifecycle.awaiting_notice``). In der Liste hat sie Vorrang vor der Sperre, weil sie ein Eingreifen braucht.
+
+    Feste Zahl Abfragen."""
     found = lifecycle.schedules(person_ids)
     if not found:
         return {}
     today = timezone.localdate()
-    show_holds = user is not None and people_rights.is_club_manager(user)
+    show_reasons = user is not None and people_rights.is_club_manager(user)
     held = holds.holds(list(found), today)
+    undelivered = set(lifecycle.awaiting_notice().filter(person_id__in=list(found)).values_list("person_id", flat=True))
     result: dict[int, list[str]] = {}
     for person_id, schedule in found.items():
         hold = held.get(person_id)
         waiting = hold if hold is not None and (hold.until is None or hold.until >= schedule.due_on) else None
-        # Ohne Recht auf den Sperrtext: bei einer Sperre kein (dann falsches) Datum, nur „Löschung vorgemerkt“.
-        due = FILTER_LABEL if waiting and not show_holds else f"Löschung am {schedule.due_on:%d.%m.%Y}"
+        pending = person_id in undelivered
+        if pending and show_reasons:
+            due = NOT_DELIVERED
+        elif waiting or pending:
+            # Ohne Recht auf den Grund: kein (dann falsches) Datum, nur „Löschung vorgemerkt“.
+            due = f"Löschung {waiting.text}" if waiting and show_reasons else FILTER_LABEL
+        else:
+            due = f"Löschung am {schedule.due_on:%d.%m.%Y}"
         if not detail:
-            result[person_id] = [f"Löschung {waiting.text}" if waiting and show_holds else due]
+            result[person_id] = [due]
             continue
+        if waiting and show_reasons and not pending:
+            due = f"Löschung am {schedule.due_on:%d.%m.%Y}"
         lines = [f"{due}.", f"Kein Grund für die Speicherung mehr seit {schedule.unbound_since:%d.%m.%Y}."]
-        if waiting and show_holds:
+        if pending and show_reasons:
+            lines.append(CHECK_MAIL)
+        if waiting and show_reasons:
             lines.append(f"Löschung {waiting.text}.")
         result[person_id] = lines
     return result

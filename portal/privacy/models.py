@@ -27,7 +27,7 @@ class DeletionSchedule(models.Model):
 
 class UndatedCarry(models.Model):
     """Letzter Lauf von ``lifecycle.refresh``, an dem ein Grund ohne eigenes Enddatum die Person trug (Rolle inkl.
-    Gast, Vertretung einer getragenen Minderjährigen, laufender Zeitplan; Ruling R1'). Fällt der Grund weg, ist das
+    Gast, Vertretung einer getragenen Minderjährigen, laufender Zeitplan). Fällt der Grund weg, ist das
     der früheste mögliche Tag des Wegfalls."""
 
     person = models.OneToOneField(

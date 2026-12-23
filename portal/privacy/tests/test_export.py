@@ -184,16 +184,19 @@ def test_export_rights(client_for, users, child, athletics_member):
         assert client_for("club_admin").get(page_url(child, kind)).status_code == 200
         assert client_for("parent").get(page_url(child, kind)).status_code == 200
         assert client_for("athletics_member").get(page_url(athletics_member, kind)).status_code == 200
-        # Abteilungen nicht, auch wenn sie die Person sehen: 404
-        assert client_for("turnen_head").get(page_url(child, kind)).status_code == 404
-        assert client_for("turnen_admin").get(page_url(child, kind)).status_code == 404
+        # Abteilungen nicht, auch wenn sie die Person sehen: 403; außerhalb der Sicht 404
+        assert client_for("turnen_head").get(page_url(child, kind)).status_code == 403
+        assert client_for("turnen_admin").get(page_url(child, kind)).status_code == 403
         assert client_for("athletics_member").get(page_url(child, kind)).status_code == 404
+        assert client_for("trainer").get(page_url(athletics_member, kind)).status_code == 404
 
     # Volljährig: der Vertreter lädt die Auskunft nicht mehr
     child.birth_date = date(2000, 1, 1)
     child.save()
     assert not rights.can_export(parent, child)
-    assert client_for("parent").get(page_url(child)).status_code == 404
+    # Die Vertretung besteht noch (sie löst der Tagesjob): sichtbar, aber ohne Recht
+    assert client_for("parent").get(page_url(child)).status_code == 403
+    assert client_for("parent").get(page_url(athletics_member)).status_code == 404
 
     # „Meine Daten“: Abschnitt für die gewählte Person; Personenseite: Eintrag nur für die Vereinsleitung
     mine = client_for("athletics_member").get(reverse("people:my_data")).text

@@ -2,7 +2,8 @@
 
 Löschen: Person außerhalb der Sicht → 404, sichtbar ohne Recht → 403; bei eigener Person ist das Recht nicht da, beim
 letzten Vereinsadministrator und bei einer Löschsperre nennt die Seite den Grund und ein POST endet mit 403.
-Auskunft: ohne ``rights.can_export`` immer 404 (auch wenn die Person sichtbar ist); jeder Abruf wird protokolliert."""
+Auskunft: Person außerhalb der Sicht → 404, sichtbar ohne ``rights.can_export`` → 403; jeder Abruf wird
+protokolliert."""
 
 from __future__ import annotations
 
@@ -47,6 +48,10 @@ def person_delete(request: HttpRequest, pk: int) -> HttpResponse:
             except deletion.DeletionBlocked as reason:
                 # Zwischen Seite und Abschicken kam eine Sperre hinzu
                 blocked = str(reason)
+            except deletion.AlreadyDeleted:
+                # Eine gleichzeitige Anfrage hat die Person schon gelöscht
+                messages.info(request, f"{name} ist bereits gelöscht.")
+                return redirect("people:list")
             else:
                 messages.success(request, f"{name} wurde gelöscht.")
                 return redirect("people:list")
@@ -59,9 +64,11 @@ def person_delete(request: HttpRequest, pk: int) -> HttpResponse:
 
 def _export_subject(request: HttpRequest, pk: int) -> Person:
     person = get_object_or_404(Person, pk=pk)
-    if not rights.can_export(request.user, person):
+    if rights.can_export(request.user, person):
+        return person
+    if not people_rights.can_view_person(request.user, person):
         raise Http404
-    return person
+    raise PermissionDenied
 
 
 def _no_store(response: HttpResponse) -> HttpResponse:

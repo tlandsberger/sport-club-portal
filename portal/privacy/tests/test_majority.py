@@ -185,7 +185,7 @@ def test_representative_marked_after_majority(monkeypatch):
 
 
 def test_announcement_not_at_night(monkeypatch, django_capture_on_commit_callbacks):
-    """Ruling R9: eigener Job alle paar Minuten, nur zwischen 9 und 20 Uhr Ortszeit."""
+    """eigener Job alle paar Minuten, nur zwischen 9 und 20 Uhr Ortszeit."""
     family(date(2008, 6, 15))
     assert majority.announce_job in scheduler._periodic
 
@@ -201,3 +201,64 @@ def test_announcement_not_at_night(monkeypatch, django_capture_on_commit_callbac
     assert run(8) == 1  # 10:00
     assert run(9) == 0
     assert SentNotification.objects.count() == 1
+
+
+def test_end_representations_continues_after_error(monkeypatch, caplog):
+    import logging
+
+    from portal.people import services as people
+
+    first, _parent, _user = family(date(2008, 1, 1))
+    second = member(first="Lou", birth=date(2008, 2, 1))
+    represent(member(first="Pit"), second)
+    original = people.unlink_representative
+
+    def flaky(rep, **kwargs):
+        if rep.represented_id == first.pk:
+            raise RuntimeError("kaputt")
+        return original(rep, **kwargs)
+
+    monkeypatch.setattr(people, "unlink_representative", flaky)
+    with caplog.at_level(logging.ERROR, logger="portal.privacy.majority"):
+        assert majority.end_representations(date(2026, 9, 1)) == 1
+
+    assert list(Representation.objects.values_list("represented", flat=True)) == [first.pk]
+    assert "kaputt" in caplog.text
+
+
+def test_daily_job_continues_after_error(monkeypatch, caplog):
+    import logging
+
+    from portal.privacy import deletion, lifecycle
+
+    calls: list[str] = []
+
+    def broken(name):
+        def run(*args, **kwargs):
+            calls.append(name)
+            raise RuntimeError(name)
+
+        return run
+
+    monkeypatch.setattr(majority, "end_representations", broken("majority"))
+    monkeypatch.setattr(lifecycle, "refresh", broken("refresh"))
+    monkeypatch.setattr(deletion, "run", broken("run"))
+    with caplog.at_level(logging.ERROR, logger="portal.privacy.jobs"):
+        jobs.daily()
+
+    assert calls == ["majority", "refresh", "run"]
+    assert len([record for record in caplog.records if record.levelno == logging.ERROR]) == 3
+
+
+@pytest.mark.parametrize(
+    ("local", "expected"),
+    [((8, 59, 59), 0), ((9, 0, 0), 1), ((19, 59, 59), 1), ((20, 0, 0), 0)],
+)
+def test_announcement_window_edges(monkeypatch, django_capture_on_commit_callbacks, local, expected):
+    """von 9:00 bis vor 20:00 Ortszeit (im Mai UTC + 2)."""
+    family(date(2008, 6, 15))
+    hour, minute, second = local
+    at(monkeypatch, datetime(2026, 5, 15, hour - 2, minute, second, tzinfo=UTC))
+
+    with django_capture_on_commit_callbacks(execute=True):
+        assert majority.announce() == expected

@@ -125,8 +125,14 @@ def fixed_schedule(person, department, title="Kinderturnen") -> ScheduleTrainer:
     return ScheduleTrainer.objects.create(schedule=schedule, person=person, function=function)
 
 
-def due(person, on: date = TODAY) -> DeletionSchedule:
-    return DeletionSchedule.objects.create(person=person, unbound_since=on - timedelta(days=92), due_on=on)
+def due(person, on: date = TODAY, *, notice: bool = True) -> DeletionSchedule:
+    """Fällige Vormerkung; ``notice=False``: Nachricht noch nicht verschickt."""
+    return DeletionSchedule.objects.create(
+        person=person,
+        unbound_since=on - timedelta(days=92),
+        due_on=on,
+        notice_sent_at=timezone.now() if notice else None,
+    )
 
 
 def left(*departments, first="Mia") -> Person:
@@ -331,6 +337,40 @@ def test_run_deletes_due_only(turnen, commit):
     remaining = set(Person.objects.values_list("pk", flat=True))
     assert today_due.pk not in remaining and overdue.pk not in remaining
     assert {later.pk, carried_again.pk, unmarked.pk} <= remaining
+
+
+def test_run_waits_for_notice(turnen, commit):
+    """Wer einen Empfänger hat, aber die Nachricht noch nicht bekommen hat, bleibt."""
+    with_user = left(turnen, first="Ada")
+    user_of(with_user)
+    with_email = left(turnen, first="Ben")
+    with_email.email = "ben@example.org"
+    with_email.save()
+    represented = left(turnen, first="Cem")
+    parent = member(first="Paula")
+    user_of(parent)
+    represent(parent, represented)
+    nobody = left(turnen, first="Dana")
+    informed = left(turnen, first="Emil")
+    user_of(informed)
+    for person in (with_user, with_email, represented, nobody):
+        due(person, notice=False)
+    due(informed)
+
+    assert commit(deletion.run, TODAY) == 2
+
+    remaining = set(Person.objects.values_list("pk", flat=True))
+    assert {with_user.pk, with_email.pk, represented.pk} <= remaining
+    assert nobody.pk not in remaining and informed.pk not in remaining
+
+
+def test_run_one_rechecks_notice(turnen, commit):
+    person = left(turnen, first="Ada")
+    user_of(person)
+    due(person, notice=False)
+
+    assert deletion._run_one(person.pk, TODAY) is False
+    assert Person.objects.filter(pk=person.pk).exists()
 
 
 def test_run_respects_hold(turnen, commit):
@@ -575,3 +615,12 @@ def test_run_sends_mail_with_reason(turnen, commit):
     assert message.to == [user.email]
     assert "3 Monate nach Wegfall des Grundes für die Speicherung" in message.body
     assert "3 Monate nach Wegfall des Grundes für die Speicherung" in message.alternatives[0][0]
+
+
+def test_delete_already_deleted_person(turnen):
+    person = left(turnen)
+    head = club_head()
+    Person.objects.filter(pk=person.pk).delete()
+
+    with pytest.raises(deletion.AlreadyDeleted):
+        deletion.delete_person(person, head, WISH)

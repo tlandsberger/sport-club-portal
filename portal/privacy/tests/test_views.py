@@ -258,3 +258,90 @@ def test_hold_text_only_for_club_managers(client_for, users, turnen):
     manager = client_for("club_head")
     assert "Löschung wartet auf Freigabe einer Abrechnung" in manager.get(reverse("people:list")).text
     assert "Löschung wartet auf Freigabe einer Abrechnung" in manager.get(detail).text
+
+
+def test_delete_already_deleted_person(client_for, users, turnen, monkeypatch):
+    """Zwei Leiter löschen gleichzeitig: Der zweite landet ohne Fehler in der Personenliste."""
+    from portal.privacy import deletion
+
+    person = member(turnen, first="Paula")
+    original = deletion.delete_person
+
+    def raced(subject, by, reason, **kwargs):
+        Person.objects.filter(pk=subject.pk).delete()  # Die andere Anfrage war schneller.
+        return original(subject, by, reason, **kwargs)
+
+    monkeypatch.setattr(deletion, "delete_person", raced)
+    response = client_for("club_head").post(delete_url(person), {"understood": "1"})
+
+    assert response.status_code == 302 and response.url == reverse("people:list")
+    assert [str(m) for m in get_messages(response.wsgi_request)] == ["Paula Muster ist bereits gelöscht."]
+    assert not AuditEntry.objects.filter(action="person_deleted").exists()
+
+
+NOT_DELIVERED = "Löschung wartet auf Zustellung der Nachricht"
+CHECK_MAIL = "Die Nachricht zur Löschung konnte noch nicht zugestellt werden; prüfe den E-Mail-Versand."
+
+
+def test_undelivered_notice_shown(client_for, users, turnen):
+    """Eine offene Nachricht hält die Löschung auf. Vereinsleiter und Vereinsadministratoren sehen den
+    Grund, alle anderen nur „Löschung vorgemerkt“ ohne (dann falsches) Datum."""
+    person = member(turnen, first="Paula")
+    person.email = "paula@example.org"
+    person.save()
+    entry = schedule(person)
+    due = f"Löschung am {entry.due_on:%d.%m.%Y}"
+    detail = reverse("people:detail", args=[person.pk])
+
+    for name in ("club_head", "club_admin"):
+        client = client_for(name)
+        listing = client.get(reverse("people:list")).text
+        page = client.get(detail).text
+        assert NOT_DELIVERED in listing and due not in listing, name
+        assert NOT_DELIVERED in page and CHECK_MAIL in page and due not in page, name
+        assert f"Kein Grund für die Speicherung mehr seit {entry.unbound_since:%d.%m.%Y}" in page, name
+    for name in ("turnen_admin", "turnen_head"):
+        client = client_for(name)
+        listing = client.get(reverse("people:list")).text
+        page = client.get(detail).text
+        assert ">Löschung vorgemerkt<" in listing.replace("\n", "").replace("  ", ""), name
+        assert "Löschung vorgemerkt" in page, name
+        assert due not in listing and due not in page, name
+        assert NOT_DELIVERED not in listing + page and CHECK_MAIL not in page, name
+
+    # Nachricht verschickt: wieder mit Datum
+    DeletionSchedule.objects.filter(pk=entry.pk).update(notice_sent_at=timezone.now())
+    listing = client_for("club_head").get(reverse("people:list")).text
+    assert due in listing and NOT_DELIVERED not in listing
+    assert due in client_for("turnen_head").get(detail).text
+
+
+def test_undelivered_notice_without_recipient_keeps_date(client_for, users, turnen):
+    """Ohne Empfänger gibt es keine Nachricht: Das Löschdatum gilt."""
+    person = member(turnen, first="Paula")
+    entry = schedule(person)
+
+    listing = client_for("club_head").get(reverse("people:list")).text
+
+    assert f"Löschung am {entry.due_on:%d.%m.%Y}" in listing and NOT_DELIVERED not in listing
+
+
+def test_undelivered_notice_query_count(client_for, users, athletics):
+    client = client_for("club_admin")
+    first = member(athletics, first="Frieda")
+    first.email = "frieda@example.org"
+    first.save()
+    schedule(first)
+    client.get(reverse("people:list"))  # Sitzung und Caches anwärmen
+    with CaptureQueriesContext(connection) as few:
+        client.get(reverse("people:list"))
+    for name in ("Gesa", "Hanna", "Ida"):
+        other = member(athletics, first=name)
+        other.email = f"{name.lower()}@example.org"
+        other.save()
+        schedule(other)
+    with CaptureQueriesContext(connection) as many:
+        response = client.get(reverse("people:list"))
+
+    assert response.text.count(NOT_DELIVERED) == 4
+    assert len(many) == len(few)

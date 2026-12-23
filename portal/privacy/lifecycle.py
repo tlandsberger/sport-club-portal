@@ -10,22 +10,25 @@ Speicherung“.
 Der Tagesjob (``refresh``) merkt nicht getragene Personen zur Löschung vor (``DeletionSchedule``): Löschdatum ist der
 Wegfall + 3 Monate, frühestens der Tag der Nachricht + 1 Monat. Trägt wieder etwas, verschwindet die Vormerkung.
 Liegt ein eingetragenes Ende (z. B. der Austritt) später als der festgehaltene Wegfall, beginnt die Frist neu. Die
-Nachricht geht direkt per Mail nach dem Commit, einmal je Vormerkung.
+Nachricht geht direkt per Mail nach dem Commit, einmal je Vormerkung. Verschickt gilt sie erst, wenn das Mail-Backend
+mindestens eine Mail angenommen hat; sonst holt jeder Lauf sie nach und schiebt das Löschdatum auf
+frühestens den Versandtag + 1 Monat. Bis dahin löscht ``deletion.run`` nicht. Ohne Empfänger gibt es keine Nachricht.
 
 Tag des Wegfalls: das späteste eingetragene Ende (Austritt, Abteilungszeitraum, „gültig bis“ eines Zeitplans). Gründe
 ohne eigenes Enddatum (Rolle, Vertretung, laufender Zeitplan) hält jeder Lauf als ``UndatedCarry`` fest; fallen sie
-weg, liegt der Wegfall nicht vor dem letzten festgehaltenen Tag (Ruling R1'). So gilt nach entzogener Rolle oder
+weg, liegt der Wegfall nicht vor dem letzten festgehaltenen Tag. So gilt nach entzogener Rolle oder
 gelöster Vertretung die volle Frist, ein rückwirkend eingetragener Austritt zählt aber mit seinem Datum.
 """
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Iterable
 from datetime import date
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q, QuerySet
 from django.urls import reverse
 from django.utils import timezone
 
@@ -40,6 +43,8 @@ from portal.people.models import ClubMembership, DepartmentMembership, Person, R
 
 from . import mail
 from .models import DeletionSchedule, UndatedCarry
+
+logger = logging.getLogger(__name__)
 
 KEEP_MONTHS = 3
 NOTICE_MONTHS = 1
@@ -155,12 +160,36 @@ def refresh(today: date | None = None) -> tuple[int, int]:
     marked = removed = 0
     for person_id in sorted(set(existing) - unbound):
         removed += _unschedule(person_id, today)
+    scheduled: set[int] = set()
     for person_id in sorted(unbound):
         known = ends.get(person_id)
         if person_id in existing and (known is None or known <= existing[person_id]):
             continue
+        scheduled.add(person_id)
         marked += _schedule(person_id, known or today, today)
+    _catch_up_notices(scheduled, today)
     return marked, removed
+
+
+def awaiting_notice() -> QuerySet[DeletionSchedule]:
+    """Vormerkungen mit Empfänger (wie ``_recipients``), deren Nachricht noch nicht verschickt ist."""
+    person = OuterRef("person")
+    return DeletionSchedule.objects.filter(notice_sent_at__isnull=True).filter(
+        Exists(User.objects.filter(person=person))
+        | Exists(Representation.objects.filter(represented=person, representative__user__is_active=True))
+        | ~Q(person__email="")
+    )
+
+
+def _catch_up_notices(skip_person_ids: set[int], today: date) -> None:
+    """Offene Nachrichten nachholen, außer für die in diesem Lauf (neu) vorgemerkten Personen: Deren
+    Nachricht geht schon nach dem Commit ihrer Vormerkung. Ohne offene Nachricht eine Abfrage."""
+    pending = awaiting_notice().exclude(person_id__in=sorted(skip_person_ids)).values_list("pk", flat=True)
+    for pk in list(pending):
+        try:
+            send_notice(pk, today)
+        except Exception:
+            logger.exception("Nachricht zur Vormerkung %s konnte nicht verschickt werden", pk)
 
 
 def _record_undated(today: date) -> None:
@@ -200,7 +229,7 @@ def _schedule(person_id: int, since: date, today: date) -> int:
             person_id=person_id,
         )
         pk = schedule.pk
-        transaction.on_commit(lambda: send_notice(pk), robust=True)
+        transaction.on_commit(lambda: send_notice(pk, today), robust=True)
     return 1
 
 
@@ -219,13 +248,19 @@ def _recipients(person: Person) -> list[tuple[str, Person, bool, bool]]:
     return [(person.email, person, True, False)] if person.email else []
 
 
-def send_notice(schedule_pk: int) -> int:
-    """Nachricht zur Vormerkung verschicken und festhalten; liefert die Zahl der Mails. Ohne Empfänger keine."""
+def send_notice(schedule_pk: int, today: date | None = None) -> int:
+    """Nachricht zur Vormerkung verschicken; liefert die Zahl der verschickten Mails. Ohne Empfänger keine.
+
+    Außerhalb einer Transaktion aufrufen (nach dem Commit). Hat das Mail-Backend mindestens eine Mail angenommen, hält
+    eine eigene kurze Transaktion den Versand fest und schiebt das Löschdatum auf frühestens ``today`` + 1 Monat
+    (bei einer nachgeholten Nachricht); verworfene Mails zählen nicht."""
+    today = today or timezone.localdate()
     schedule = DeletionSchedule.objects.select_related("person").filter(pk=schedule_pk).first()
     if schedule is None or schedule.notice_sent_at is not None:
         return 0
     person = schedule.person
-    due = f"{schedule.due_on:%d.%m.%Y}"
+    due_on = max(schedule.due_on, add_months(today, NOTICE_MONTHS))
+    due = f"{due_on:%d.%m.%Y}"
     url = settings.BASE_URL + reverse("people:my_data")
     sent = 0
     for address, addressee, own, can_sign_in in _recipients(person):
@@ -238,8 +273,27 @@ def send_notice(schedule_pk: int) -> int:
             "due": due,
             "url": url,
         }
-        mail.send(subject, "privacy/email/scheduled", context, address)
-        sent += 1
+        try:
+            sent += mail.send(subject, "privacy/email/scheduled", context, address)
+        except Exception:
+            logger.exception("Nachricht zur Vormerkung %s an einen Empfänger fehlgeschlagen", schedule.pk)
     if sent:
-        DeletionSchedule.objects.filter(pk=schedule.pk).update(notice_sent_at=timezone.now())
+        _record_notice(schedule, due_on)
     return sent
+
+
+def _record_notice(schedule: DeletionSchedule, due_on: date) -> None:
+    """Versand festhalten. Hat sich die Vormerkung inzwischen geändert (neu vorgemerkt), bleibt sie, wie sie ist: Ihre
+    eigene Nachricht folgt."""
+    with transaction.atomic():
+        updated = DeletionSchedule.objects.filter(
+            pk=schedule.pk, notice_sent_at__isnull=True, due_on=schedule.due_on
+        ).update(notice_sent_at=timezone.now(), due_on=due_on)
+        if updated and due_on != schedule.due_on:
+            audit.log(
+                Area.PRIVACY,
+                "deletion_postponed",
+                f"Löschung verschoben auf den {due_on:%d.%m.%Y} (Nachricht nachgeholt)",
+                actor=None,
+                person_id=schedule.person_id,
+            )

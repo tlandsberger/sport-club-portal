@@ -177,7 +177,7 @@ def test_mark_removed_when_role_returns(refresh, turnen):
     RoleAssignment.objects.filter(person=person).delete()
     assert refresh(TODAY + timedelta(days=2)) == (1, 0)
     assert len(mail.outbox) == 2
-    # Beim Lauf am 16.06. war die Person noch getragen (Merker, Ruling R1').
+    # Beim Lauf am 16.06. war die Person noch getragen (Merker).
     assert lifecycle.schedule_of(person).due_on == date(2026, 9, 16)
 
 
@@ -299,7 +299,7 @@ def test_daily_job_registered():
     assert jobs.daily in scheduler._daily
 
 
-# Ruling R1': Merker für undatierte Gründe (Rolle, Vertretung, Zeitplan)
+# Merker für undatierte Gründe (Rolle, Vertretung, Zeitplan)
 
 
 def test_backdated_exit_uses_exit_date(refresh):
@@ -370,3 +370,193 @@ def test_existing_schedule_not_moved_by_later_runs(refresh):
     schedule = DeletionSchedule.objects.get(person=person)
     assert schedule.unbound_since == date(2026, 1, 31)
     assert schedule.due_on == date(2026, 4, 30)
+
+
+# Nachricht nur bei erfolgreichem Versand als verschickt festhalten, sonst nachholen
+
+
+@pytest.fixture
+def portal_mail(settings):
+    """Das echte Mail-Backend des Portals, ohne Testverzeichnis und ohne Entwicklungsmodus: Ohne Einstellungen unter
+    „Verein“ → „E-Mail-Versand“ wird jede Mail verworfen (0 verschickt)."""
+    settings.MAILERS = {"default": {"BACKEND": "portal.club.mail.PortalEmailBackend"}}
+    settings.DEBUG = False
+    settings.TEST_MAIL_DIR = None
+
+
+def _configure_smtp(monkeypatch, *, works: bool) -> list[str]:
+    """SMTP-Server einrichten; ``works=False`` lässt jeden Versand mit einem SMTP-Fehler scheitern."""
+    import smtplib
+
+    from portal.club.models import MailSettings
+
+    cfg = MailSettings.load()
+    cfg.host, cfg.from_address = "smtp.example.org", "portal@musterstadt.example"
+    cfg.save()
+    sent: list[str] = []
+
+    def send_messages(self, messages):
+        if not works:
+            raise smtplib.SMTPException("Abgelehnt")
+        sent.extend(message.to[0] for message in messages)
+        return len(messages)
+
+    monkeypatch.setattr("django.core.mail.backends.smtp.EmailBackend.send_messages", send_messages)
+    return sent
+
+
+def test_send_template_mail_returns_count(portal_mail, monkeypatch):
+    from portal.accounts.services import send_template_mail
+
+    context = {"greeting": "Hallo Mia", "name": "Mia", "own": True, "can_sign_in": False, "due": "15.07.2026"}
+    assert send_template_mail("Betreff", "privacy/email/scheduled", context, "mia@example.org") == 0
+    _configure_smtp(monkeypatch, works=True)
+    assert send_template_mail("Betreff", "privacy/email/scheduled", context, "mia@example.org") == 1
+
+
+def test_dropped_notice_is_not_sent_and_caught_up(refresh, portal_mail, monkeypatch, caplog):
+    from portal.privacy import deletion
+
+    person = left(left_on=date(2026, 1, 31))
+    person.email = "mia@example.org"
+    person.save()
+
+    with caplog.at_level("WARNING"):
+        assert refresh(TODAY) == (1, 0)
+    schedule = DeletionSchedule.objects.get(person=person)
+    assert schedule.notice_sent_at is None
+    assert schedule.due_on == date(2026, 7, 15)
+
+    # Am Löschdatum ohne Nachricht: nicht löschen, auch nicht ohne Versand am selben Tag.
+    with caplog.at_level("WARNING"):
+        refresh(date(2026, 7, 15))
+    assert deletion.run(date(2026, 7, 15)) == 0
+    assert Person.objects.filter(pk=person.pk).exists()
+    assert DeletionSchedule.objects.get(person=person).notice_sent_at is None
+
+    # Am nächsten Lauf mit Versand: Nachricht nachgeholt, Löschdatum frühestens einen Monat danach.
+    sent = _configure_smtp(monkeypatch, works=True)
+    assert refresh(date(2026, 7, 31)) == (0, 0)
+
+    assert sent == ["mia@example.org"]
+    schedule = DeletionSchedule.objects.get(person=person)
+    assert schedule.notice_sent_at is not None
+    assert schedule.due_on == date(2026, 8, 31)
+    assert schedule.unbound_since == date(2026, 1, 31)
+    assert AuditEntry.objects.filter(person_id=person.pk, action="deletion_postponed").exists()
+    assert deletion.run(date(2026, 8, 30)) == 0
+    # Weitere Läufe schicken nichts mehr und schieben nichts.
+    refresh(date(2026, 8, 1))
+    assert sent == ["mia@example.org"]
+    assert DeletionSchedule.objects.get(person=person).due_on == date(2026, 8, 31)
+
+
+def test_smtp_error_notice_is_caught_up(refresh, portal_mail, monkeypatch, caplog):
+    person = left(left_on=date(2026, 1, 31))
+    user = user_of(person)
+    _configure_smtp(monkeypatch, works=False)
+
+    with caplog.at_level("ERROR"):
+        refresh(TODAY)
+
+    schedule = DeletionSchedule.objects.get(person=person)
+    assert schedule.notice_sent_at is None
+    assert "Mail-Versand fehlgeschlagen" in caplog.text
+
+    sent = _configure_smtp(monkeypatch, works=True)
+    refresh(TODAY + timedelta(days=2))
+
+    assert sent == [user.email]
+    schedule = DeletionSchedule.objects.get(person=person)
+    assert schedule.notice_sent_at is not None
+    # 15.07. liegt vor 17.06. + 1 Monat: verschoben auf den 17.07.
+    assert schedule.due_on == date(2026, 7, 17)
+
+
+def test_caught_up_notice_keeps_later_due_date(refresh, portal_mail, monkeypatch, caplog):
+    """Wegfall + 3 Monate liegt nach Versandtag + 1 Monat: Das Löschdatum bleibt."""
+    person = left(left_on=TODAY - timedelta(days=1))
+    person.email = "mia@example.org"
+    person.save()
+    with caplog.at_level("WARNING"):
+        refresh(TODAY)
+    assert DeletionSchedule.objects.get(person=person).due_on == date(2026, 9, 14)
+
+    _configure_smtp(monkeypatch, works=True)
+    refresh(TODAY + timedelta(days=1))
+
+    schedule = DeletionSchedule.objects.get(person=person)
+    assert schedule.notice_sent_at is not None
+    assert schedule.due_on == date(2026, 9, 14)
+    assert not AuditEntry.objects.filter(person_id=person.pk, action="deletion_postponed").exists()
+
+
+def test_caught_up_notice_month_end(refresh, portal_mail, monkeypatch, caplog):
+    """Versand am 31.01.: Löschdatum frühestens am Monatsletzten des Folgemonats."""
+    person = left(left_on=date(2025, 6, 30))
+    person.email = "mia@example.org"
+    person.save()
+    with caplog.at_level("WARNING"):
+        refresh(date(2026, 1, 2))
+
+    _configure_smtp(monkeypatch, works=True)
+    refresh(date(2026, 1, 31))
+
+    assert DeletionSchedule.objects.get(person=person).due_on == date(2026, 2, 28)
+
+
+def test_without_recipient_nothing_caught_up(refresh, portal_mail, monkeypatch):
+    from portal.privacy import deletion
+
+    person = left(left_on=date(2026, 1, 31))
+    sent = _configure_smtp(monkeypatch, works=True)
+
+    refresh(TODAY)
+    refresh(TODAY + timedelta(days=1))
+
+    assert sent == []
+    schedule = DeletionSchedule.objects.get(person=person)
+    assert schedule.notice_sent_at is None
+    assert schedule.due_on == date(2026, 7, 15)
+    assert deletion.run(date(2026, 7, 15)) == 1
+    assert not Person.objects.filter(pk=person.pk).exists()
+
+
+def test_catch_up_sends_after_commit(portal_mail, monkeypatch, django_capture_on_commit_callbacks, caplog):
+    """Nachgeholt wird außerhalb einer Transaktion; das Festhalten ist eine eigene kurze Transaktion."""
+    person = left(left_on=date(2026, 1, 31))
+    person.email = "mia@example.org"
+    person.save()
+    with caplog.at_level("WARNING"), django_capture_on_commit_callbacks(execute=True):
+        lifecycle.refresh(TODAY)
+
+    depth: list[int] = []
+    original = lifecycle.mail.send
+
+    def spy(*args, **kwargs):
+        depth.append(len(connection.atomic_blocks))
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(lifecycle.mail, "send", spy)
+    _configure_smtp(monkeypatch, works=True)
+    outside = len(connection.atomic_blocks)
+    lifecycle.refresh(TODAY + timedelta(days=1))
+
+    # Beim Versand ist keine Transaktion offen außer der, in der der Test selbst läuft.
+    assert depth == [outside]
+    assert DeletionSchedule.objects.get(person=person).notice_sent_at is not None
+
+
+def test_refresh_query_count_with_pending_notice_without_recipient(refresh, turnen):
+    """Offene Vormerkungen ohne Empfänger kosten keine Abfragen je Person."""
+    left(left_on=date(2026, 1, 31), first="A0")
+    refresh(TODAY)
+    few = _queries(lambda: lifecycle.refresh(TODAY))
+
+    for number in range(1, 5):
+        left(left_on=date(2026, 1, 31), first=f"A{number}")
+    refresh(TODAY)
+    many = _queries(lambda: lifecycle.refresh(TODAY))
+
+    assert DeletionSchedule.objects.filter(notice_sent_at__isnull=True).count() == 5
+    assert many == few

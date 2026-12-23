@@ -66,6 +66,10 @@ class DeletionBlocked(Exception):
     """Die Person darf (jetzt) nicht gelöscht werden; der Text sagt warum."""
 
 
+class AlreadyDeleted(Exception):
+    """Die Person ist inzwischen gelöscht (z. B. von einer gleichzeitigen Anfrage)."""
+
+
 def blocked_reason(person: Person, by: User | None, today: date | None = None) -> str | None:
     """Warum die Person nicht gelöscht werden darf (eigene Person, letzter Vereinsadministrator, Löschsperre), sonst
     ``None``."""
@@ -83,14 +87,17 @@ def blocked_reason(person: Person, by: User | None, today: date | None = None) -
 def delete_person(person: Person, by: User | None, reason: str, *, today: date | None = None) -> None:
     """Person mit allem, was an ihr hängt, in einer Transaktion löschen. ``reason`` ist ``REASON_EXPIRED`` oder
     ``REASON_REQUEST`` (dann mit handelnder Person ``by``). Wirft ``DeletionBlocked`` bei eigener Person, letztem
-    Vereinsadministrator oder Löschsperre."""
+    Vereinsadministrator oder Löschsperre, ``AlreadyDeleted``, wenn die Person schon gelöscht ist."""
     if reason not in REASONS:
         raise ValueError(f"Unbekannter Grund: {reason}")
     if reason == REASON_REQUEST and by is None:
         raise ValueError("Löschen auf Wunsch braucht eine handelnde Person.")
     today = today or timezone.localdate()
     with transaction.atomic():
-        person = Person.objects.get(pk=person.pk)
+        found = Person.objects.filter(pk=person.pk).first()
+        if found is None:
+            raise AlreadyDeleted
+        person = found
         blocked = blocked_reason(person, by, today)
         if blocked:
             raise DeletionBlocked(blocked)
@@ -150,10 +157,15 @@ def _send_deleted(address: str, salutation: str, reason: str) -> None:
 
 def run(today: date | None = None) -> int:
     """Fällige Vormerkungen (``due_on`` bis heute) ohne Löschsperre löschen; eine Transaktion je Person. Wen wieder
-    etwas trägt, der bleibt (die Vormerkung hebt ``lifecycle.refresh`` auf). Gesperrte Personen und Fehler bei einer
+    etwas trägt, der bleibt (die Vormerkung hebt ``lifecycle.refresh`` auf); wer einen Empfänger, aber noch keine
+    Nachricht bekommen hat, auch (``lifecycle.awaiting_notice``). Gesperrte Personen und Fehler bei einer
     Person brechen den Lauf nicht ab. Liefert die Zahl der gelöschten Personen."""
     today = today or timezone.localdate()
-    person_ids = list(DeletionSchedule.objects.filter(due_on__lte=today).values_list("person_id", flat=True))
+    person_ids = list(
+        DeletionSchedule.objects.filter(due_on__lte=today)
+        .exclude(pk__in=lifecycle.awaiting_notice().values("pk"))
+        .values_list("person_id", flat=True)
+    )
     held = holds.holds(person_ids, today)
     count = 0
     for person_id in person_ids:
@@ -173,6 +185,8 @@ def _run_one(person_id: int, today: date) -> bool:
     with transaction.atomic():
         person = Person.objects.filter(pk=person_id, deletion_schedule__due_on__lte=today).first()
         if person is None or lifecycle.carried_ids([person_id], today):
+            return False
+        if lifecycle.awaiting_notice().filter(person_id=person_id).exists():
             return False
         delete_person(person, None, REASON_EXPIRED, today=today)
     return True
