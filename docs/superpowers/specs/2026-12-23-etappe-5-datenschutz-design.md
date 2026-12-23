@@ -216,8 +216,8 @@ Favoriten, Kalender-Abos.
   Löschen (`register_before_delete`, z. B. Dateien merken).
 - Jobs über `register_daily`: Vormerkungen pflegen, Vertretungen lösen, Vorankündigungen, Löschen. Kurze Transaktionen
   je Person.
-- Alle Löschungen über `privacy.deletion.delete_person(person, by, reason)`; der Gast-Löschjob aus Etappe 2 ruft
-  künftig diesen Service.
+- Alle Löschungen über `privacy.deletion.delete_person(person, by, reason)`; der Gast-Löschjob aus Etappe 2 bleibt,
+  wie er ist (`events` importiert `privacy` nicht) *(Festlegung des Builders)*.
 - Auskunft und Löschen protokolliert mit `portal.core.audit.log`.
 - Neue Seiten in `e2e/pages.spec.ts` mit axe; E2E: Auskunft herunterladen, Person löschen mit Bestätigungsseite.
 
