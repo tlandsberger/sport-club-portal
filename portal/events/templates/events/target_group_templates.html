@@ -9,6 +9,7 @@
 {% block primary %}<a class="btn btn-primary" href="{% area_url 'target_group_template_create' scope %}"><i class="bi bi-plus-lg" aria-hidden="true"></i> Vorlage anlegen</a>{% endblock %}
 {% block intro %}Vorlagen für Zielgruppen. „Aus Vorlage übernehmen“ an einer Veranstaltung kopiert die Kriterien.{% endblock %}
 {% block page %}
+{% if department_filter.choices %}<div class="mb-6">{% include "partials/department_filter.html" %}</div>{% endif %}
 <section class="card bg-base-100 shadow-sm" aria-labelledby="h-liste"><div class="card-body">
   <h2 class="card-title" id="h-liste">{{ templates|length }} {% if templates|length == 1 %}Vorlage{% else %}Vorlagen{% endif %}</h2>
   {% if templates %}

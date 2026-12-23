@@ -150,6 +150,20 @@ def _organizer(request: HttpRequest, scope: str) -> Department | None:
     return department
 
 
+def _club_department_filter(
+    request: HttpRequest, scope: str, *, configure: bool = False
+) -> areas.DepartmentFilter | None:
+    """Filter „Abteilung“ für Seiten je Veranstalter im Verein: Veranstalter, deren Veranstaltungen der Benutzer
+    verwaltet bzw. (``configure``) deren Kataloge er pflegt."""
+    if areas.current_area(request).kind != "club":
+        return None
+    available = rights.event_organizers(request.user)
+    if configure:
+        offices = rights.offices(request.user)
+        available = [item for item in available if offices.administers(item)]
+    return areas.department_filter(request, available, current=scope)
+
+
 @login_required
 @areas.area_scoped
 def catalog_list(request: HttpRequest, scope: str, *, catalog: Catalog) -> HttpResponse:
@@ -180,6 +194,7 @@ def catalog_list(request: HttpRequest, scope: str, *, catalog: Catalog) -> HttpR
             "sort_url": areas.area_url(request, catalog.sort_url, scope),
             "confirm": int(confirm) if confirm.isdigit() else None,
             "without_access": trainers.trainers_without_access(department) if catalog is FUNCTIONS else [],
+            "department_filter": _club_department_filter(request, scope, configure=True),
         },
     )
 
@@ -243,7 +258,7 @@ def catalog_sort(request: HttpRequest, scope: str, *, catalog: Catalog) -> HttpR
         "position",
         catalog.list_url,
         queryset=catalog.model._default_manager.filter(department=department),
-        url_args=(scope,),
+        back_url=areas.area_url(request, catalog.list_url, scope),
     )
 
 
@@ -270,6 +285,7 @@ def _closure_page(
             "form": form,
             "list_url": areas.area_url(request, "closure_list", scope),
             "confirm": request.GET.get("loeschen", ""),
+            "department_filter": _club_department_filter(request, scope),
         },
     )
 
@@ -461,53 +477,40 @@ def _club_choice(request: HttpRequest, scope: str) -> tuple[str, Department | No
 @rights_required(_manages_any)
 @areas.area_scoped(substitute=False)
 def event_list(request: HttpRequest, scope: str) -> HttpResponse:
-    """Veranstaltungen eines Bereichs: in einer Abteilung ihre, im Verein alle, die der Benutzer verwaltet (Filter nach
-    Veranstalter)."""
+    """Veranstaltungen eines Bereichs: in einer Abteilung ihre, im Verein die des Vereins und aller Abteilungen, die der
+    Benutzer verwaltet, mit Filter „Abteilung“ und Etikett je Zeile (Spec 5.4). Feste Zahl Abfragen."""
     department = organizers.parse_scope(scope)
     _require(request, department)
     schedules.ensure_generated()
-    available = rights.event_organizers(request.user)
+    department_filter = None
     if scope == organizers.CLUB_SCOPE:
-        selected, chosen = _club_choice(request, scope)
-        shown = [chosen] if selected else available
-        filters = [(item, organizers.scope_of(item)) for item in available] if len(available) > 1 else []
-        own = available
-    else:
-        selected, shown, filters, own = scope, [department], [], [department]
+        department_filter = areas.department_filter(request, rights.event_organizers(request.user))
+    shown = list(department_filter.shown) if department_filter is not None else [department]
     wanted = Q(department__in=[item for item in shown if item is not None])
     if None in shown:
         wanted |= Q(department__isnull=True)
     upcoming = Q(occurrences__cancelled_at__isnull=True, occurrences__ends_at__gt=timezone.now())
     events = list(
         Event.objects.filter(wanted)
-        .select_related("event_type")
+        .select_related("event_type", "department")
         .annotate(next_start=Min("occurrences__starts_at", filter=upcoming))
         .order_by("title", "pk")
     )
-    sections = [
-        (
-            item,
-            organizers.scope_of(item),
-            [event for event in events if event.department_id == (item.pk if item else None)],
-        )
-        for item in shown
-    ]
-    create_url = reverse("event_create", args=[scope])
-    if scope == organizers.CLUB_SCOPE and selected and selected != organizers.CLUB_SCOPE:
-        create_url += f"?abteilung={selected}"
+    # Anlegen und die Seiten je Veranstalter („Weitere Aktionen“) für den gewählten Veranstalter, sonst den Verein
+    target = department_filter.department if department_filter is not None else department
+    create_url = areas.area_url(request, "event_create", target)
+    offices = rights.offices(request.user)
     return render(
         request,
         "events/event_list.html",
         {
             "scope": scope,
-            "sections": sections,
-            "selected": selected,
-            "filters": filters,
+            "department": department,
+            "events": events,
+            "department_filter": department_filter,
             "create_url": create_url,
-            "manageable": [(item, organizers.scope_of(item)) for item in own],
-            "configurable": [
-                (item, organizers.scope_of(item)) for item in own if rights.can_configure_events(request.user, item)
-            ],
+            "target": target,
+            "can_configure": offices.administers(target),
         },
     )
 
@@ -1005,6 +1008,7 @@ def target_group_templates(request: HttpRequest, scope: str) -> HttpResponse:
                 TargetGroupTemplate.objects.filter(department=department).prefetch_related("departments")
             ),
             "confirm_group": confirm,
+            "department_filter": _club_department_filter(request, scope, configure=True),
         },
     )
 

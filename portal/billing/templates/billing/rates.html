@@ -11,13 +11,7 @@
 {% block primary %}{% if can_add %}<a class="btn btn-primary" href="#neuer-satz"><i class="bi bi-plus-lg" aria-hidden="true"></i> Satz hinzufügen</a>{% endif %}{% endblock %}
 {% block page %}
 <div class="flex flex-col gap-6">
-  {% if organizers %}
-  <nav class="flex flex-wrap gap-2" aria-label="Veranstalter wählen">
-    {% for item, item_scope in organizers %}
-    <a class="btn btn-sm{% if item_scope == scope %} btn-neutral{% endif %}" href="{% area_url 'billing_rates' item_scope %}"{% if item_scope == scope %} aria-current="page"{% endif %}>{{ item|organizer_name }}</a>
-    {% endfor %}
-  </nav>
-  {% endif %}
+  {% include "partials/department_filter.html" %}
 
   {% if not has_functions %}
   <div role="note" class="alert alert-soft"><i class="bi bi-info-circle" aria-hidden="true"></i>

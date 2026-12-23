@@ -88,3 +88,18 @@ def test_club_proof_reviewed_in_department_area(turnen, pending):
     assert f'href="{reverse("compliance_review", args=[turnen.pk])}"' in page.content.decode()
     response = client.post(reverse("compliance_proof_accept", args=[pending["club"].pk]))
     assert response.url == reverse("compliance_review", args=[turnen.pk])
+
+
+def test_template_page_with_foreign_origin_moves_to_its_area(turnen, athletics):
+    """Vorlage mit festem Veranstalter (``strict``): Herkunft aus einer fremden Abteilung führt in den Bereich der
+    Vorlage."""
+    from .test_proofs import proof_template as make
+
+    made = make(turnen, "Turnkurs")
+    user = with_role(RoleKind.DEPARTMENT_HEAD, turnen)
+    f.role(user.person, RoleKind.DEPARTMENT_HEAD, athletics)
+    client = f.client_of(user)
+    url = reverse("compliance_template", args=[made.pk])
+    assert client.get(url, {"bereich": athletics.pk}).url == f"{url}?bereich={turnen.pk}"
+    page = client.get(url, {"bereich": turnen.pk})
+    assert page.status_code == 200 and page.context["current_area"].department == turnen

@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 from urllib.parse import quote
 
@@ -82,6 +83,16 @@ def _version(template: Template, number: int) -> TemplateVersion:
     return get_object_or_404(template.versions, number=number)
 
 
+def _organizer_filter(
+    request: HttpRequest, available: Callable[[Any], list[Department | None]], *, current: str | None = None
+) -> areas.DepartmentFilter | None:
+    """Filter „Abteilung“ im Verein (``available(user)``: Veranstalter mit Recht); ``current`` auf Seiten je
+    Veranstalter (``areas.department_filter``)."""
+    if areas.current_area(request).kind != "club":
+        return None
+    return areas.department_filter(request, available(request.user), current=current)
+
+
 @login_required
 def templates_start(request: HttpRequest) -> HttpResponse:
     """Menüpunkt „Vorlagen“: zum ersten Veranstalter, dessen Vorlagen der Benutzer pflegt."""
@@ -101,7 +112,6 @@ def template_list(request: HttpRequest, scope: str) -> HttpResponse:
         .annotate(version=Max("versions__number"))
         .order_by("kind", "name", "pk")
     )
-    available = rights.template_organizers(request.user)
     return render(
         request,
         "compliance/template_list.html",
@@ -109,9 +119,7 @@ def template_list(request: HttpRequest, scope: str) -> HttpResponse:
             "department": department,
             "scope": scope,
             "rows": rows,
-            "organizers": areas.organizers_without_area(
-                request, [(item, organizers.scope_of(item)) for item in available]
-            ),
+            "department_filter": _organizer_filter(request, rights.template_organizers, current=scope),
         },
     )
 
@@ -266,21 +274,35 @@ def overview_start(request: HttpRequest) -> HttpResponse:
 
 
 @login_required
-@areas.area_scoped
+@areas.area_scoped(substitute=False)
 def overview_page(request: HttpRequest, scope: str) -> HttpResponse:
+    """Übersicht Nachweise: in einer Abteilung – und im Verein mit Filter auf sie – ihre Vorlagen und die
+    Vereinsvorlagen für ihre Personen; im Verein sonst die Vorlagen des Vereins und aller Abteilungen, deren Vorlagen
+    der Benutzer pflegt (Filter „Verein“: nur Vereinsvorlagen), mit Etikett je Zeile (Spec 5.4, Ruling R8)."""
     department = _organizer(request, scope)
-    available = rights.template_organizers(request.user)
+    department_filter = None
+    if scope == organizers.CLUB_SCOPE:
+        department_filter = _organizer_filter(request, rights.template_organizers)
+    if department_filter is not None and department_filter.department is not None:
+        # Mit Filter auf eine Abteilung wie ihr Bereich: auch Vereinsvorlagen für ihre Personen (Ruling R8)
+        target = department_filter.department
+        rows = overview.rows(request.user, target)
+    elif department_filter is not None:
+        rows = overview.rows(request.user, None, organizers=department_filter.shown)
+        target = None
+    else:
+        rows, target = overview.rows(request.user, department), department
+    reviewed = {organizers.scope_of(item) for item in _review_organizers(request)}
     return render(
         request,
         "compliance/overview.html",
         {
             "department": department,
             "scope": scope,
-            "rows": overview.rows(request.user, department),
-            "review_link": scope in {organizers.scope_of(item) for item in _review_organizers(request)},
-            "organizers": areas.organizers_without_area(
-                request, [(item, organizers.scope_of(item)) for item in available]
-            ),
+            "rows": rows,
+            "target": target,
+            "review_link": organizers.scope_of(target) in reviewed,
+            "department_filter": department_filter,
         },
     )
 
@@ -715,19 +737,35 @@ def review_start(request: HttpRequest) -> HttpResponse:
 
 
 @login_required
-@areas.area_scoped
+@areas.area_scoped(substitute=False)
 def review_list(request: HttpRequest, scope: str) -> HttpResponse:
-    """Prüfliste eines Bereichs: im Verein alle Nachweise, die der Benutzer prüft; in einer Abteilung die zu ihren
-    Vorlagen und zu Vereinsvorlagen ihrer Übungsleiter. Ohne Prüfrecht dort 404."""
-    allowed = {organizers.scope_of(item): item for item in _review_organizers(request)}
+    """Prüfliste eines Bereichs: im Verein alle Nachweise, die der Benutzer prüft, mit Filter „Abteilung“ und Etikett
+    je Zeile (Veranstalter der Vorlage); in einer Abteilung – und im Verein mit Filter auf sie – die zu ihren Vorlagen
+    und zu Vereinsvorlagen ihrer Übungsleiter; Filter „Verein“ nur Vereinsvorlagen. Ohne Prüfrecht dort 404."""
+    available = _review_organizers(request)
+    allowed = {organizers.scope_of(item): item for item in available}
     if scope not in allowed:
         raise Http404
     department = allowed[scope]
-    items = proofs.review_list(request.user, department=department)
+    department_filter = None
+    if scope == organizers.CLUB_SCOPE and areas.current_area(request).kind == "club":
+        department_filter = areas.department_filter(request, available)
+    if department_filter is not None and department_filter.department is not None:
+        # Mit Filter auf eine Abteilung wie ihr Bereich: auch Vereinsvorlagen ihrer Übungsleiter (Ruling R8)
+        items = proofs.review_list(request.user, department=department_filter.department)
+    else:
+        items = proofs.review_list(request.user, department=department)
+        if department_filter is not None and department_filter.selected:
+            items = [item for item in items if item.proof.version.template.department_id is None]
     return render(
         request,
         "compliance/review_list.html",
-        {"items": items, "second_person": proofs.SECOND_PERSON, "department": department},
+        {
+            "items": items,
+            "second_person": proofs.SECOND_PERSON,
+            "department": department,
+            "department_filter": department_filter,
+        },
     )
 
 

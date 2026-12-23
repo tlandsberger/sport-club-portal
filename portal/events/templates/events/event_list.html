@@ -7,34 +7,25 @@
 {% block intro %}Die Veranstaltungen, die du verwaltest.{% endblock %}
 {% block primary %}<a class="btn btn-primary" href="{{ create_url }}"><i class="bi bi-plus-lg" aria-hidden="true"></i> Veranstaltung anlegen</a>{% endblock %}
 {% block more %}
-{% for department, item_scope in manageable %}
-<li><a href="{% area_url 'closure_list' item_scope %}"><i class="bi bi-calendar-x" aria-hidden="true"></i> Ferien und Feiertage{% if filters %} ({{ department|organizer_name }}){% endif %}</a></li>
-{% endfor %}
-{% for department, item_scope in configurable %}
-<li><a href="{% area_url 'event_types' item_scope %}"><i class="bi bi-tags" aria-hidden="true"></i> Arten{% if filters %} ({{ department|organizer_name }}){% endif %}</a></li>
-<li><a href="{% area_url 'event_functions' item_scope %}"><i class="bi bi-person-badge" aria-hidden="true"></i> Funktionen{% if filters %} ({{ department|organizer_name }}){% endif %}</a></li>
-<li><a href="{% area_url 'target_group_templates' item_scope %}"><i class="bi bi-people" aria-hidden="true"></i> Zielgruppen-Vorlagen{% if filters %} ({{ department|organizer_name }}){% endif %}</a></li>
-{% endfor %}
+<li><a href="{% area_url 'closure_list' target %}"><i class="bi bi-calendar-x" aria-hidden="true"></i> Ferien und Feiertage</a></li>
+{% if can_configure %}
+<li><a href="{% area_url 'event_types' target %}"><i class="bi bi-tags" aria-hidden="true"></i> Arten</a></li>
+<li><a href="{% area_url 'event_functions' target %}"><i class="bi bi-person-badge" aria-hidden="true"></i> Funktionen</a></li>
+<li><a href="{% area_url 'target_group_templates' target %}"><i class="bi bi-people" aria-hidden="true"></i> Zielgruppen-Vorlagen</a></li>
+{% endif %}
 {% endblock %}
 {% block page %}
 <div class="flex flex-col gap-6">
-  {% if filters %}
-  <nav class="flex flex-wrap gap-2" aria-label="Nach Veranstalter filtern">
-    <a class="btn btn-sm{% if not selected %} btn-neutral{% endif %}" href="{% area_url 'event_list' scope %}"{% if not selected %} aria-current="page"{% endif %}>Alle</a>
-    {% for department, item_scope in filters %}
-    <a class="btn btn-sm{% if selected == item_scope %} btn-neutral{% endif %}" href="?{% if department %}abteilung{% else %}veranstalter{% endif %}={{ item_scope }}"{% if selected == item_scope %} aria-current="page"{% endif %}>{{ department|organizer_name }}</a>
-    {% endfor %}
-  </nav>
-  {% endif %}
-  {% for department, item_scope, events in sections %}
-  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-{{ item_scope }}"><div class="card-body">
-    <h2 class="card-title" id="h-{{ item_scope }}">{{ department|organizer_name }}</h2>
+  {% include "partials/department_filter.html" %}
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-veranstaltungen"><div class="card-body">
+    <h2 class="card-title" id="h-veranstaltungen">{% if department_filter %}{{ events|length }} {% if events|length == 1 %}Veranstaltung{% else %}Veranstaltungen{% endif %}{% else %}{{ department|organizer_name }}{% endif %}</h2>
     {% if events %}
     <ul class="list">
       {% for event in events %}
       <li class="list-row items-center px-0">
         <div class="list-col-grow">
           <a class="link link-hover font-semibold" href="{% url 'event_detail' event.pk %}{{ area_origin }}">{{ event.title }}</a>
+          {% if department_filter %}<span class="badge badge-ghost badge-sm">{{ event.department|organizer_label }}</span>{% endif %}
           {% if event.event_type %}<span class="badge badge-ghost badge-sm">{{ event.event_type }}</span>{% endif %}
           <div class="text-sm text-base-content/70">{% if event.next_start %}Nächster Termin: {{ event.next_start|date:"D, d.m.Y, H:i" }}{% else %}Keine kommenden Termine{% endif %}</div>
         </div>
@@ -45,6 +36,5 @@
     <p class="text-base-content/70">Noch keine Veranstaltungen.</p>
     {% endif %}
   </div></section>
-  {% endfor %}
 </div>
 {% endblock %}

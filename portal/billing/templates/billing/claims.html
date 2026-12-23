@@ -6,25 +6,20 @@
 {% block heading_extra %}{% help_link "abrechnung" %}{% endblock %}
 {% block intro %}Monate mit eingereichten, freigegebenen und zurückgegebenen Abrechnungen. Offen zählt Übungsleiter mit bestätigten Stunden, die den Monat noch nicht eingereicht haben. In der Prüfansicht gibst du frei oder zurück.{% endblock %}
 {% block more %}{% if rates_link %}
-<li><a href="{% area_url 'billing_rates' scope %}"><i class="bi bi-cash-coin" aria-hidden="true"></i> Stundensätze</a></li>
+<li><a href="{% area_url 'billing_rates' target %}"><i class="bi bi-cash-coin" aria-hidden="true"></i> Stundensätze</a></li>
 {% endif %}{% endblock %}
 {% block page %}
 <div class="flex flex-col gap-6">
-  {% if organizers %}
-  <nav class="flex flex-wrap gap-2" aria-label="Veranstalter wählen">
-    {% for item, item_scope in organizers %}
-    <a class="btn btn-sm{% if item_scope == scope %} btn-neutral{% endif %}" href="{% area_url 'billing_claims' item_scope %}"{% if item_scope == scope %} aria-current="page"{% endif %}>{{ item|organizer_name }}{% if item and not item.is_active %} (deaktiviert){% endif %}</a>
-    {% endfor %}
-  </nav>
-  {% endif %}
+  {% include "partials/department_filter.html" %}
 
   {% if months %}
   <div class="card bg-base-100 shadow-sm"><div class="card-body p-0 sm:p-2">
     <ul class="list">
-      {% for row in months %}
+      {% for item, item_scope, row in months %}
       <li class="list-row items-center">
         <div class="list-col-grow">
-          <a class="link link-hover font-semibold" href="{% area_url 'billing_review' scope row.month|date:'Y-m' %}">{{ row.month|date:"F Y" }}</a>
+          <a class="link link-hover font-semibold" href="{% area_url 'billing_review' item row.month|date:'Y-m' %}">{{ row.month|date:"F Y" }}</a>
+          {% if department_filter %}<span class="badge badge-ghost badge-sm">{{ item|organizer_label }}</span>{% endif %}
           <div class="mt-1 flex flex-wrap gap-2 text-sm">
             {% if row.submitted %}<span class="badge badge-soft badge-error">{{ row.submitted }} eingereicht</span>{% endif %}
             {% if row.approved %}<span class="badge badge-ghost">{{ row.approved }} freigegeben</span>{% endif %}
@@ -32,8 +27,8 @@
             {% if row.open %}<span class="badge badge-ghost">{{ row.open }} offen</span>{% endif %}
           </div>
         </div>
-        {% if row.approved %}<a class="btn btn-ghost btn-sm" href="{% url 'billing_csv' scope row.month|date:'Y-m' %}" download><i class="bi bi-filetype-csv" aria-hidden="true"></i> CSV<span class="sr-only"> für {{ row.month|date:"F Y" }}</span></a>{% endif %}
-        <a class="btn btn-ghost btn-sm" href="{% area_url 'billing_review' scope row.month|date:'Y-m' %}" aria-label="Prüfansicht {{ row.month|date:'F Y' }}"><i class="bi bi-chevron-right" aria-hidden="true"></i></a>
+        {% if row.approved %}<a class="btn btn-ghost btn-sm" href="{% url 'billing_csv' item_scope row.month|date:'Y-m' %}" download><i class="bi bi-filetype-csv" aria-hidden="true"></i> CSV<span class="sr-only"> für {{ row.month|date:"F Y" }}{% if department_filter %} ({{ item|organizer_label }}){% endif %}</span></a>{% endif %}
+        <a class="btn btn-ghost btn-sm" href="{% area_url 'billing_review' item row.month|date:'Y-m' %}" aria-label="Prüfansicht {{ row.month|date:'F Y' }}{% if department_filter %} ({{ item|organizer_label }}){% endif %}"><i class="bi bi-chevron-right" aria-hidden="true"></i></a>
       </li>
       {% endfor %}
     </ul>

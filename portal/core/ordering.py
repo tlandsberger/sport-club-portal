@@ -85,10 +85,12 @@ def handle(
     *,
     queryset: QuerySet | None = None,
     url_args: tuple[object, ...] = (),
+    back_url: str | None = None,
 ) -> HttpResponse:
     """POST der Liste: ``order`` (alle IDs, per JavaScript) antwortet mit 204; ``up``/``down`` (Pfeile ohne JavaScript)
     mit Weiterleitung zurück zur Liste an die verschobene Zeile. Mit ``queryset`` wird nur innerhalb dieser Einträge
-    sortiert; Einträge außerhalb sind dann unbekannt (404 bzw. ignoriert)."""
+    sortiert; Einträge außerhalb sind dann unbekannt (404 bzw. ignoriert). ``back_url`` statt ``list_url`` mit
+    ``url_args``, wenn die Liste Parameter braucht (z. B. den Filter im Verein, ``areas.area_url``)."""
     rows = _rows(model, queryset)
     if "order" in request.POST:
         pks = [int(value) for value in request.POST.getlist("order") if value.isdigit()]
@@ -98,4 +100,4 @@ def handle(
     obj = get_object_or_404(rows, pk=value if str(value).isdigit() else None)
     if move(model, field, obj.pk, step, queryset=queryset):
         messages.success(request, f"„{obj}“ nach {'oben' if step < 0 else 'unten'} verschoben.")
-    return redirect(f"{reverse(list_url, args=url_args)}#sort-{obj.pk}")
+    return redirect(f"{back_url or reverse(list_url, args=url_args)}#sort-{obj.pk}")

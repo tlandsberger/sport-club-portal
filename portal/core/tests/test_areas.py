@@ -379,3 +379,22 @@ def test_agenda_filter_keeps_personal_area(users, turnen):
     assert area_at(users["turnen_head"], f"{agenda}?veranstalter={turnen.pk}").kind == "personal"
     assert area_at(users["club_head"], f"{agenda}?veranstalter=verein").kind == "personal"
     assert area_at(users["turnen_head"], reverse("event_create", args=[turnen.pk])).department == turnen
+
+
+def test_assign_area_strict_with_more_does_not_loop(users, turnen, athletics):
+    """``strict`` mit ``more``: Die Weiterleitung führt in den Bereich aus ``more``; dort bleibt die Seite stehen statt
+    erneut weiterzuleiten."""
+    head = users["turnen_head"]
+    assign_role(head.person, RoleKind.DEPARTMENT_HEAD, athletics, by=None)
+
+    def assign(query: str) -> str | None:
+        request = RequestFactory().get(f"/x/{query}")
+        request.user = head
+        try:
+            areas.assign_area(request, None, turnen, strict=True)
+        except areas.WrongArea as moved:
+            return moved.url
+        return None
+
+    assert assign(f"?bereich={athletics.pk}") == f"/x/?bereich={turnen.pk}"
+    assert assign(f"?bereich={turnen.pk}") is None

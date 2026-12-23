@@ -25,7 +25,9 @@
       {% for value, label in role_choices %}<option value="{{ value }}"{% if value == role %} selected{% endif %}>{{ label }}</option>{% endfor %}
     </select>
   </div>
-  {% if departments %}
+  {% if department_filter %}
+  {% include "partials/department_filter_field.html" %}
+  {% elif departments %}
   <div class="fieldset">
     <label class="fieldset-legend text-sm" for="abteilung">Abteilung</label>
     <select class="select" id="abteilung" name="abteilung">
@@ -53,7 +55,8 @@
             <td><a class="link link-hover font-semibold" href="{% url 'people:detail' row.person.pk %}{{ origin }}">{{ row.person.last_name }}{% if row.person.last_name and row.person.first_name %}, {% endif %}{{ row.person.first_name }}</a>{% if row.note %} <span class="badge badge-ghost badge-sm h-auto whitespace-normal">{{ row.note }}</span>{% endif %}</td>
             <td>{{ row.person.birth_date|date:"Y"|default:"–" }}</td>
             <td>{% for label in row.roles %}<span class="badge badge-soft badge-primary badge-sm h-auto whitespace-normal mr-1 my-0.5">{{ label }}</span>{% empty %}–{% endfor %}</td>
-            {% if departments %}<td>{{ row.departments|join:", "|default:"–" }}</td>{% endif %}
+            {% if department_filter %}<td>{% for item in row.departments %}<span class="badge badge-ghost badge-sm mr-1 my-0.5">{{ item }}</span>{% empty %}<span class="badge badge-ghost badge-sm">Verein</span>{% endfor %}</td>
+            {% elif departments %}<td>{{ row.departments|join:", "|default:"–" }}</td>{% endif %}
           </tr>
         {% endfor %}
         </tbody>

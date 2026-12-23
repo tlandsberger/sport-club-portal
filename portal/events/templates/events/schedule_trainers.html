@@ -1,5 +1,5 @@
 {% extends "layouts/page.html" %}
-{% load help %}
+{% load help navigation %}
 {% block title %}Fest eingeteilt – {{ event.title }}{% endblock %}
 {% block width %}narrow{% endblock %}
 {% block back_url %}{% url 'event_detail' event.pk %}{% endblock %}
@@ -32,7 +32,7 @@
   <h2 class="card-title" id="h-einteilen">Einteilen oder Funktion ändern</h2>
   {% if not functions %}
   <div role="note" class="alert alert-soft"><i class="bi bi-info-circle" aria-hidden="true"></i>
-    <span>Für diesen Veranstalter gibt es noch keine Funktionen. {% if can_configure %}<a class="link" href="{% url 'event_functions' scope %}">Funktionen anlegen</a>{% else %}Wende dich an die Administration.{% endif %}</span>
+    <span>Für diesen Veranstalter gibt es noch keine Funktionen. {% if can_configure %}<a class="link" href="{% area_url 'event_functions' scope %}">Funktionen anlegen</a>{% else %}Wende dich an die Administration.{% endif %}</span>
   </div>
   {% elif candidates %}
   <form method="post" class="flex flex-wrap items-end gap-2">{% csrf_token %}

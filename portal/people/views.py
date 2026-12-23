@@ -186,7 +186,14 @@ def _person_list(request: HttpRequest, *, club: bool = False, department: Depart
         persons = persons.filter(pk__in=roles.values("person_id"))
     elif role in MEMBER_FILTERS:
         persons = persons.filter(pk__in=services.active_members(clubwide=role == "club_member", departments=scope))
-    if multi and request.GET.get("abteilung", "").isdigit():
+    # Im Verein: Filter „Abteilung“ mit „Verein“ (Personen ohne Abteilung) und Etikett je Zeile (Spec 5.4)
+    department_filter = areas.department_filter(request, [None, *choices]) if club and multi else None
+    if department_filter is not None:
+        if department_filter.selected == areas.CLUB_SCOPE:
+            persons = persons.exclude(pk__in=services.active_members(clubwide=False))
+        elif (selected := department_filter.department) is not None:
+            persons = persons.filter(pk__in=rights.department_persons(selected).values("pk"))
+    elif multi and request.GET.get("abteilung", "").isdigit():
         selected = choices.filter(pk=request.GET["abteilung"]).first()
         if selected is not None:
             persons = persons.filter(pk__in=rights.department_persons(selected).values("pk"))
@@ -213,6 +220,7 @@ def _person_list(request: HttpRequest, *, club: bool = False, department: Depart
         "role": role,
         "role_choices": [*MEMBER_FILTERS.items(), *RoleKind.choices],
         "departments": list(choices) if multi else [],
+        "department_filter": department_filter,
         "department": selected or department,
         "department_area": department,
         "can_create": manager and club_actions,

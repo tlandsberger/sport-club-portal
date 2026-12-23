@@ -181,3 +181,21 @@ def test_entry_pages_follow_their_organizer(users, turnen, athletics, events, cl
     occurrence = f.occurrence(event)
     page = client.get(reverse("occurrence_detail", args=[occurrence.pk]), {"bereich": athletics.pk})
     assert page.status_code == 200 and page.context["current_area"].department == athletics
+
+
+def test_club_filter_kept_after_sorting_and_on_trainer_page(users, turnen, client_for):
+    """Vereinsleitung ohne Amt in Turnen: Sortieren ohne JavaScript führt zurück in den Verein mit Filter; der Link
+    „Funktionen anlegen“ auf „Fest eingeteilt“ bleibt im Verein."""
+    from portal.events.models import EventFunction
+
+    first = EventFunction.objects.create(department=turnen, name="Trainer")
+    EventFunction.objects.create(department=turnen, name="Betreuer")
+    client = client_for("club_admin")
+    sort = reverse("event_function_sort", args=["verein"]) + f"?abteilung={turnen.pk}"
+    response = client.post(sort, {"down": first.pk})
+    assert response.url == reverse("event_functions", args=["verein"]) + f"?abteilung={turnen.pk}#sort-{first.pk}"
+    EventFunction.objects.all().delete()
+    event = create(turnen, mode="weekly", title="Turnstunde")
+    schedule = event.schedules.first()
+    page = client.get(reverse("schedule_trainers", args=[event.pk, schedule.pk])).content.decode()
+    assert f'href="{reverse("event_functions", args=["verein"])}?abteilung={turnen.pk}"' in page

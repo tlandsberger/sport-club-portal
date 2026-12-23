@@ -15,6 +15,7 @@
 {% endif %}{% endblock %}
 {% block page %}
 <div class="flex flex-col gap-6">
+{% include "partials/department_filter.html" %}
 <section class="card bg-base-100 shadow-sm" aria-labelledby="h-abrechnungen"><div class="card-body">
   <h2 class="card-title" id="h-abrechnungen">Abrechnungen</h2>
   {% if claims %}

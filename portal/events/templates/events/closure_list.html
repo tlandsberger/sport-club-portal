@@ -10,6 +10,7 @@
 {% block primary %}<a class="btn btn-primary" href="{% area_url 'closure_import' scope %}"><i class="bi bi-upload" aria-hidden="true"></i> Kalender importieren</a>{% endblock %}
 {% block page %}
 <div class="flex flex-col gap-6">
+  {% include "partials/department_filter.html" %}
   {% for entry in entries %}
   <section class="card bg-base-100 shadow-sm" aria-labelledby="h-eintrag-{{ entry.pk }}"><div class="card-body">
     <div class="flex items-center justify-between gap-2">

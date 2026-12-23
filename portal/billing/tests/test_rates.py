@@ -242,7 +242,10 @@ def test_menu_item_for_leaders_only(turnen, athletics, users):
     assert client_of(users["turnen_head"]).get(start).url == page(turnen)
     assert client_of(users["club_head"]).get(start).url == page(None)
     response = client_of(users["club_head"]).get(page(turnen), follow=True)
-    assert f'href="{page(None)}?abteilung={athletics.pk}"' in response.text  # Wechsler bleibt im Verein
+    # Filter „Abteilung“ im Verein statt eines Wechslers; die Abteilung ist gewählt
+    assert response.redirect_chain[-1][0] == f"{page(None)}?abteilung={turnen.pk}"
+    assert f'<option value="{turnen.pk}" selected>' in response.text
+    assert f'<option value="{athletics.pk}">' in response.text
 
 
 def test_rate_page_has_bounded_queries(turnen, users, django_assert_max_num_queries):

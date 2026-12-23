@@ -30,3 +30,9 @@ def organizer_suffix(context: template.Context, department: Department | None) -
 def area_url(context: template.Context, url_name: str, department: Department | None, *args: Any) -> str:
     """Seite ``url_name`` des Veranstalters im aktuellen Bereich (``areas.area_url``), z. B. für Zurück-Links."""
     return areas.area_url(context["request"], url_name, department, *args)
+
+
+@register.filter
+def organizer_label(department: Department | None) -> str:
+    """Etikett eines Veranstalters in Listen des Vereins: „Verein“ bzw. der Name der Abteilung."""
+    return areas.organizer_label(department)

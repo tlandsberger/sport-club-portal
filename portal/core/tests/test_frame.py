@@ -151,16 +151,15 @@ def test_no_organizer_switcher_in_headers(users, turnen, athletics, client_for):
         assert SWITCHER not in client_for("club_head").get(url).content.decode(), url
 
 
-def test_organizer_switcher_only_for_organizers_without_area(users, turnen, athletics, client_for):
-    """Übergang bis zum Filter „Abteilung“ im Verein: Abteilungen ohne eigenen Bereich (auch deaktivierte) bleiben
-    über die Seiten des Vereins erreichbar."""
+def test_club_pages_filter_instead_of_switcher(users, turnen, athletics, client_for):
+    """Der Wechsler für Abteilungen ohne eigenen Bereich ist durch den Filter „Abteilung“ im Verein ersetzt; er bietet
+    alle Abteilungen, auch die mit eigenem Amt."""
     assign_role(users["club_head"].person, RoleKind.DEPARTMENT_HEAD, turnen, by=None)
     for url in scoped_pages("verein"):
         html = client_for("club_head").get(url).content.decode()
-        chooser = html.split(SWITCHER, 1)[1].split("</nav>", 1)[0]
-        # Links bleiben im Verein (Filter), keine Umwege über die Abteilungsadresse
-        assert f'href="{url}?abteilung={athletics.pk}"' in chooser and f'href="{url}"' in chooser, url
-        assert f"?abteilung={turnen.pk}" not in chooser
+        assert SWITCHER not in html, url
+        chooser = html.split('name="abteilung"', 1)[1].split("</select>", 1)[0]
+        assert f'value="{athletics.pk}"' in chooser and f'value="{turnen.pk}"' in chooser, url
 
 
 def test_department_pages_reachable_from_claims_and_records(users, turnen, client_for):

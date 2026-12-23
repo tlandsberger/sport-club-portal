@@ -4,10 +4,11 @@ und das Menü je Bereich (Spec 5.3, 5.4).
 Der Bereich einer Seite ergibt sich aus der Adresse: aus dem Veranstalter-Segment ``scope`` (``verein`` oder die ID
 einer aktiven Abteilung), sonst aus einer kleinen Zuordnung von URL-Namen, sonst aus der Herkunft (``?bereich=``) bzw.
 dem Veranstalter des Eintrags (``assign_area``). Seiten mit Segment nutzen ``area_scoped`` (Vereinsleitung ohne Amt in
-der Abteilung → Verein mit Filter). Die Menüpunkte steuern die Fach-Apps über
-``register_menu`` bei (in ``AppConfig.ready``) und prüfen ihre Rechte dort bezogen auf den Veranstalter des Bereichs,
-über die einmal geladenen Ämter (``people.rights.offices``) nach denselben Regeln wie ihre Rechte-Funktionen (Test
-``test_menu_matches_app_rights``); ``core`` kennt nur ``people.rights`` und ``club``.
+der Abteilung → Verein mit Filter); Seiten des Vereins zeigen den Filter „Abteilung“ (``department_filter``). Die
+Menüpunkte steuern die Fach-Apps über ``register_menu`` bei (in ``AppConfig.ready``) und prüfen ihre Rechte dort
+bezogen auf den Veranstalter des Bereichs, über die einmal geladenen Ämter (``people.rights.offices``) nach denselben
+Regeln wie ihre Rechte-Funktionen (Test ``test_menu_matches_app_rights``); ``core`` kennt nur ``people.rights`` und
+``club``.
 """
 
 from __future__ import annotations
@@ -172,7 +173,8 @@ def assign_area(request: HttpRequest, department: Department | None, *more: Depa
     if chosen is not None:
         request._portal_current_area = available[chosen]  # type: ignore[attr-defined]
     origin = request.GET.get(ORIGIN_PARAM, "")
-    if strict and request.method in ("GET", "HEAD") and origin in available and origin not in keys[:2]:
+    # Die Herkunft ``chosen`` (auch aus ``more``) ist schon das Ziel der Weiterleitung, sonst liefe sie im Kreis.
+    if strict and request.method in ("GET", "HEAD") and origin in available and origin not in (*keys[:2], chosen):
         query = request.GET.copy()
         if chosen is None:
             del query[ORIGIN_PARAM]
@@ -283,8 +285,9 @@ def area_scoped(view: Any = None, *, substitute: bool = True) -> Any:
     """Für Views mit Segment ``scope``: Vereinsleitung ohne Amt in der Abteilung landet vor der View auf derselben Seite
     im Verein mit Filter (``require_area``); dort prüft die View mit demselben Segment dieselben Rechte (403/404 also
     eine Weiterleitung später). ``substitute``: Auf Seiten des Vereins zeigt die View mit Filter ``abteilung`` die
-    Daten dieser Abteilung (sie bekommt deren Segment, der Bereich bleibt der Verein) – bis der Verein alle Abteilungen
-    zusammen zeigt; Links und Weiterleitungen baut sie mit ``area_url``. Ohne ``substitute`` wertet die View den Filter
+    Daten dieser Abteilung (sie bekommt deren Segment, der Bereich bleibt der Verein; für Seiten, die je Veranstalter
+    arbeiten, mit ``department_filter(..., current=scope)``); Links und Weiterleitungen baut sie mit ``area_url``.
+    Ohne ``substitute`` (Listen mit Verein und allen Abteilungen) wertet die View den Filter
     selbst aus."""
 
     def decorate(func: Any) -> Any:
@@ -418,14 +421,66 @@ def switcher(request: HttpRequest) -> list[Choice]:
     return choices
 
 
-def organizers_without_area(
-    request: HttpRequest, organizers: list[tuple[Department | None, str]]
-) -> list[tuple[Department | None, str]]:
-    """Wechsler im Seitenkopf für Veranstalter, die der Umschalter nicht erreicht (Abteilungen ohne eigenes Amt, auch
-    deaktivierte), bis der Verein dafür den Filter „Abteilung“ hat. ``organizers``: (Veranstalter, Segment) wie auf der
-    Seite erlaubt. Ergebnis mit dem Verein davor; leer im Abteilungsbereich und wenn alle einen Bereich haben."""
-    if current_area(request).kind == "department":
-        return []
-    own = {area.scope for area in request_areas(request) if area.kind == "department"}
-    rest = [(department, scope) for department, scope in organizers if scope not in own]
-    return rest if len(organizers) > 1 and any(scope != CLUB_SCOPE for _, scope in rest) else []
+# Filter „Abteilung“ im Verein (Spec 5.4)
+
+FILTER_PARAM = "abteilung"
+CLUB_LABEL = "Verein"
+
+
+def organizer_label(department: Department | None) -> str:
+    """Etikett eines Veranstalters in Listen des Vereins: „Verein“ bzw. der Name der Abteilung."""
+    return CLUB_LABEL if department is None else department.name
+
+
+@dataclass(frozen=True)
+class FilterChoice:
+    value: str  # „“ (alle), ``verein`` oder die ID der Abteilung
+    label: str
+    selected: bool
+
+
+@dataclass(frozen=True)
+class DepartmentFilter:
+    """Filter „Abteilung“ einer Seite des Vereins: ``choices`` für die Auswahl (leer, wenn es nichts zu wählen gibt),
+    ``shown`` die Veranstalter, deren Einträge die Seite zeigt (``None`` für den Verein)."""
+
+    choices: tuple[FilterChoice, ...]
+    selected: str
+    shown: tuple[Department | None, ...]
+
+    @property
+    def department(self) -> Department | None:
+        """Die gewählte Abteilung; ``None`` bei „Alle“ und „Verein“."""
+        return self.shown[0] if self.selected not in ("", CLUB_SCOPE) and self.shown else None
+
+
+def department_filter(
+    request: HttpRequest, organizers: Iterable[Department | None], *, current: str | None = None
+) -> DepartmentFilter | None:
+    """Filter „Abteilung“ für Seiten im Bereich „Verein“; ``None`` in anderen Bereichen. ``organizers``: Veranstalter,
+    auf die der Benutzer auf der Seite ein Recht hat (Verein als ``None``; deaktivierte Abteilungen nur, wo die Seite
+    sie zeigt – sie heißen „(deaktiviert)“).
+
+    Listen (ohne ``current``) zeigen standardmäßig alle Veranstalter und lesen den Parameter ``abteilung``
+    (``verein`` für nur den Verein; ``veranstalter`` alter Adressen gilt auch); Unbekanntes zeigt alle. Seiten je
+    Veranstalter geben mit ``current`` das Segment des gezeigten Veranstalters an (``area_scoped`` setzt es aus dem
+    Filter) und bieten kein „Alle“."""
+    if current_area(request).kind != "club":
+        return None
+    available = list(organizers)
+    keyed = {CLUB_SCOPE if item is None else str(item.pk): item for item in available}
+    if current is None:
+        wanted = request.GET.get(FILTER_PARAM, "") or request.GET.get("veranstalter", "")
+        selected = wanted if wanted in keyed else ""
+        shown = tuple(available) if not selected else (keyed[selected],)
+    else:
+        selected = current
+        shown = (keyed[current],) if current in keyed else ()
+    choices: list[FilterChoice] = []
+    if len(available) > 1:
+        if current is None:
+            choices.append(FilterChoice("", "Alle", not selected))
+        for key, item in keyed.items():
+            label = organizer_label(item) + (" (deaktiviert)" if item is not None and not item.is_active else "")
+            choices.append(FilterChoice(key, label, key == selected))
+    return DepartmentFilter(tuple(choices), selected, shown)

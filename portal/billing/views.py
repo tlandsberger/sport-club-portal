@@ -4,7 +4,9 @@ Abrechnung (Spec 5.3, 5.5). Rechte über ``rights``,
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import date
+from typing import Any
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -54,6 +56,15 @@ def rates_start(request: HttpRequest) -> HttpResponse:
     return redirect("billing_rates", areas.first_scope(request, available))
 
 
+def _organizer_filter(
+    request: HttpRequest, scope: str, available: Callable[[Any], list[Department | None]]
+) -> areas.DepartmentFilter | None:
+    """Filter „Abteilung“ für Seiten je Veranstalter im Verein (``available(user)``: Veranstalter mit Recht)."""
+    if areas.current_area(request).kind != "club":
+        return None
+    return areas.department_filter(request, available(request.user), current=scope)
+
+
 @login_required
 @areas.area_scoped
 def rates_page(request: HttpRequest, scope: str) -> HttpResponse:
@@ -82,7 +93,6 @@ def rates_page(request: HttpRequest, scope: str) -> HttpResponse:
         selected = _int(request.GET.get("person", ""))
         form = RateForm(initial={"person": selected}, persons=editable, functions=functions)
     confirm = _int(request.GET.get("loeschen", ""))
-    available = rights.rate_organizers(request.user)
     return render(
         request,
         "billing/rates.html",
@@ -95,9 +105,7 @@ def rates_page(request: HttpRequest, scope: str) -> HttpResponse:
             "has_functions": bool(functions),
             "can_add": bool(editable and functions),
             "confirm": confirm,
-            "organizers": areas.organizers_without_area(
-                request, [(item, organizers.scope_of(item)) for item in available]
-            ),
+            "department_filter": _organizer_filter(request, scope, rights.rate_organizers),
         },
     )
 
@@ -242,23 +250,28 @@ def claims_start(request: HttpRequest) -> HttpResponse:
 
 
 @login_required
-@areas.area_scoped
+@areas.area_scoped(substitute=False)
 def claims_page(request: HttpRequest, scope: str) -> HttpResponse:
-    """„Abrechnungen“ eines Veranstalters: Monate mit Zahl eingereicht, freigegeben, zurückgegeben und offen."""
+    """„Abrechnungen“: Monate mit Zahl eingereicht, freigegeben, zurückgegeben und offen – in einer Abteilung ihre, im
+    Verein die des Vereins und aller Abteilungen, deren Abrechnungen der Benutzer prüft, mit Filter „Abteilung“ und
+    Etikett je Zeile (Spec 5.4)."""
     department = _review_organizer(request, scope)
-    available = rights.review_organizers(request.user)
+    department_filter = None
+    if scope == organizers.CLUB_SCOPE:
+        department_filter = areas.department_filter(request, rights.review_organizers(request.user))
+    shown = list(department_filter.shown) if department_filter is not None else [department]
+    # Stundensätze für den gewählten Veranstalter, sonst den Verein; es gibt sie nur für ihn und aktive Abteilungen
+    target = department_filter.department if department_filter is not None else department
     return render(
         request,
         "billing/claims.html",
         {
-            "department": department,
+            "department": target,
             "scope": scope,
-            "months": services.organizer_months(department),
-            # Sätze gibt es nur für den Verein und aktive Abteilungen
-            "rates_link": department is None or department.is_active,
-            "organizers": areas.organizers_without_area(
-                request, [(item, organizers.scope_of(item)) for item in available]
-            ),
+            "months": [(item, organizers.scope_of(item), row) for item, row in services.organizers_months(shown)],
+            "department_filter": department_filter,
+            "target": target,
+            "rates_link": target is None or target.is_active,
         },
     )
 
@@ -289,6 +302,7 @@ def review_page(request: HttpRequest, scope: str, month: str) -> HttpResponse:
             "has_approved": any(claim.status == ClaimStatus.APPROVED for claim in claims),
             "all_organizers": people_rights.is_club_head(request.user),
             "url": request.get_full_path(),
+            "department_filter": _organizer_filter(request, scope, rights.review_organizers),
         },
     )
 
