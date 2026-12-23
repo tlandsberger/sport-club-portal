@@ -34,6 +34,9 @@
     </select>
   </div>
   {% endif %}
+  {% for item in extra_filters %}
+  <label class="label mb-3 gap-2 text-base-content"><input class="checkbox checkbox-sm" type="checkbox" name="{{ item.key }}" value="1"{% if item.active %} checked{% endif %}> {{ item.label }}</label>
+  {% endfor %}
   <button class="btn mb-1" type="submit">Anzeigen</button>
 </form>
 
@@ -47,9 +50,9 @@
         <tbody>
         {% for row in rows %}
           <tr>
-            <td><a class="link link-hover font-semibold" href="{% url 'people:detail' row.person.pk %}">{{ row.person.last_name }}{% if row.person.last_name and row.person.first_name %}, {% endif %}{{ row.person.first_name }}</a></td>
+            <td><a class="link link-hover font-semibold" href="{% url 'people:detail' row.person.pk %}">{{ row.person.last_name }}{% if row.person.last_name and row.person.first_name %}, {% endif %}{{ row.person.first_name }}</a>{% if row.note %} <span class="badge badge-ghost badge-sm h-auto whitespace-normal">{{ row.note }}</span>{% endif %}</td>
             <td>{{ row.person.birth_date|date:"Y"|default:"–" }}</td>
-            <td>{% for label in row.roles %}<span class="badge badge-soft badge-primary badge-sm mr-1">{{ label }}</span>{% empty %}–{% endfor %}</td>
+            <td>{% for label in row.roles %}<span class="badge badge-soft badge-primary badge-sm h-auto whitespace-normal mr-1 my-0.5">{{ label }}</span>{% empty %}–{% endfor %}</td>
             {% if departments %}<td>{{ row.departments|join:", "|default:"–" }}</td>{% endif %}
           </tr>
         {% endfor %}

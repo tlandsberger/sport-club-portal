@@ -1,0 +1,48 @@
+{% extends "layouts/page.html" %}
+{% comment %}Bestätigungsseite „Person löschen“: was verschwindet, Warnungen vor Aktivem, Sperre statt Knopf.{% endcomment %}
+{% block title %}Person löschen{% endblock %}
+{% block width %}narrow{% endblock %}
+{% block back_url %}{% url 'people:detail' person.pk %}{% endblock %}
+{% block back_label %}{{ person.display_name|default:"Person" }}{% endblock %}
+{% block heading %}{{ person.display_name|default:"Person" }} löschen{% endblock %}
+{% block intro %}{% if not blocked %}Die Person wird mit allem, was an ihr hängt, sofort gelöscht. Das lässt sich nicht rückgängig machen.{% endif %}{% endblock %}
+{% block page %}
+<div class="flex flex-col gap-6">
+{% if blocked %}
+<div role="alert" class="alert alert-soft alert-error"><i class="bi bi-exclamation-triangle text-lg" aria-hidden="true"></i><span>{{ blocked }}</span></div>
+{% elif preview.active_membership or preview.roles or preview.schedules or preview.represented %}
+<div role="alert" class="alert alert-soft alert-error"><i class="bi bi-exclamation-triangle text-lg" aria-hidden="true"></i>
+  <div class="flex flex-col gap-2">
+    <p class="font-semibold">{{ person.display_name }} ist noch aktiv.</p>
+    {% if preview.active_membership %}<p>Die Person ist Mitglied im Verein oder in einer Abteilung.</p>{% endif %}
+    {% if preview.roles %}<div><p>Rollen:</p><ul class="list-disc ps-5">{% for label in preview.roles %}<li>{{ label }}</li>{% endfor %}</ul></div>{% endif %}
+    {% if preview.schedules %}<div><p>Fest eingeteilt in den Zeitplänen:</p><ul class="list-disc ps-5">{% for label in preview.schedules %}<li>{{ label }}</li>{% endfor %}</ul></div>{% endif %}
+    {% if preview.represented %}<div><p>Vertreter von (die Personen bleiben, verlieren aber diesen Vertreter):</p><ul class="list-disc ps-5">{% for name in preview.represented %}<li>{{ name }}</li>{% endfor %}</ul></div>{% endif %}
+  </div>
+</div>
+{% endif %}
+
+<section class="card bg-base-100 shadow-sm" aria-labelledby="h-verschwindet"><div class="card-body">
+  <h2 class="card-title" id="h-verschwindet">Das wird gelöscht</h2>
+  <ul class="list">
+    <li class="list-row px-0"><div class="list-col-grow">Stammdaten der Person</div></li>
+    {% if preview.has_user %}<li class="list-row px-0"><div class="list-col-grow">Benutzer mit Anmeldung, Passkeys und Geräten</div></li>{% endif %}
+    {% for label, count in preview.counts.items %}{% if count %}<li class="list-row px-0"><div class="list-col-grow">{{ label }}</div><div>{{ count }}</div></li>{% endif %}{% endfor %}
+  </ul>
+  <p class="text-sm text-base-content/70">Wer danach keinen Grund für die Speicherung mehr hat (z. B. ein Vertreter), wird zur Löschung vorgemerkt.</p>
+</div></section>
+
+{% if not blocked %}
+<div class="card bg-base-100 shadow-sm"><div class="card-body">
+  <form method="post" class="flex flex-col gap-4">{% csrf_token %}
+    {% if error %}<div role="alert" class="alert alert-soft alert-error"><i class="bi bi-exclamation-triangle text-lg" aria-hidden="true"></i><span>{{ error }}</span></div>{% endif %}
+    <label class="label gap-3 whitespace-normal text-base text-base-content"><input class="checkbox" type="checkbox" name="understood" value="1" required> Ich habe verstanden, dass das nicht rückgängig zu machen ist.</label>
+    <div class="flex flex-wrap gap-2"><button type="submit" class="btn btn-error"><i class="bi bi-trash" aria-hidden="true"></i> Person löschen</button>
+      <a class="btn" href="{% url 'people:detail' person.pk %}">Abbrechen</a></div>
+  </form>
+</div></div>
+{% else %}
+<div><a class="btn" href="{% url 'people:detail' person.pk %}">Zurück zur Person</a></div>
+{% endif %}
+</div>
+{% endblock %}

@@ -7,9 +7,7 @@ from django.forms import ModelForm
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.urls import reverse
 
-from portal.core import audit
 from portal.core.admin import PortalAdmin
-from portal.core.models import Area
 
 from . import services
 from .models import (
@@ -48,62 +46,27 @@ def last_admins_message() -> str:
     return str(_accounts().LAST_ADMINS_MESSAGE)
 
 
+DELETE_HINT = "Personen löschst du im Portal über „Person löschen“."
+
+
 @admin.register(Person)
 class PersonAdmin(PortalAdmin):
-    """Löschen nimmt die Einträge im Änderungsprotokoll über die Person und ihren Benutzer mit. Der letzte aktive
-    Vereinsadministrator lässt sich nicht löschen (auch nicht in der Sammelaktion)."""
+    """Personen löschst du im Portal über „Person löschen“: Nur dort laufen Rechte, Löschsperren, Warteliste,
+    Protokoll und Mail (``privacy.deletion.delete_person``). Die technische Verwaltung löscht keine Personen, auch
+    nicht in der Sammelaktion."""
 
     list_display = ("last_name", "first_name", "birth_date", "city")
     search_fields = ("first_name", "last_name", "email")
 
-    # Ersetzt Djangos Sammellöschen (gleicher Name, die Bestätigungsseite schickt ``action=delete_selected``).
-    actions = ["delete_selected"]
-
-    @admin.action(permissions=["delete"], description=django_delete_selected.short_description)  # type: ignore[attr-defined]
-    def delete_selected(self, request: HttpRequest, queryset: Any) -> Any:
-        """Sammellöschen von Django, aber nie alle verbleibenden Vereinsadministratoren auf einmal."""
-        if removes_last_admins(set(queryset.values_list("pk", flat=True))):
-            self.message_user(request, last_admins_message(), messages.ERROR)
-            return None
-        return django_delete_selected(self, request, queryset)
-
-    def delete_queryset(self, request: HttpRequest, queryset: Any) -> None:
-        # Sicherheitsnetz, falls die Prüfung der Aktion umgangen wird: Transaktion zurückrollen, Meldung statt
-        # Fehler 500
-        try:
-            super().delete_queryset(request, queryset)
-        except PermissionError as error:
-            self.message_user(request, str(error), messages.ERROR)
-
     def has_delete_permission(self, request: HttpRequest, obj: Any = None) -> bool:
-        if obj is not None and is_last_admin(obj):
-            return False
-        return super().has_delete_permission(request, obj)
+        return False
 
-    def delete_view(self, request: HttpRequest, object_id: str, extra_context: Any = None) -> HttpResponse:
-        person = Person.objects.filter(pk=object_id).first() if str(object_id).isdigit() else None
-        if person is not None and is_last_admin(person):
-            self.message_user(request, last_admin_message(person), messages.ERROR)
-            return HttpResponseRedirect(reverse("admin:people_person_change", args=[person.pk]))
-        try:
-            return super().delete_view(request, object_id, extra_context)
-        except PermissionError as error:
-            self.message_user(request, str(error), messages.ERROR)
-            return HttpResponseRedirect(reverse("admin:people_person_change", args=[object_id]))
-
-    def remove(self, request: HttpRequest, obj: Any) -> None:
-        # Aufrufer (delete_model, delete_queryset) laufen in einer Transaktion.
-        from portal.accounts.services import user_of
-
-        if is_last_admin(obj):
-            raise PermissionError(last_admin_message(obj))
-        name, person_id = str(obj), obj.pk
-        user = user_of(obj)
-        audit.forget_person(person_id)
-        if user is not None:
-            audit.forget_user(user.pk)
-        obj.delete()
-        audit.log(Area.ADMIN, "admin_delete", f"Person „{name}“ gelöscht", actor=request.user, person_id=person_id)
+    def get_fieldsets(self, request: HttpRequest, obj: Any = None) -> Any:
+        fieldsets = super().get_fieldsets(request, obj)
+        if obj is None:
+            return fieldsets
+        (name, options), *rest = fieldsets
+        return [(name, {**options, "description": DELETE_HINT}), *rest]
 
 
 @admin.register(ClubMembership)

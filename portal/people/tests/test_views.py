@@ -721,3 +721,40 @@ def test_field_values_refused_for_own_person_and_former_members(client_for, user
     membership = DepartmentMembership.objects.get(person=trainer, department=turnen)
     leave_department(membership, timezone.localdate() - timedelta(days=1), by=None)
     assert client_for("club_admin").get(url).status_code == 403
+
+
+def test_person_hooks_from_other_apps(client_for, child):
+    """Hinweise, Aktionen und Filter anderer Apps hängen über ``services`` an Liste und Personenseite an."""
+    from portal.people import services
+
+    saved = services.snapshot_person_hooks()
+    try:
+        services.restore_person_hooks(([], [], {}))
+        services.register_person_notes(
+            lambda ids, detail, user: {child.pk: ["Lang" if detail else "Kurz", "Zweiter" if user else "Ohne"]}
+        )
+        services.register_person_actions(
+            lambda request, person: [
+                services.PersonAction("Sonderaktion", "/sonder/"),
+                services.PersonAction("Weg damit", "/weg/", icon="bi-trash", danger=True),
+            ]
+        )
+        services.register_person_filter("nur_kim", "Nur Kim", lambda persons: persons.filter(pk=child.pk))
+        services.register_person_filter("niemand", "Niemand", lambda persons: persons.none())
+        assert services.person_notes([child.pk, 999]) == {child.pk: ["Kurz", "Ohne"]}
+
+        c = client_for("club_admin")
+        listing = c.get(reverse("people:list")).text
+        assert ">Kurz</span>" in listing and "Zweiter" not in listing
+        assert 'name="nur_kim"' in listing and 'name="niemand"' not in listing
+        filtered = c.get(reverse("people:list"), {"nur_kim": "1"}).text
+        assert child.last_name in filtered and "Lea" not in filtered
+        detail = c.get(reverse("people:detail", args=[child.pk])).text
+        assert "Lang" in detail and "Zweiter" in detail
+        assert '<li><a href="/sonder/">Sonderaktion</a></li>' in detail
+        assert (
+            '<li><a href="/weg/" class="text-error"><i class="bi bi-trash" aria-hidden="true"></i> Weg damit</a></li>'
+            in detail
+        )
+    finally:
+        services.restore_person_hooks(saved)

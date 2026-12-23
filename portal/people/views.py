@@ -97,6 +97,16 @@ def _form_page(request: HttpRequest, template: str, person: Person | None, form:
 def person_list(request: HttpRequest) -> HttpResponse:
     _require(rights.person_of(request.user) is not None)
     persons: QuerySet[Person] = rights.visible_persons(request.user)
+    # Angemeldete Filter (z. B. „Löschung vorgemerkt“) nur, wenn sie bei den sichtbaren Personen etwas finden
+    extra_filters: list[dict[str, Any]] = []
+    visible = persons
+    for key, label, func in services.person_filters():
+        if not func(visible).exists():
+            continue
+        active = request.GET.get(key) == "1"
+        extra_filters.append({"key": key, "label": label, "active": active})
+        if active:
+            persons = func(persons)
     query = request.GET.get("q", "").strip()
     role = request.GET.get("rolle", "")
     multi = is_multi_department()
@@ -130,9 +140,13 @@ def person_list(request: HttpRequest) -> HttpResponse:
     shown = Person.objects.filter(pk__in=[p.pk for p in page.object_list]).order_by("last_name", "first_name", "pk")
     shown = shown.prefetch_related("role_assignments__department", "department_memberships__department")
     managed = manager or bool(scope)
+    # Eigene und vertretene Personen mit allen Abteilungen, wie auf ihrer Detailseite
+    rows = services.person_rows(shown, departments=scope, unrestricted=rights.fully_visible_ids(request.user))
+    notes = services.person_notes([row["person"].pk for row in rows], user=request.user)
+    for row in rows:
+        row["note"] = (notes.get(row["person"].pk) or [""])[0]
     context = {
-        # Eigene und vertretene Personen mit allen Abteilungen, wie auf ihrer Detailseite
-        "rows": services.person_rows(shown, departments=scope, unrestricted=rights.fully_visible_ids(request.user)),
+        "rows": rows,
         "page": page,
         "total": page.paginator.count,
         "query": query,
@@ -144,6 +158,7 @@ def person_list(request: HttpRequest) -> HttpResponse:
         "manages_departments": managed,
         "configurable": rights.administered_departments(request.user),
         "can_import": rights.can_manage_memberships(request.user),
+        "extra_filters": extra_filters,
     }
     return render(request, "people/person_list.html", context)
 
@@ -364,6 +379,8 @@ def person_detail(request: HttpRequest, pk: int) -> HttpResponse:
         "target_set_up": target_user is not None and accounts.is_set_up(target_user),
         "invitation": accounts.open_invitation(person) if (manager or can_manage_access) else None,
         "changes": audit.entries(person_id=person.pk)[:10] if manager else None,
+        "notes": services.person_notes([person.pk], detail=True, user=user).get(person.pk, []),
+        "person_actions": services.person_actions(request, person),
     }
     if can_manage_access and target_user is not None:
         context.update(

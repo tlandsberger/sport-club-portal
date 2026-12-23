@@ -12,8 +12,12 @@ class PrivacyConfig(AppConfig):
 
     def ready(self) -> None:
         from portal.core import scheduler
+        from portal.people import services as people
 
-        from . import holds, jobs
+        from . import display, holds, jobs
 
         holds.register_hold(holds.billing_holds)
         scheduler.register_daily(jobs.daily)
+        people.register_person_notes(display.notes)
+        people.register_person_actions(display.actions)
+        people.register_person_filter(display.FILTER_KEY, display.FILTER_LABEL, display.scheduled)

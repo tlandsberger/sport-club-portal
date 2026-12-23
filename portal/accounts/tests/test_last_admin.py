@@ -196,20 +196,6 @@ def test_user_delete_race_shows_message(client, tech, monkeypatch) -> None:
     assert "letzte aktive Vereinsadministrator" in response.content.decode()
 
 
-def test_person_delete_race_shows_message(client, tech, monkeypatch) -> None:
-    from portal.people import admin as people_admin
-
-    # Vorprüfungen: ``delete_view``, ``has_delete_permission`` und die Liste der mitgelöschten Objekte
-    check, calls = _first_check_passes(people_admin.is_last_admin, passes=3)
-    monkeypatch.setattr(people_admin, "is_last_admin", check)
-    response = client.post(reverse("admin:people_person_delete", args=[tech.person_id]), {"post": "yes"}, follow=True)
-    assert response.status_code == 200
-    assert calls[:3] == [False, False, False] and True in calls[3:]
-    assert response.redirect_chain[-1][0] == reverse("admin:people_person_change", args=[tech.person_id])
-    assert Person.objects.filter(pk=tech.person_id).exists()
-    assert "letzte aktive Vereinsadministrator" in response.content.decode()
-
-
 def test_role_delete_race_shows_message(client, tech, monkeypatch) -> None:
     from django.contrib import admin
 

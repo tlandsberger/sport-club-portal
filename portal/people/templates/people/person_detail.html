@@ -11,9 +11,13 @@
 {% if can_add_role %}<li><a href="{% url 'people:role_add' person.pk %}"><i class="bi bi-person-gear" aria-hidden="true"></i> Rolle vergeben</a></li>{% endif %}
 {% if can_link %}<li><a href="{% url 'people:representation_add' person.pk %}"><i class="bi bi-people" aria-hidden="true"></i> Vertreter zuordnen</a></li>{% endif %}
 {% if can_edit and can_invite %}<li><a href="{% url 'people:invite' person.pk %}"><i class="bi bi-envelope" aria-hidden="true"></i> Einladen</a></li>{% endif %}
+{% for action in person_actions %}<li><a href="{{ action.url }}"{% if action.danger %} class="text-error"{% endif %}>{% if action.icon %}<i class="bi {{ action.icon }}" aria-hidden="true"></i> {% endif %}{{ action.label }}</a></li>{% endfor %}
 {% endblock %}
 {% block page %}
 <div class="flex flex-col gap-6">
+{% if notes %}
+<div role="status" class="alert alert-soft"><i class="bi bi-info-circle" aria-hidden="true"></i><div>{% for note in notes %}<p{% if forloop.first %} class="font-semibold"{% endif %}>{{ note }}</p>{% endfor %}</div></div>
+{% endif %}
 <section class="card bg-base-100 shadow-sm" aria-labelledby="h-daten"><div class="card-body">
   <h2 class="card-title" id="h-daten">Daten</h2>
   <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">

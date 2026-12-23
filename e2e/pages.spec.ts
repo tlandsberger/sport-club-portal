@@ -45,6 +45,7 @@ async function adminPages(page: Page): Promise<Entry[]> {
     { path: `${person}rollen/neu/`, heading: "Rolle vergeben" },
     { path: `${person}vertreter/neu/`, heading: "Vertreter zuordnen" },
     { path: `${person}einladen/`, heading: `${DEMO.child.name} einladen` },
+    { path: `${person}loeschen/`, heading: `${DEMO.child.name} löschen` },
     { path: `${person}felder/${turnen}/`, heading: "Eigene Felder – Turnen" },
     { path: `/abteilungen/${turnen}/felder/`, heading: "Eigene Felder – Turnen" },
     { path: `/abteilungen/${turnen}/felder/neu/`, heading: "Feld anlegen" },
