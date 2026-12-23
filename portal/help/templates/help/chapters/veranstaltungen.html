@@ -1,8 +1,8 @@
 {% load help %}
-<p>Unter <strong>Veranstaltungen</strong> pflegst du die Veranstaltungen deiner Abteilung. Vereinsleiter und Vereinsadministratoren verwalten alle Abteilungen und den Verein. Der <strong>Veranstalter</strong> einer Veranstaltung ist eine Abteilung oder der Verein und lässt sich später nicht ändern.</p>
+<p>Unter <strong>Veranstaltungen</strong> pflegst du im Bereich einer Abteilung ihre Veranstaltungen. Im Bereich <strong>Verein</strong> stehen die des Vereins und aller Abteilungen; jede Zeile trägt <strong>Verein</strong> oder den Namen der Abteilung, und der Filter <strong>Abteilung</strong> grenzt ein. Der <strong>Veranstalter</strong> einer Veranstaltung ist eine Abteilung oder der Verein und lässt sich später nicht ändern.</p>
 
 <h2 id="vorbereiten">Arten und Funktionen</h2>
-<p>Das Portal gibt keine Arten und keine Funktionen vor. Abteilungs- und Vereinsadministratoren legen sie unter „Weitere Aktionen“ an: <strong>Arten</strong> und <strong>Funktionen</strong>, je Veranstalter.</p>
+<p>Das Portal gibt keine Arten und keine Funktionen vor. Abteilungs- und Vereinsadministratoren legen sie unter „Weitere Aktionen“ an: <strong>Arten</strong> und <strong>Funktionen</strong>, je Veranstalter. Im Verein gelten diese Seiten und <strong>Ferien und Feiertage</strong> für den Verein, bis du mit dem Filter <strong>Abteilung</strong> eine Abteilung wählst.</p>
 <ul>
   <li><strong>Arten</strong> sind optional. Ohne Arten gibt es das Feld <strong>Art</strong> nicht.</li>
   <li><strong>Funktionen</strong> sind die Aufgaben der Übungsleiter. Ohne Funktion lässt sich niemand einteilen. Je Funktion legst du fest, für welche Arten sie gilt (<strong>Veranstaltungsarten</strong>) und ob sie <strong>Abrechnungsrelevant</strong> ist. Abrechnungsrelevante Funktionen übernimmt nur, wer einen Stundensatz hat, siehe <a href="{% url 'help_chapter' 'abrechnung' %}#saetze">Abrechnung</a>. Eine Funktion mit Sätzen lässt sich nicht löschen, nur deaktivieren.</li>
@@ -11,13 +11,13 @@
 </ul>
 
 <h2 id="anlegen">Veranstaltung anlegen</h2>
-<p><strong>Veranstaltung anlegen</strong> fragt den Veranstalter (wenn du mehrere verwaltest), <strong>Name</strong>, <strong>Art</strong>, <strong>Ort</strong>, <strong>Link zum Ort</strong>, <strong>Beschreibung</strong>, <strong>Höchstzahl</strong>, <strong>Übungsleiter zählen zur Höchstzahl</strong>, <strong>Zielgruppen gelten als</strong> und <strong>Gäste willkommen</strong>. Bei <strong>Termine</strong> wählst du:</p>
+<p><strong>Veranstaltung anlegen</strong> fragt im Bereich <strong>Verein</strong> nach dem <strong>Veranstalter</strong> (vorgewählt ist der Verein oder die gefilterte Abteilung). Im Bereich einer Abteilung entsteht die Veranstaltung für sie. Dann fragt das Formular <strong>Name</strong>, <strong>Art</strong>, <strong>Ort</strong>, <strong>Link zum Ort</strong>, <strong>Beschreibung</strong>, <strong>Höchstzahl</strong>, <strong>Übungsleiter zählen zur Höchstzahl</strong>, <strong>Zielgruppen gelten als</strong> und <strong>Gäste willkommen</strong>. Bei <strong>Termine</strong> wählst du:</p>
 <ul>
   <li><strong>Einmalig:</strong> ein <strong>Datum</strong> mit <strong>Von</strong> und <strong>Bis</strong>.</li>
   <li><strong>Wiederkehrend:</strong> <strong>Wochentage</strong>, Uhrzeit, <strong>Rhythmus</strong> und <strong>Gültig ab</strong>. Je Wochentag entsteht ein Zeitplan.</li>
   <li><strong>Später anlegen:</strong> Die Termine kommen danach.</li>
 </ul>
-<p>Mit <strong>Anmeldung öffnet (Stunden vorher)</strong> und <strong>Anmeldung schließt (Stunden vorher)</strong> legst du den Anmeldezeitraum fest. Verwaltest du nur einen Veranstalter, kannst du gleich bis zu drei <strong>Fest eingeteilte Übungsleiter</strong> wählen. Sonst trägst du sie danach am Zeitplan oder am Termin ein.</p>
+<p>Mit <strong>Anmeldung öffnet (Stunden vorher)</strong> und <strong>Anmeldung schließt (Stunden vorher)</strong> legst du den Anmeldezeitraum fest. Steht nur ein Veranstalter zur Wahl, kannst du gleich bis zu drei <strong>Fest eingeteilte Übungsleiter</strong> wählen. Sonst trägst du sie danach am Zeitplan oder am Termin ein.</p>
 <p>Termine entstehen höchstens 12 Monate im Voraus.</p>
 {% screenshot 'veranstaltung' 'Die Seite einer Veranstaltung mit Daten, Zielgruppen, Zeitplänen und Terminen.' %}
 
@@ -67,7 +67,7 @@
 <h3 id="anmeldelink">Anmeldelink</h3>
 <p>Auf der Seite der Veranstaltung steht der Kasten <strong>Anmeldelink für Gäste</strong>. <strong>Kopieren</strong> übernimmt den Link. Gib ihn nur gezielt weiter.</p>
 {% screenshot 'anmeldelink' 'Die Seite einer Veranstaltung mit dem Kasten „Anmeldelink für Gäste“.' %}
-<p>Der Link lässt sich nur nutzen, wenn <strong>Gäste willkommen</strong> eingeschaltet ist, die Abteilung aktiv ist und der Verein unter <strong>Verein</strong> einen Datenschutzhinweis für Gäste hinterlegt hat. Fehlt der Datenschutzhinweis, nennt der Kasten das. Ohne <strong>Gäste willkommen</strong> und bei deaktivierter Abteilung fehlt der Kasten. <strong>Neuen Link erzeugen</strong> macht den bisherigen Link ungültig. Gast-Seiten bleiben gültig.</p>
+<p>Der Link lässt sich nur nutzen, wenn <strong>Gäste willkommen</strong> eingeschaltet ist, die Abteilung aktiv ist und der Verein im Bereich <strong>Verein</strong> unter <strong>Einstellungen</strong> einen Datenschutzhinweis für Gäste hinterlegt hat. Fehlt der Datenschutzhinweis, nennt der Kasten das. Ohne <strong>Gäste willkommen</strong> und bei deaktivierter Abteilung fehlt der Kasten. <strong>Neuen Link erzeugen</strong> macht den bisherigen Link ungültig. Gast-Seiten bleiben gültig.</p>
 <p>So meldet sich ein Gast an:</p>
 <ol>
   <li>Auf <strong>Als Gast anmelden</strong> wählt er die Termine mit offener Anmeldung, gibt seine Daten ein und stimmt dem Datenschutzhinweis zu.</li>

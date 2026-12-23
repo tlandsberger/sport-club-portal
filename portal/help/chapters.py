@@ -57,7 +57,7 @@ class Chapter:
         return f"help/chapters/{self.slug}.html"
 
 
-GROUPS = ("Für alle", "Verwaltung")
+GROUPS = ("Für alle", "Abteilung und Verein")
 
 CHAPTERS = (
     Chapter(
@@ -142,10 +142,28 @@ CHAPTERS = (
         _signed_in,
     ),
     Chapter(
+        "fuer-abteilungen",
+        "Für Abteilungen",
+        "bi-people",
+        "Abteilung und Verein",
+        "Der Bereich deiner Abteilung: was wo im Menü steht.",
+        "Abteilungsleiter, Abteilungsadministratoren, Vereinsleiter und Vereinsadministratoren",
+        _manages_people,
+    ),
+    Chapter(
+        "fuer-den-verein",
+        "Für den Verein",
+        "bi-building",
+        "Abteilung und Verein",
+        "Der Bereich „Verein“: alle Abteilungen, Filter „Abteilung“, Vereinsaktionen.",
+        "Vereinsleiter und Vereinsadministratoren",
+        _manages_club,
+    ),
+    Chapter(
         "personen",
         "Personen verwalten",
         "bi-people",
-        "Verwaltung",
+        "Abteilung und Verein",
         "Anlegen, CSV-Import, Mitgliedschaften, Rollen, Vertreter und Einladungen.",
         "Abteilungsleiter, Abteilungsadministratoren, Vereinsleiter und Vereinsadministratoren",
         _manages_people,
@@ -154,7 +172,7 @@ CHAPTERS = (
         "veranstaltungen",
         "Veranstaltungen verwalten",
         "bi-calendar-event",
-        "Verwaltung",
+        "Abteilung und Verein",
         "Veranstaltungen, Termine, Zielgruppen, Ferien und Feiertage.",
         "Abteilungsleiter, Abteilungsadministratoren, Vereinsleiter und Vereinsadministratoren",
         _manages_events,
@@ -163,7 +181,7 @@ CHAPTERS = (
         "abteilungen",
         "Abteilungen einrichten",
         "bi-diagram-3",
-        "Verwaltung",
+        "Abteilung und Verein",
         "Eigene Felder und Erscheinungsbild einer Abteilung.",
         "Abteilungsadministratoren und Vereinsadministratoren",
         _configures_departments,
@@ -171,8 +189,8 @@ CHAPTERS = (
     Chapter(
         "verein",
         "Verein einrichten",
-        "bi-building",
-        "Verwaltung",
+        "bi-gear",
+        "Abteilung und Verein",
         "Name, Texte, Erscheinungsbild, Abteilungen und Piktogramme.",
         "Vereinsleiter und Vereinsadministratoren",
         _manages_club,

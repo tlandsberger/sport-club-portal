@@ -29,7 +29,7 @@ Reverse-Proxy (TLS) ─▶ sport-club-portal (Docker)
 
 | App | Inhalt | Stand |
 |---|---|---|
-| `portal.core` | App-Rahmen, Startseite und Menü (`navigation.py`), Bausteine, PWA (Manifest, Service Worker), Healthcheck, Backup, Zeitplaner, Änderungsprotokoll (`AuditEntry`, bezogen auf `person_id`/`user_id`), technische Verwaltung (`PortalAdmin`) | vorhanden |
+| `portal.core` | App-Rahmen, Startseite, Bereiche und Menü (`areas.py`, [ADR 0020](adr/0020-bereiche.md)), Bausteine, PWA (Manifest, Service Worker), Healthcheck, Backup, Zeitplaner, Änderungsprotokoll (`AuditEntry`, bezogen auf `person_id`/`user_id`), technische Verwaltung (`PortalAdmin`) | vorhanden |
 | `portal.club` | Verein (`Club`, genau ein Datensatz), Abteilungen, Piktogramme, Mail-Versand (`MailSettings` mit verschlüsseltem Passwort, Backend `mail.PortalEmailBackend`, [ADR 0007](adr/0007-einrichtung-und-mail-versand-im-portal.md)), Branding zur Laufzeit (`branding.py`), Bildprüfung (`images.py`), Einstellungsseiten unter „Verein“ | vorhanden |
 | `portal.people` | Personen, Vereins- und Abteilungsmitgliedschaft, Rollen, Vertreter, eigene Felder je Abteilung, Rechte (`rights.py`), Services, CSV-Import, Personenverwaltung, „Meine Daten“, Demodaten (`seed_demo`) | vorhanden |
 | `portal.accounts` | Benutzer (1:1 zur Person), Einladungen, Anmeldung mit allauth (Passkey, Passwort, Mail-Code), „Meine Anmeldung“, E-Mail-Adresse ändern, Einrichtung des Portals beim ersten Start (`setup.py`, `SetupCode`, Befehl `setup_code`, [ADR 0007](adr/0007-einrichtung-und-mail-versand-im-portal.md)) | vorhanden |
@@ -51,8 +51,8 @@ Modelle sich nicht im Kreis laden.
 Die Modelle und der Zeitplaner von `core` kennen die Fachbereiche nicht; Fach-Apps melden ihre Jobs selbst an
 (`core.scheduler.register_daily`, `register_periodic`), Aktionen in Benachrichtigungen ebenso
 (`notifications.services.register_action`). Die Seiten von `core` nutzen aber `club` (Name, App-Icon
-und Branding für Startseite, Manifest, Service Worker) und `people.rights` (Menü „Technik“ und Bausteine nur für
-Vereinsadministratoren). Künftige Fachbereiche hängen nur über Services und Modelle von `people` und `club` ab.
+und Branding für Startseite, Manifest, Service Worker) und `people.rights` (Ämter für Bereiche und Menü;
+„Technik“ und Bausteine nur für Vereinsadministratoren). Künftige Fachbereiche hängen nur über Services und Modelle von `people` und `club` ab.
 
 `events` baut auf `people`, `club`, `accounts`, `notifications` und `core` auf. `people`, `club` und `accounts` kennen
 `events` nicht; `events` meldet sich in `EventsConfig.ready` an (Registrierungen statt Importe):
@@ -91,8 +91,8 @@ importiert `compliance`. Die App meldet sich in `ComplianceConfig.ready` an:
 | `core.scheduler.register_daily` | „zuletzt Übungsleiter am“, danach Löschjob |
 | `core.scheduler.register_periodic` | Erinnerungen |
 
-Für den Freibetrag liest `compliance` direkt aus `billing.services`. Die Menüpunkte bekommt `core.navigation` über einen
-Context-Processor.
+Für den Freibetrag liest `compliance` direkt aus `billing.services`. Menüpunkte melden die Apps über
+`core.areas.register_menu` an (siehe „Bereiche und Navigation“).
 
 `privacy` baut auf allen Fachbereichen auf. Keine bestehende App importiert `privacy`. Die App meldet sich in
 `PrivacyConfig.ready` an:
@@ -107,6 +107,38 @@ Context-Processor.
 | `people.demo.register` | Demodaten: vorgemerkte Personen (Phase 5) |
 | `core.scheduler.register_daily` | `jobs.daily` |
 | `core.scheduler.register_periodic` | Vorankündigung zur Volljährigkeit |
+
+## Bereiche und Navigation
+
+Die Navigation folgt den Bereichen „Ich“, Abteilung (nur bei eigenem Amt) und „Verein“
+([ADR 0020](adr/0020-bereiche.md)). In der Oberfläche gibt es dafür keinen Sammelbegriff.
+
+| Baustein | Aufgabe |
+|---|---|
+| `core.areas.areas_for`, `current_area`, `switcher` | Bereiche eines Benutzers, Bereich der Seite, Einträge des Umschalters |
+| `register_menu` | Jede App steuert in `AppConfig.ready` Punkte bei (`<app>/menu.py`), Reihenfolge über `Slot` |
+| `Viewer`, `people.rights.offices` | Ämter einmal je Anfrage; Grundlage der Menürechte |
+| `area_scoped`, `require_area` | Views mit Segment: Vereinsleitung ohne Amt in der Abteilung wird in den Verein mit Filter geleitet |
+| `assign_area`, `WrongArea`, `core.middleware.AreaMiddleware` | Seiten zu einem Eintrag dem Veranstalter zuordnen; bei fremder Herkunft in den richtigen Bereich umleiten |
+| `area_url`, `keep_origin`, `origin_query` | Links, Formularziele und Weiterleitungen bleiben im Bereich |
+| `department_filter`, `club_filter` | Filter „Abteilung“ auf Seiten des Vereins |
+| `core.context_processors.portal` | Bereich, Menü und Umschalter für die Templates |
+
+Das Menü prüft die Rechte über `offices`, nicht über die Rechte-Funktionen der Apps. Wer diese ändert, ändert das Menü
+mit; `test_menu_matches_app_rights` prüft die Gleichheit.
+
+**URL-Schema:** `<scope>` ist `verein` oder die ID der Abteilung.
+
+| Adresse | Bereich |
+|---|---|
+| `/`, `/termine/`, `/tagesplan/`, `/abrechnung/`, `/nachweise/`, `/meine-daten/`, `/zugang/…` | Ich |
+| `/personen/bereich/<scope>/`, `/veranstalter/<scope>/…`, `/abrechnungen/<scope>/…`, `/stundensaetze/<scope>/`, `/nachweise/uebersicht/<scope>/`, `/nachweise/pruefen/<scope>/`, `/vorlagen/<scope>/` | laut Segment |
+| `/verein/…`, `/personen/neu/`, `/personen/import/`, `/personen/<id>/loeschen/`, `/bausteine/` | Verein |
+| `/verein/abteilungen/<id>/erscheinungsbild/`, `/abteilungen/<id>/felder/…` | Abteilung, sonst Verein |
+| Seiten zu einem Eintrag (`/personen/<id>/`, `/termine/<id>/`, `/veranstaltungen/<id>/` …) | Herkunft `?bereich=`, sonst Veranstalter des Eintrags |
+
+Alte Adressen ohne Segment (`/personen/`, `/veranstaltungen/`, `/abrechnungen/`, `/stundensaetze/`, `/vorlagen/`,
+`/nachweise/pruefen/`, `/nachweise/uebersicht/`) leiten weiter. Ein Bereich ohne Recht ergibt 404.
 
 ## Datenschutz
 
@@ -143,7 +175,7 @@ Seiten: `/auskunft/<id>/`, `/personen/<id>/loeschen/`.
 **Jobs:** Nachts (nach dem Backup) hält `audience.record_activity` je Person „zuletzt Übungsleiter am“ fest, danach
 löscht `retention.daily` Abgelaufenes. `notices.daily` läuft im Zeitplaner zwischen 9 und 20 Uhr (einmal am Tag),
 `notices.weekly` montags an die Prüfer, `notices.coming_of_age` zum 18. Geburtstag. Seiten: `/nachweise/`,
-`/nachweise/pruefen/`, `/nachweise/uebersicht/`, `/vorlagen/`, dazu Einwilligungsseiten je Person und Vorlage.
+`/nachweise/pruefen/<scope>/`, `/nachweise/uebersicht/<scope>/`, `/vorlagen/<scope>/`, dazu Einwilligungsseiten je Person und Vorlage.
 
 ## Abrechnung
 
@@ -157,7 +189,7 @@ löscht `retention.daily` Abgelaufenes. `notices.daily` läuft im Zeitplaner zwi
 | `notices.py` | Benachrichtigungen und Erinnerungen |
 
 **Jobs:** `notices.notify_open_months` und `notify_deadlines` laufen im Zeitplaner und senden am Ersten eines Monats ab
-9 Uhr. Seiten: `/abrechnung/`, `/abrechnungen/`, `/stundensaetze/`.
+9 Uhr. Seiten: `/abrechnung/`, `/abrechnungen/<scope>/`, `/stundensaetze/<scope>/`.
 
 ## Veranstaltungen
 

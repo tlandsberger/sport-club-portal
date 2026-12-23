@@ -1,5 +1,6 @@
 {% load help %}
-<p>Unter <strong>Personen</strong> verwaltest du die Personen des Vereins. Was du dort siehst und tun darfst, hängt von deiner Rolle ab. Der Verein sind Vereinsleiter und Vereinsadministratoren, die Abteilung sind Abteilungsleiter und Abteilungsadministratoren.</p>
+<p><strong>Personen</strong> steht im Menü des Bereichs <strong>Verein</strong> und in den Bereichen der Abteilungen. Was du dort siehst und tun darfst, hängt von deiner Rolle und vom Bereich ab. Der Verein sind Vereinsleiter und Vereinsadministratoren, die Abteilung sind Abteilungsleiter und Abteilungsadministratoren.</p>
+<p>Im Bereich einer Abteilung stehen nur Abteilungsaktionen. <strong>Person anlegen</strong>, <strong>Importieren</strong>, <strong>Bearbeiten</strong>, <strong>Vereinsmitgliedschaft</strong>, <strong>Abteilungseintritt</strong>, <strong>Austritt</strong>, <strong>Auskunft</strong> und <strong>Person löschen</strong> gibt es nur im Bereich <strong>Verein</strong>, auch wenn du beide Ämter hast.</p>
 
 <h2 id="rechte">Wer darf was</h2>
 <ul>
@@ -10,7 +11,7 @@
 <p>Eine Person außerhalb deiner Sicht gibt es für dich nicht: Das Portal zeigt dir dafür eine „nicht gefunden“-Seite. Fehlt dir nur das Recht zum Ändern, zeigt es „verboten“.</p>
 
 <h2 id="liste">Liste und Suche</h2>
-<p>Die Liste zeigt Name, Jahrgang, Rollen und, bei mehreren Abteilungen, die Abteilungen. Mit <strong>Suche</strong> findest du Name, E-Mail oder Mitgliedsnummer. Der Filter <strong>Rolle</strong> und, bei mehreren Abteilungen, <strong>Abteilung</strong> grenzen ein; <strong>Anzeigen</strong> wendet sie an. Mit dem Kästchen <strong>Löschung vorgemerkt</strong> siehst du nur die Personen, deren Löschung vorgemerkt ist. Ein Tipp auf den Namen öffnet die Person. Die Liste zeigt 50 Personen je Seite; mit <strong>Weiter</strong> und <strong>Zurück</strong> blätterst du, Suche und Filter bleiben dabei erhalten. Bei dir selbst und den Personen, die du vertrittst, stehen alle Abteilungen, wie auf ihrer Seite.</p>
+<p>Die Liste zeigt Name, Jahrgang und Rollen. Im Bereich <strong>Verein</strong> stehen alle Personen, bei mehreren Abteilungen mit der Spalte <strong>Abteilungen</strong>. Im Bereich einer Abteilung stehen nur die Personen mit Bezug zu ihr. Mit <strong>Suche</strong> findest du Name, E-Mail oder Mitgliedsnummer. Der Filter <strong>Rolle</strong> und im Verein der Filter <strong>Abteilung</strong> grenzen ein; <strong>Anzeigen</strong> wendet sie an. Beim Filter <strong>Abteilung</strong> heißt <strong>Verein</strong>: Personen ohne aktive Abteilung. Mit dem Kästchen <strong>Löschung vorgemerkt</strong> siehst du nur die Personen, deren Löschung vorgemerkt ist. Ein Tipp auf den Namen öffnet die Person. Die Liste zeigt 50 Personen je Seite; mit <strong>Weiter</strong> und <strong>Zurück</strong> blätterst du, Suche und Filter bleiben dabei erhalten. Bei dir selbst und den Personen, die du vertrittst, stehen alle Abteilungen, wie auf ihrer Seite.</p>
 {% screenshot 'personen-liste' 'Die Personenliste mit Suche, Filtern und den Namen der Personen.' %}
 
 <h2 id="anlegen">Person anlegen (Verein)</h2>
@@ -51,7 +52,7 @@
 <p>Die Abteilung lädt nur Personen ein, die ganz zu ihren Abteilungen gehören. Hat die Person eine Rolle im Verein, in einer anderen Abteilung oder vertritt sie jemanden außerhalb, übernimmt der Verein. Zugänge von Vereinsleitern verwaltet nur der Verein, die von Vereinsadministratoren nur ein Vereinsadministrator.</p>
 
 <h2 id="felder">Eigene Felder der Abteilung</h2>
-<p>Bei Personen mit Abteilungsmitgliedschaft steht ein Abschnitt <strong>Eigene Felder</strong>. <strong>Werte ändern</strong> pflegt sie für die Abteilungen, die du verwaltest. Der Verein pflegt sie für alle Abteilungen. Die Felder selbst legt die Abteilung fest, siehe <a href="{% url 'help_chapter' 'abteilungen' %}">Abteilungen einrichten</a>.</p>
+<p>Bei Personen mit Abteilungsmitgliedschaft steht ein Abschnitt <strong>Eigene Felder</strong>. <strong>Werte ändern</strong> pflegt sie für die Abteilungen, die du verwaltest. Der Verein pflegt sie für alle Abteilungen. Die Felder selbst legt die Abteilung fest, siehe <a href="{% url 'help_chapter' 'abteilungen' %}">Abteilungen einrichten</a>. Auf den Seiten der Person findest du Vereinsaktionen nur, wenn du sie aus dem Bereich <strong>Verein</strong> öffnest.</p>
 {% screenshot 'person' 'Die Seite einer Person mit Mitgliedschaft, Rollen und eigenen Feldern.' %}
 
 <h2 id="loeschung">Löschung und Auskunft</h2>
