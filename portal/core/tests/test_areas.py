@@ -79,8 +79,9 @@ def test_department_head_areas(users, turnen, athletics):
     area = area_of(head, "department", turnen)
     assert area.scope == str(turnen.pk)
     menu = areas.menu(area, head)
-    assert [item.label for item in menu] == ["Personen", "Veranstaltungen", "Abrechnungen", "Nachweise"]
+    assert [item.label for item in menu] == ["Übersicht", "Personen", "Veranstaltungen", "Abrechnungen", "Nachweise"]
     assert [item.url for item in menu] == [
+        reverse("area_overview", args=[turnen.pk]),
         reverse("people:list", args=[turnen.pk]),
         reverse("event_list", args=[turnen.pk]),
         reverse("billing_claims", args=[turnen.pk]),
@@ -95,7 +96,13 @@ def test_admin_areas_without_approval(users, turnen, athletics):
     assert kinds(found) == [("personal", "Ich"), ("department", "Turnen"), ("department", "Leichtathletik")]
     for area in found[1:]:
         menu = areas.menu(area, admin)
-        assert [item.label for item in menu] == ["Personen", "Veranstaltungen", "Nachweise", "Einstellungen"]
+        assert [item.label for item in menu] == [
+            "Übersicht",
+            "Personen",
+            "Veranstaltungen",
+            "Nachweise",
+            "Einstellungen",
+        ]
         assert menu[-1].url == reverse("club_department_branding", args=[area.department.pk])
 
 
@@ -105,6 +112,7 @@ def test_club_manager_department_only_with_role(users, turnen):
     club = area_of(head, "club")
     assert club.scope == "verein" and club.icon == "bi-building"
     assert labels(club, head) == [
+        "Übersicht",
         "Personen",
         "Veranstaltungen",
         "Abrechnungen",
@@ -114,6 +122,7 @@ def test_club_manager_department_only_with_role(users, turnen):
     ]
     admin = users["club_admin"]
     assert labels(area_of(admin, "club"), admin) == [
+        "Übersicht",
         "Personen",
         "Veranstaltungen",
         "Nachweise",
@@ -173,7 +182,7 @@ def test_current_area_from_address(users, turnen, client_for):
     response = client_for("turnen_head").get(reverse("billing_claims", args=[turnen.pk]))
     assert response.context["current_area"].kind == "department"
     assert response.context["current_area"].department == turnen
-    assert [item.label for item in response.context["area_menu"]][:2] == ["Personen", "Veranstaltungen"]
+    assert [item.label for item in response.context["area_menu"]][:3] == ["Übersicht", "Personen", "Veranstaltungen"]
     assert kinds(list(response.context["areas"])) == [("personal", "Ich"), ("department", "Turnen")]
     home = client_for("turnen_head").get(reverse("home"))
     assert home.context["current_area"].kind == "personal"
@@ -295,6 +304,7 @@ def _matrix_users(users, turnen, athletics, closed):
 
 
 def _expected(user, department) -> set[str]:
+    """Punkte nach den Rechten der Apps; „Übersicht“ in eigenen Bereichen, sobald es dort einen weiteren Punkt gibt."""
     expected = {
         "Personen": rights.is_club_manager(user)
         if department is None
@@ -309,7 +319,11 @@ def _expected(user, department) -> set[str]:
         "Bausteine": department is None and rights.is_club_admin(user),
         "Technische Verwaltung": department is None and rights.is_club_admin(user),
     }
-    return {label for label, allowed in expected.items() if allowed}
+    found = {label for label, allowed in expected.items() if allowed}
+    scope = "verein" if department is None else str(department.pk)
+    if found and scope in {area.scope for area in areas.areas_for(user)}:
+        found.add("Übersicht")
+    return found
 
 
 def test_menu_matches_app_rights(users, turnen, athletics, closed):

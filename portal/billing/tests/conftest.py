@@ -36,6 +36,13 @@ def add(person, function, valid_from=date(2026, 1, 1), amount="15.00", by=None):
     return rates.add_rate(person, function, valid_from, Decimal(amount), by)
 
 
+def rate_of(person, function, valid_from: date, amount: str = "15.00"):
+    """Satz ohne Rechteprüfung (für Tests, die nur einen vorhandenen Satz brauchen)."""
+    from portal.billing.models import HourlyRate
+
+    return HourlyRate.objects.create(person=person, function=function, valid_from=valid_from, amount=Decimal(amount))
+
+
 def last_month() -> date:
     """Erster des Vormonats: abgeschlossen, also einreichbar."""
     return (today().replace(day=1) - timedelta(days=1)).replace(day=1)

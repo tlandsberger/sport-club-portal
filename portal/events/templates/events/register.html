@@ -4,7 +4,7 @@
 {% block width %}narrow{% endblock %}
 {% block back_url %}{{ next }}{% endblock %}
 {% block back_label %}Zurück{% endblock %}
-{% block heading %}Anmelden{% endblock %}
+{% block heading %}{% if name %}{{ name }} anmelden{% else %}Anmelden{% endif %}{% endblock %}
 {% block heading_extra %}{% help_link "termine" %}{% endblock %}
 {% block intro %}{{ person.display_name }} · {{ event.title }}, {{ occurrence.starts_at|date:"l, d.m.Y, H:i" }}–{{ occurrence.ends_at|date:"H:i" }} · {{ event.department|organizer_name }}{% endblock %}
 {% block page %}
@@ -18,7 +18,7 @@
   <form method="post" class="flex flex-col gap-4" novalidate>{% csrf_token %}
     <input type="hidden" name="next" value="{{ next }}">
     {{ form }}
-    <div class="flex flex-wrap gap-2"><button type="submit" class="btn btn-primary">{% if full %}Auf die Warteliste{% else %}Anmelden{% endif %}</button>
+    <div class="flex flex-wrap gap-2"><button type="submit" class="btn btn-primary">{% if full %}Auf die Warteliste{% elif name %}{{ name }} anmelden{% else %}Anmelden{% endif %}</button>
       <a class="btn" href="{{ next }}">Abbrechen</a></div>
   </form>
 </div></div>

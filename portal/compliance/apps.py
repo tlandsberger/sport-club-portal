@@ -11,6 +11,7 @@ class ComplianceConfig(AppConfig):
 
         from portal.billing import services as billing
         from portal.core import areas, scheduler
+        from portal.core import todo as todos
         from portal.events import guests, trainers
         from portal.events import services as event_services
         from portal.people import demo as demo_data
@@ -28,11 +29,14 @@ class ComplianceConfig(AppConfig):
             proofs,
             retention,
             status,
+            todo,
             views,
         )
         from .models import Kind, Proof
 
         areas.register_menu(menu.area_items)
+        todos.register(todo.records)
+        todos.register(todo.reviews)
 
         catalog.register_usage(declarations.answered_versions)
         catalog.register_usage(proofs.answered_versions)

@@ -5,11 +5,11 @@
 {% block heading_extra %}{% help_link "meine-daten" %}{% endblock %}
 {% block intro %}{% if persons|length > 1 %}Deine Daten und die Daten der Personen, die du vertrittst.{% else %}Deine Daten im Verein.{% endif %} Name, Geburtsdatum und Geschlecht ändert der Verein.{% endblock %}
 {% block page %}
-{% if persons|length > 1 %}
+{% if tabs %}
 <nav class="mb-6" aria-label="Person wählen">
-  <ul class="menu menu-horizontal gap-1 rounded-box bg-base-100 shadow-sm">
-    {% for item in persons %}<li><a href="{% url 'people:my_data' %}?person={{ item.pk }}"{% if item.pk == person.pk %} class="menu-active" aria-current="page"{% endif %}>{{ item.display_name|default:"Person" }}</a></li>{% endfor %}
-  </ul>
+  <div class="tabs tabs-box">
+    {% for item, name in tabs %}<a class="tab whitespace-nowrap{% if item.pk == person.pk %} tab-active{% else %} text-base-content/70{% endif %}" href="{% url 'people:my_data' %}?person={{ item.pk }}"{% if item.pk == person.pk %} aria-current="page"{% endif %}>{{ name }}</a>{% endfor %}
+  </div>
 </nav>
 {% endif %}
 <div class="flex flex-col gap-6">

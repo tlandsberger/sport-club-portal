@@ -894,8 +894,7 @@ def _my_persons(request: HttpRequest) -> list[Person]:
     own = rights.person_of(request.user)
     if own is None:
         raise PermissionDenied
-    represented = Person.objects.filter(representatives__representative=own).order_by("first_name", "pk")
-    return [own, *represented]
+    return services.family_of(own)
 
 
 def _my_profiles(person: Person) -> list[DepartmentProfile]:
@@ -945,8 +944,10 @@ def my_data(request: HttpRequest) -> HttpResponse:
             else:
                 messages.success(request, "Gespeichert.")
                 return redirect(back + f"#{entry['key']}")
+    names = services.family_names(persons)
     context = {
         "persons": persons,
+        "tabs": [(item, names[item.pk]) for item in persons] if len(persons) > 1 else [],
         "person": person,
         "contact_form": contact,
         "field_forms": field_forms,

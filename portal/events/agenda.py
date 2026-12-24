@@ -20,7 +20,8 @@ from django.http import Http404
 from django.utils import timezone
 
 from portal.club.models import Department
-from portal.people.models import Person
+from portal.people import services as people_services
+from portal.people.models import ClubMembership, DepartmentMembership, Person
 
 from . import registration, visibility
 from .models import (
@@ -45,12 +46,14 @@ MATCH_LABELS = {Match.YES: "passt", Match.MAYBE: "vielleicht", Match.NO: "passt 
 @dataclass(frozen=True)
 class AgendaFilter:
     """``mine``: nur „Meine Termine“ oben, der Rest unter „Weitere Termine“; sonst alle oben. ``favorites``: nur
-    Termine mit Favorit. ``department``: Abteilung (ID) oder ``CLUB``; ``event``: Veranstaltung (ID)."""
+    Termine mit Favorit. ``department``: Abteilung (ID) oder ``CLUB``; ``event``: Veranstaltung (ID); ``person``:
+    nur Termine und Zeilen dieser Person der Familie (ID aus ``Agenda.family``, sonst alle)."""
 
     mine: bool = True
     favorites: bool = False
     department: int | None = None
     event: int | None = None
+    person: int | None = None
 
 
 @dataclass
@@ -58,7 +61,9 @@ class AgendaRow:
     """Eine eigene Person an einem Termin. ``status``: „angemeldet“ oder „Warteliste“; ``function``: Funktion als
     Übungsleiter; ``action``: ``register`` (Anmelden), ``unregister`` (Abmelden), ``leader_only`` („Nur durch Übungs-
     oder Abteilungsleitung“) oder leer. ``needs_answers``: Die Veranstaltung fragt bei der Anmeldung etwas ab.
-    ``missing``: Bei „vielleicht“ fehlt ein Wert, ``self`` (selbst unter „Meine Daten“ nachtragen) oder ``other``."""
+    ``missing``: Bei „vielleicht“ fehlt ein Wert, ``self`` (selbst unter „Meine Daten“ nachtragen) oder ``other``.
+    ``name``: kurzer Name in der Familie (``people.services.family_names``), ohne Familie der ganze Name; ``named``:
+    Knöpfe nennen die Person (die Familie hat mehr als eine Person, Spec 5.3)."""
 
     person: Person
     match: Match
@@ -68,6 +73,8 @@ class AgendaRow:
     action: str = ""
     needs_answers: bool = False
     missing: str = ""  # bei „vielleicht“: ``targeting.missing_value``
+    name: str = ""
+    named: bool = False
 
     @property
     def match_label(self) -> str:
@@ -106,6 +113,13 @@ class Agenda:
     events: list[Event] = field(default_factory=list)
     persons: list[Person] = field(default_factory=list)
     truncated: bool = False
+    # Leiste „Alle · <Name> …“ (Spec 5.3): Personen zum Eingrenzen, nur wenn jemand vertreten wird und es mindestens
+    # zwei gibt; die eigene Person nur, wenn sie selbst in den Listen auftaucht. ``person``: die gewählte Person.
+    family: list[Person] = field(default_factory=list)
+    person: Person | None = None
+    names: dict[int, str] = field(default_factory=dict)
+    # Der Veranstalter-Filter, der gilt (``AgendaFilter.department``, ohne einen, den die Auswahl der Person nicht hat).
+    department: int | None = None
 
 
 def _participations(persons: list[Person], occurrences: list[Occurrence]) -> dict[tuple[int, int], Participation]:
@@ -151,9 +165,12 @@ def _rows(
     participations: dict[tuple[int, int], Participation],
     trainers: dict[int, set[int | None]],
     asking: set[int] | None = None,
+    names: dict[int, str] | None = None,
+    named: bool = False,
 ) -> list[AgendaRow]:
     """Zeilen der Personen, die den Termin selbst sehen (``visibility.person_sees``): Grundkreis, Teilnahme oder
-    Übungsleiter des Veranstalters. Ein Favorit wirkt nur dort. Status und Knopf je Person."""
+    Übungsleiter des Veranstalters. Ein Favorit wirkt nur dort. Status und Knopf je Person; ``names``/``named`` wie
+    ``AgendaRow``."""
     rows = []
     now = timezone.now()
     active = {key for key, found in participations.items() if found.status not in INACTIVE_STATUSES}
@@ -161,7 +178,9 @@ def _rows(
         if not visibility.person_sees(occurrence, person, ctx, trainers, active):
             continue
         favorite = (person.pk, occurrence.event_id) in favorites
-        row = AgendaRow(person, match(occurrence, person, ctx), favorite)
+        row = AgendaRow(person, match(occurrence, person, ctx), favorite, named=named)
+        # Kurzer Name nur in der Familie (zum Unterscheiden); allein der ganze Name wie bisher.
+        row.name = ((names or {}).get(person.pk) if named else None) or person.display_name
         row.needs_answers = occurrence.event_id in (asking or set())
         if row.match == Match.MAYBE:
             row.missing = MISSING_SELF if self_fixable(occurrence, person, ctx) else MISSING_OTHER
@@ -184,13 +203,50 @@ def _organizers(events: list[Event]) -> list[Department | None]:
     return club + sorted(found, key=lambda item: (item.position, item.name, item.pk))
 
 
+def _self_listed(own: Person, trainers: dict[int, set[int | None]]) -> bool:
+    """Taucht die eigene Person selbst in den Listen auf: Mitglied im Verein oder einer Abteilung, heute oder künftig
+    (Sichtbarkeit gilt am Tag des Termins), Übungsleiter oder mit einer Teilnahme an einem kommenden Termin? Sonst
+    (Eltern ohne Mitgliedschaft) fehlt sie in der Leiste."""
+    if own.pk in trainers:
+        return True
+    current = Q(left_on__isnull=True) | Q(left_on__gte=timezone.localdate())
+    for model in (ClubMembership, DepartmentMembership):
+        if model._default_manager.filter(current, person_id=own.pk).exists():
+            return True
+    return (
+        Participation.objects.filter(person=own, occurrence__ends_at__gt=timezone.now())
+        .exclude(status__in=INACTIVE_STATUSES)
+        .exists()
+    )
+
+
+def _family(persons: list[Person], trainers: dict[int, set[int | None]]) -> list[Person]:
+    """Personen der Leiste „Alle · <Name> …“: nur mit Vertretung und mindestens zwei Personen."""
+    if len(persons) < 2:
+        return []
+    own, *represented = persons
+    family = [own, *represented] if _self_listed(own, trainers) else represented
+    return family if len(family) > 1 else []
+
+
 def _build(user: Any, flt: AgendaFilter, *, personal_limit: int, more_limit: int, filters: bool = True) -> Agenda:
-    """``filters``: auch Veranstalter und Veranstaltungen für die Filter laden (nicht für die Startseite)."""
+    """``filters``: auch Veranstalter und Veranstaltungen für die Filter laden und die Leiste der Familie bilden (nicht
+    für die Startseite)."""
     persons = visibility.own_persons(user)
     if not persons:
         return Agenda()
     upcoming = visibility.visible_occurrences(user).filter(ends_at__gt=timezone.now())
-    result = Agenda(persons=persons)
+    trainers = visibility.trainer_scopes(persons)
+    result = Agenda(persons=persons, names=people_services.family_names(persons))
+    named = len(persons) > 1
+    row_persons = persons
+    if filters:
+        result.family = _family(persons, trainers)
+        result.person = next((item for item in result.family if item.pk == flt.person), None)
+    if result.person is not None:
+        # Nur Termine, die die gewählte Person selbst sieht, und nur ihre Zeilen.
+        row_persons = [result.person]
+        upcoming = upcoming.filter(visibility.person_q([result.person.pk]))
     if filters:
         result.events = list(
             Event.objects.filter(pk__in=upcoming.values("event_id"))
@@ -198,10 +254,16 @@ def _build(user: Any, flt: AgendaFilter, *, personal_limit: int, more_limit: int
             .order_by("title", "pk")
         )
         result.organizers = _organizers(result.events)
-    if flt.department == CLUB:
+    department = flt.department
+    if result.person is not None and department is not None:
+        # Nach dem Wechsel der Person: Ein Veranstalter, den ihre Auswahl nicht hat, wäre ein unsichtbarer Filter.
+        offered = {CLUB if item is None else item.pk for item in result.organizers}
+        department = department if department in offered else None
+    result.department = department
+    if department == CLUB:
         upcoming = upcoming.filter(event__department__isnull=True)
-    elif flt.department is not None:
-        upcoming = upcoming.filter(event__department_id=flt.department)
+    elif department is not None:
+        upcoming = upcoming.filter(event__department_id=department)
     if flt.event is not None:
         upcoming = upcoming.filter(event_id=flt.event)
     favorites = _favorites(persons)
@@ -214,15 +276,20 @@ def _build(user: Any, flt: AgendaFilter, *, personal_limit: int, more_limit: int
     rest: list[Occurrence] = []
     if more_limit and not flt.favorites:
         rest = list(upcoming.exclude(pk__in=upcoming.filter(personal_q).values("pk"))[:more_limit])
-    ctx = MatchContext.build(persons, personal + rest)
-    participations = _participations(persons, personal + rest)
-    trainers = visibility.trainer_scopes(persons)
+    ctx = MatchContext.build(row_persons, personal + rest)
+    participations = _participations(row_persons, personal + rest)
     asking = _asking(personal + rest)
     inline = len(persons) == 1
     entries = [
-        AgendaEntry(occurrence, _rows(occurrence, persons, ctx, favorites, participations, trainers, asking), inline)
+        AgendaEntry(
+            occurrence,
+            _rows(occurrence, row_persons, ctx, favorites, participations, trainers, asking, result.names, named),
+            inline,
+        )
         for occurrence in personal + rest
     ]
+    if result.person is not None:
+        entries = [entry for entry in entries if entry.rows]
     result.truncated = len(personal) >= personal_limit or (bool(more_limit) and len(rest) >= more_limit)
     if flt.favorites:
         shown, more = [entry for entry in entries if entry.favorite], []
@@ -261,7 +328,10 @@ def occurrence_rows(user: Any, occurrence: Occurrence) -> list[AgendaRow]:
     participations = _participations(persons, [occurrence])
     trainers = visibility.trainer_scopes(persons)
     asking = _asking([occurrence])
-    return _rows(occurrence, persons, ctx, _favorites(persons), participations, trainers, asking)
+    names = people_services.family_names(persons)
+    return _rows(
+        occurrence, persons, ctx, _favorites(persons), participations, trainers, asking, names, len(persons) > 1
+    )
 
 
 def set_favorite(person: Person, event: Event, on: bool, by: Any) -> None:

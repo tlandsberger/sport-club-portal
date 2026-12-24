@@ -10,6 +10,7 @@ admin.site.site_title = "Technische Verwaltung"
 
 urlpatterns = [
     path("", core.home, name="home"),
+    path("uebersicht/<str:scope>/", core.area_overview, name="area_overview"),
     path("bausteine/", core.components, name="components"),
     path("healthz", core.healthz, name="healthz"),
     path("manifest.webmanifest", core.manifest, name="manifest"),

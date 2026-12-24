@@ -78,6 +78,8 @@ test("Screenshots für die Hilfe", async ({ browser }) => {
   const trainer = await stateFor(browser, DEMO.athleticsTrainer.email, DEMO_PASSWORD);
 
   const head = await stateFor(browser, DEMO.athleticsHead.email, DEMO_PASSWORD);
+  const turnenHead = await stateFor(browser, DEMO.turnenHead.email, DEMO_PASSWORD);
+  const clubHead = await stateFor(browser, DEMO.clubHead.email, DEMO_PASSWORD);
 
   const setup = await browser.newContext({ storageState: ADMIN_STATE });
   const setupPage = await setup.newPage();
@@ -93,6 +95,30 @@ test("Screenshots für die Hilfe", async ({ browser }) => {
   await setup.close();
   const childId = childPath.match(/\d+/)![0];
 
+  // Ich mit Familie und „Zu tun“; die Reiter mit gewähltem Kind, damit sich das Bild von „meine-daten“ unterscheidet.
+  await shoot(browser, turnenHead, "start-zu-tun", async (page) => {
+    await page.goto("/");
+    await expect(page.getByRole("region", { name: "Zu tun" }).getByRole("link")).not.toHaveCount(0);
+    await waitForAnimations(page);
+  });
+  await shoot(browser, parent, "termine-familie", async (page) => {
+    await page.goto("/termine/");
+    await expect(page.getByRole("navigation", { name: "Person wählen" }).getByRole("link")).toHaveText(["Alle", "Emil", "Mia"]);
+    // Leiste nach oben, damit auch am Handy die Zeilen mit den Vornamen im Bild sind
+    await page.getByRole("navigation", { name: "Person wählen" }).evaluate((nav) => nav.scrollIntoView());
+    await waitForAnimations(page);
+  });
+  await shoot(browser, parent, "meine-daten-reiter", async (page) => {
+    await page.goto(`/meine-daten/?person=${childId}`);
+    const persons = page.getByRole("navigation", { name: "Person wählen" });
+    await expect(persons.getByRole("link", { name: "Mia", exact: true })).toHaveAttribute("aria-current", "page");
+    await waitForAnimations(page);
+  });
+  await shoot(browser, clubHead, "verein-uebersicht", async (page) => {
+    await page.goto("/uebersicht/verein/");
+    await expect(page.getByRole("heading", { level: 1, name: "Verein · Übersicht" })).toBeVisible();
+    await waitForAnimations(page);
+  });
   await shoot(browser, parent, "meine-daten", async (page) => {
     await page.goto("/meine-daten/");
     await expect(page.getByRole("heading", { level: 1, name: "Meine Daten" })).toBeVisible();

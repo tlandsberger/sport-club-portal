@@ -113,6 +113,10 @@ def create(departments: dict[str, Department], persons: dict[str, Person]) -> No
 
     _past_hours(training, persons, functions[athletics]["Trainer"], today)
     _register(_next(training), persons["Lena"])
+    if "Emil" in persons:  # zweites Kind von Petra: angemeldet vom Elternteil, zum übernächsten Termin
+        upcoming = training.occurrences.filter(cancelled_at__isnull=True, starts_at__gt=timezone.now())
+        second = upcoming.order_by("starts_at").select_related("event__department")[1]
+        registration.register(second, persons["Emil"], persons["Petra"].user, answers={})
     _club_event(types[None]["Fest"], persons, today)
     _guest_event(turnen, types[turnen]["Kurs"], functions[turnen]["Trainer"], persons, today)
 

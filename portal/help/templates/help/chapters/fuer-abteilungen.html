@@ -5,12 +5,22 @@
 <p>Wähle deine Abteilung im Umschalter, am Computer oben in der Seitenleiste, am Handy oben in der Kopfzeile. Über dem Titel jeder Seite steht dann der Name der Abteilung. Mehr unter <a href="{% url 'help_chapter' 'erste-schritte' %}#bereiche">Bereiche und Umschalter</a>.</p>
 <p>Hast du Ämter in mehreren Abteilungen, hat jede ihren eigenen Bereich. Eine deaktivierte Abteilung hat keinen.</p>
 
+<h2 id="uebersicht">Übersicht</h2>
+<p>Wählst du deine Abteilung im Umschalter, öffnet sich ihre <strong>Übersicht</strong>. Sie steht auch als erster Punkt im Menü.</p>
+<ul>
+  <li><strong>Zu tun:</strong> die Aufgaben dieser Abteilung, zum Beispiel Abrechnungen freigeben. Ist nichts offen, steht da <strong>Nichts zu tun.</strong></li>
+  <li><strong>Termine diese Woche:</strong> Montag bis Sonntag, ohne abgesagte. Ein Tipp führt zu den Veranstaltungen.</li>
+  <li><strong>Schnellzugriff:</strong> Kacheln zu den Seiten deines Menüs.</li>
+</ul>
+<p>Du siehst jeweils nur, wofür du ein Recht hast.</p>
+
 <h2 id="menue">Was im Menü steht</h2>
 <p>Du siehst nur die Punkte, für die du ein Recht hast.</p>
 <div class="overflow-x-auto">
 <table class="table table-sm">
   <thead class="text-base-content/70"><tr><th scope="col">Menüpunkt</th><th scope="col">Wer</th><th scope="col">Dort findest du</th></tr></thead>
   <tbody>
+    <tr><td><strong>Übersicht</strong></td><td>Leiter und Administratoren</td><td><a href="#uebersicht">Zu tun, Kennzahlen, Schnellzugriff</a></td></tr>
     <tr><td><strong>Personen</strong></td><td>Leiter und Administratoren</td><td><a href="{% url 'help_chapter' 'personen' %}">Personen, Rollen, Vertreter, Einladungen</a></td></tr>
     <tr><td><strong>Veranstaltungen</strong></td><td>Leiter und Administratoren</td><td><a href="{% url 'help_chapter' 'veranstaltungen' %}">Veranstaltungen, Termine, Ferien und Feiertage</a></td></tr>
     <tr><td><strong>Abrechnungen</strong></td><td>Leiter</td><td><a href="{% url 'help_chapter' 'abrechnung' %}#pruefen">Prüfen und freigeben</a>; unter „Weitere Aktionen“ die <a href="{% url 'help_chapter' 'abrechnung' %}#saetze">Stundensätze</a></td></tr>

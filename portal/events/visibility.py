@@ -23,6 +23,7 @@ from django.db.models.functions import TruncDate
 from django.utils import timezone
 
 from portal.people import rights
+from portal.people import services as people_services
 from portal.people.models import ClubMembership, DepartmentMembership, Person, Representation, RoleAssignment, RoleKind
 
 from .models import INACTIVE_STATUSES, Event, Occurrence, Participation
@@ -30,12 +31,12 @@ from .targeting import MatchContext, in_base_circle
 
 
 def own_persons(user: Any) -> list[Person]:
-    """Die eigene Person des Benutzers (zuerst) und die vertretenen Personen nach Namen."""
+    """Die eigene Person des Benutzers (zuerst) und die vertretenen Personen nach Nachname und Vorname
+    (``people.services.family_of``)."""
     own = rights.person_of(user)
     if own is None:
         return []
-    represented = Person.objects.filter(representatives__representative=own).exclude(pk=own.pk).distinct()
-    return [own, *represented]
+    return people_services.family_of(own)
 
 
 def _person_ids(own: Person) -> Q:

@@ -15,7 +15,7 @@ Frist und Freibetrag.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, time
 from decimal import ROUND_HALF_UP, Decimal
@@ -57,6 +57,7 @@ __all__ = [
     "lock_reasons",
     "month_of",
     "months_for",
+    "open_months",
     "open_organizers",
     "organizer_months",
     "send_back",
@@ -376,6 +377,68 @@ def open_organizers(month: date) -> list[tuple[Person, list[Department | None]]]
     for organizers_of in found.values():
         organizers_of.sort(key=lambda item: (item is not None, item.name if item else ""))
     return [(persons[person_id], found[person_id]) for person_id in sorted(found)]
+
+
+def open_months(
+    person_ids: Collection[int], today: date | None = None, *, submittable: bool = False
+) -> dict[int, list[tuple[int | None, date]]]:
+    """Je Person die abgeschlossenen Monate (vor dem laufenden) mit bestätigten, noch nicht eingereichten Stunden, je
+    als (ID des Veranstalters, Monat), ältester zuerst; zurückgegebene Abrechnungen zählen als offen (wie
+    ``open_organizers``). ``submittable``: nur Monate, die sich heute einreichen lassen (wie ``MonthView.can_submit``:
+    kein unbestätigter vergangener Einsatz im Monat, Satz für jede Zeile). Für „Zu tun“, höchstens vier Abfragen
+    unabhängig von der Zahl der Personen."""
+    if not person_ids:
+        return {}
+    current = (today or timezone.localdate()).replace(day=1)
+    rows = Participation.objects.filter(
+        person_id__in=person_ids,
+        function__is_billable=True,
+        status=REGISTERED,
+        confirmed_at__isnull=False,
+        occurrence__starts_at__lt=_start(current),
+    ).values_list("person_id", "occurrence__event__department_id", "occurrence__starts_at", "function_id")
+    lines: list[tuple[int, int | None, date, int]] = [
+        (person, department, timezone.localdate(starts), function) for person, department, starts, function in rows
+    ]
+    pending = {(person, department, day.replace(day=1)) for person, department, day, _ in lines}
+    if not pending:
+        return {}
+    claimed = set(
+        Claim.objects.filter(person_id__in=person_ids, status__in=LOCKING_STATUSES).values_list(
+            "person_id", "department_id", "month"
+        )
+    )
+    pending -= claimed
+    if submittable and pending:
+        pending -= _blocked_months(person_ids, current, lines)
+    found: dict[int, list[tuple[int | None, date]]] = {}
+    for person, department, month in sorted(pending, key=lambda row: (row[2], row[1] or 0)):
+        found.setdefault(person, []).append((department, month))
+    return found
+
+
+def _blocked_months(
+    person_ids: Collection[int], current: date, lines: list[tuple[int, int | None, date, int]]
+) -> set[tuple[int, int | None, date]]:
+    """(Person, Veranstalter, Monat), die sich nicht einreichen lassen: mit unbestätigtem vergangenem Einsatz (wie
+    ``_unconfirmed``) oder mit einer bestätigten Zeile ohne Satz am Termintag. Zwei Abfragen."""
+    unconfirmed = Participation.objects.filter(
+        person_id__in=person_ids,
+        function__is_billable=True,
+        status=REGISTERED,
+        confirmed_at__isnull=True,
+        occurrence__cancelled_at__isnull=True,
+        occurrence__starts_at__lte=timezone.now(),
+        occurrence__starts_at__lt=_start(current),
+    ).values_list("person_id", "occurrence__event__department_id", "occurrence__starts_at")
+    blocked: set[tuple[int, int | None, date]] = {
+        (person, department, timezone.localdate(starts).replace(day=1)) for person, department, starts in unconfirmed
+    }
+    found = rates_for(person_ids, {function for *_, function in lines}, max(day for _, _, day, _ in lines))
+    for person, department, day, function in lines:
+        if not any(rate.valid_from <= day for rate in found.get((person, function), [])):
+            blocked.add((person, department, day.replace(day=1)))
+    return blocked
 
 
 # Einreichen

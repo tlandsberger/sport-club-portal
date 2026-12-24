@@ -252,7 +252,7 @@ async function templatePages(page: Page): Promise<Entry[]> {
  * des Kindes mit dem Abschnitt und die Seite mit Text, Widerruf und Verlauf. */
 async function consentPages(page: Page): Promise<Entry[]> {
   await page.goto("/meine-daten/");
-  const child = page.getByRole("navigation", { name: "Person wählen" }).getByRole("link", { name: DEMO.child.name });
+  const child = page.getByRole("navigation", { name: "Person wählen" }).getByRole("link", { name: "Mia", exact: true });
   const overview = await hrefOf(child);
   await child.click();
   await expect(page.getByRole("region", { name: "Einwilligungen" })).toBeVisible();
@@ -416,11 +416,37 @@ for (const scheme of ["light", "dark"] as const) {
         await page.keyboard.press("Tab");
         await expect(list.getByRole("link", { name: "Leichtathletik" })).toBeFocused();
         await page.keyboard.press("Enter");
-        await expect(page.getByRole("heading", { level: 1, name: "Leichtathletik · Personen" })).toBeVisible();
+        await expect(page.getByRole("heading", { level: 1, name: "Leichtathletik · Übersicht" })).toBeVisible();
         await expectNoA11yViolations(page);
         await context.close();
       });
     }
+
+    test("Übersichten, „Zu tun“, Familienleiste und Reiter", async ({ browser }) => {
+      const club = await signedIn(browser, DEMO.clubHead, { colorScheme: scheme });
+      const turnen = await departmentId(club.page, "Turnen");
+      await checkPages(club.page, [
+        { path: "/uebersicht/verein/", heading: "Verein · Übersicht" },
+        { path: `/uebersicht/verein/?abteilung=${turnen}`, heading: "Verein · Übersicht" },
+      ]);
+      await expect(club.page.getByLabel("Abteilung", { exact: true })).toHaveValue(turnen);
+      await club.context.close();
+
+      // Abteilungsleitung mit Aufgaben: Übersicht ihrer Abteilung und Startseite
+      const head = await signedIn(browser, DEMO.turnenHead, { colorScheme: scheme });
+      await checkPages(head.page, [{ path: `/uebersicht/${turnen}/`, heading: "Turnen · Übersicht" }]);
+      await checkPages(head.page, [{ path: "/", heading: "Hallo Tom" }]);
+      await expect(head.page.getByRole("region", { name: "Zu tun" }).getByRole("link")).not.toHaveCount(0);
+      await head.context.close();
+
+      const parent = await signedIn(browser, DEMO.parent, { colorScheme: scheme });
+      const persons = parent.page.getByRole("navigation", { name: "Person wählen" });
+      await checkPages(parent.page, [{ path: "/termine/", heading: "Termine" }]);
+      await expect(persons.getByRole("link")).toHaveText(["Alle", "Emil", "Mia"]);
+      await checkPages(parent.page, [{ path: "/meine-daten/", heading: "Meine Daten" }]);
+      await expect(persons.getByRole("link")).toHaveText(["Petra", "Emil", "Mia"]);
+      await parent.context.close();
+    });
 
     test("Menü „Weitere Aktionen“ auf der Seite einer Person", async ({ browser }) => {
       const context = await browser.newContext({ storageState: ADMIN_STATE, colorScheme: scheme });

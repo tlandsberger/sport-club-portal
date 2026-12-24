@@ -97,12 +97,12 @@ def test_creates_club_departments_fields_and_persons(settings):
     assert list(Department.objects.values_list("name", flat=True)) == ["Leichtathletik", "Turnen"]
     for department in Department.objects.all():
         assert FieldDefinition.objects.filter(department=department).count() == 2
-    assert len(PERSONS) == 12
+    assert len(PERSONS) == 13
     assert Person.objects.count() == len(PERSONS) + 3  # dazu ein Gast und zwei Ausgetretene (privacy/demo.py)
     kinds = set(RoleAssignment.objects.values_list("kind", flat=True))
     assert kinds == {kind.value for kind in RoleKind}
-    assert Representation.objects.count() == 1
-    assert ClubMembership.objects.count() == 13  # alle außer dem Elternteil, dazu die zwei Ausgetretenen
+    assert Representation.objects.count() == 2  # Petra vertritt Mia und Emil
+    assert ClubMembership.objects.count() == 14  # alle außer dem Elternteil, dazu die zwei Ausgetretenen
 
 
 def test_users_can_sign_in_with_the_demo_password(settings):
@@ -303,7 +303,7 @@ def test_keeps_the_set_up_admin(settings, rf):
     admin.set_password("Sicher-12345!")
     admin.save()
     seed(force=True)
-    assert Person.objects.count() == 16
+    assert Person.objects.count() == len(PERSONS) + 4  # dazu Gast, zwei Ausgetretene und der Administrator
     admin.refresh_from_db()
     assert admin.is_active and is_set_up(admin) and rights.is_club_admin(admin)
 

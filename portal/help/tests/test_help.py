@@ -32,6 +32,7 @@ def slugs(user) -> set[str]:
 
 def test_chapters_by_role(users):
     everyone = {"erste-schritte", "zugang", "meine-daten", "datenschutz", "benachrichtigungen", "termine", "fragen"}
+    everyone |= {"ich-und-meine-familie"}
     leader = {"fuer-abteilungen", "personen", "veranstaltungen", "uebungsleiter", "abrechnung", "nachweise"}
     assert slugs(users["parent"]) == everyone
     assert slugs(users["trainer"]) == everyone | {"uebungsleiter", "abrechnung", "nachweise"}
@@ -45,6 +46,25 @@ def test_chapters_by_role(users):
 def test_every_chapter_names_its_audience():
     assert all(chapter.audience for chapter in chapters.CHAPTERS)
     assert {chapter.group for chapter in chapters.CHAPTERS} <= set(chapters.GROUPS)
+
+
+def test_groups_follow_areas(users):
+    groups = {name: [chapter.slug for chapter in items] for name, items in chapters.grouped(users["club_admin"])}
+    assert list(groups) == list(chapters.GROUPS)
+    assert groups["Ich und meine Familie"] == ["ich-und-meine-familie", "termine", "meine-daten"]
+    assert groups["Für Übungsleiter"] == ["uebungsleiter", "abrechnung", "nachweise"]
+    assert groups["Datenschutz"] == ["datenschutz"]
+
+
+def test_groups_without_visible_chapter_are_hidden(users):
+    names = [name for name, _ in chapters.grouped(users["parent"])]
+    assert names == ["Erste Schritte", "Ich und meine Familie", "Datenschutz"]
+
+
+def test_family_chapter_needs_person(client, client_for):
+    url = reverse("help_chapter", args=["ich-und-meine-familie"])
+    assert client.get(url).status_code == 404
+    assert client_for("parent").get(url).status_code == 200
 
 
 def test_public_chapters_without_login(client):
@@ -79,8 +99,8 @@ def test_every_chapter_renders_for_club_admin(client_for, users):
 
 def test_chapter_navigation_follows_visible_chapters(client_for):
     page = client_for("parent").get(reverse("help_chapter", args=["meine-daten"])).content.decode()
-    assert reverse("help_chapter", args=["zugang"]) in page
-    assert reverse("help_chapter", args=["benachrichtigungen"]) in page
+    assert reverse("help_chapter", args=["termine"]) in page
+    assert reverse("help_chapter", args=["datenschutz"]) in page
 
 
 def test_sidebar_links_to_help(client_for):

@@ -10,9 +10,9 @@ test("Mitglied meldet sich für einen Termin an und wieder ab", async ({ browser
   const register = page.getByRole("button", { name: `${DEMO.athlete.name} anmelden: Lauftraining` });
   const unregister = page.getByRole("button", { name: `${DEMO.athlete.name} abmelden: Lauftraining` });
   await register.first().click();
-  await expect(page.getByText(`${DEMO.athlete.name} ist angemeldet.`)).toBeVisible();
+  await expect(page.getByText("Du bist angemeldet.")).toBeVisible();
   await unregister.first().click();
-  await expect(page.getByText(`${DEMO.athlete.name} ist abgemeldet.`)).toBeVisible();
+  await expect(page.getByText("Du bist abgemeldet.")).toBeVisible();
   await expect(unregister).toHaveCount(0);
   await context.close();
 });
@@ -25,13 +25,13 @@ test("Volle Veranstaltung: Warteliste und Nachrücken", async ({ browser }) => {
   await expect(athlete.page.getByText("Alle Plätze sind belegt.")).toBeVisible();
   await athlete.page.getByLabel("Was bringst du mit?").selectOption("Salat");
   await athlete.page.getByRole("button", { name: "Auf die Warteliste" }).click();
-  await expect(athlete.page.getByText(`${DEMO.athlete.name} steht auf der Warteliste.`)).toBeVisible();
+  await expect(athlete.page.getByText("Du stehst auf der Warteliste.")).toBeVisible();
 
   // Tom meldet sich ab: Lena wartet am längsten und rückt nach
   const head = await signedIn(browser, DEMO.turnenHead);
   await head.page.goto("/termine/");
   await head.page.getByRole("button", { name: `${DEMO.turnenHead.name} abmelden: Vereinsfest` }).click();
-  await expect(head.page.getByText(`${DEMO.turnenHead.name} ist abgemeldet.`)).toBeVisible();
+  await expect(head.page.getByText("Du bist abgemeldet.")).toBeVisible();
   await head.context.close();
 
   const waiting = await signedIn(browser, DEMO.athleticsHead);
@@ -54,9 +54,10 @@ test("Volle Veranstaltung: Warteliste und Nachrücken", async ({ browser }) => {
 test("Vertreterin meldet ein Kind an", async ({ browser }) => {
   const { context, page } = await signedIn(browser, DEMO.parent);
   await page.goto("/termine/");
-  await page.getByRole("button", { name: `${DEMO.child.name} anmelden: Kinderturnen` }).first().click();
-  await expect(page.getByText(`${DEMO.child.name} ist angemeldet.`)).toBeVisible();
-  await expect(page.getByRole("button", { name: `${DEMO.child.name} abmelden: Kinderturnen` }).first()).toBeVisible();
+  // In der Familie nennen Knöpfe und Meldungen den Vornamen
+  await page.getByRole("button", { name: "Mia anmelden: Kinderturnen", exact: true }).first().click();
+  await expect(page.getByText("Mia ist angemeldet.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Mia abmelden: Kinderturnen", exact: true }).first()).toBeVisible();
   await context.close();
 });
 

@@ -1,12 +1,24 @@
 {% load help %}
 <p>Vereinsleiter und Vereinsadministratoren haben den <strong>Bereich</strong> <strong>Verein</strong>. Dort arbeitest du für den Verein und für alle Abteilungen.</p>
 
+<h2 id="uebersicht">Übersicht</h2>
+<p>Wählst du <strong>Verein</strong> im Umschalter, öffnet sich die <strong>Übersicht</strong>. Sie steht auch als erster Punkt im Menü.</p>
+<p>Oben wählst du mit dem Filter <strong>Abteilung</strong> <strong>Alle</strong>, <strong>Verein</strong> oder eine Abteilung und tippst auf <strong>Anzeigen</strong>. Aufgaben und Kennzahlen folgen dem Filter. <strong>Löschung vorgemerkt</strong> gehört zum Verein und fehlt, wenn du eine Abteilung wählst.</p>
+<ul>
+  <li><strong>Zu tun:</strong> die Aufgaben im Verein. Dazu gehören auch die der Abteilungen, in denen du kein Amt hast. Das Etikett zeigt, wen sie betreffen. Abteilungen mit eigenem Amt haben ihre eigene Übersicht. Ist nichts offen, steht da <strong>Nichts zu tun.</strong></li>
+  <li><strong>Termine diese Woche:</strong> von Verein und aktiven Abteilungen, Montag bis Sonntag, ohne abgesagte.</li>
+  <li><strong>Löschung vorgemerkt:</strong> Anzahl der vorgemerkten Personen. Ein Tipp führt zur gefilterten Personenliste.</li>
+  <li><strong>Schnellzugriff:</strong> Kacheln zu den Seiten deines Menüs.</li>
+</ul>
+{% screenshot 'verein-uebersicht' 'Die Übersicht im Bereich „Verein“ mit „Zu tun“, Kennzahlen und Schnellzugriff.' %}
+
 <h2 id="menue">Was im Menü steht</h2>
 <p>Du siehst nur die Punkte, für die du ein Recht hast.</p>
 <div class="overflow-x-auto">
 <table class="table table-sm">
   <thead class="text-base-content/70"><tr><th scope="col">Menüpunkt</th><th scope="col">Wer</th><th scope="col">Dort findest du</th></tr></thead>
   <tbody>
+    <tr><td><strong>Übersicht</strong></td><td>Vereinsleiter und Vereinsadministratoren</td><td><a href="#uebersicht">Zu tun, Kennzahlen, Schnellzugriff</a></td></tr>
     <tr><td><strong>Personen</strong></td><td>Vereinsleiter und Vereinsadministratoren</td><td><a href="{% url 'help_chapter' 'personen' %}">Alle Personen, Mitgliedschaften, CSV-Import, Auskunft, Person löschen</a></td></tr>
     <tr><td><strong>Veranstaltungen</strong></td><td>Vereinsleiter und Vereinsadministratoren</td><td><a href="{% url 'help_chapter' 'veranstaltungen' %}">Veranstaltungen von Verein und Abteilungen</a></td></tr>
     <tr><td><strong>Abrechnungen</strong></td><td>Vereinsleiter</td><td><a href="{% url 'help_chapter' 'abrechnung' %}#pruefen">Prüfen und freigeben</a>; unter „Weitere Aktionen“ die <a href="{% url 'help_chapter' 'abrechnung' %}#saetze">Stundensätze</a></td></tr>
@@ -19,7 +31,7 @@
 </div>
 
 <h2 id="filter">Filter „Abteilung“</h2>
-<p><strong>Personen</strong>, <strong>Veranstaltungen</strong>, <strong>Abrechnungen</strong>, <strong>Nachweise</strong> und <strong>Nachweise prüfen</strong> zeigen zuerst alles. Mit dem Filter <strong>Abteilung</strong> wählst du <strong>Alle</strong>, <strong>Verein</strong> oder eine Abteilung und tippst auf <strong>Anzeigen</strong>.</p>
+<p>Die <a href="#uebersicht">Übersicht</a>, <strong>Personen</strong>, <strong>Veranstaltungen</strong>, <strong>Abrechnungen</strong>, <strong>Nachweise</strong> und <strong>Nachweise prüfen</strong> zeigen zuerst alles. Mit dem Filter <strong>Abteilung</strong> wählst du <strong>Alle</strong>, <strong>Verein</strong> oder eine Abteilung und tippst auf <strong>Anzeigen</strong>.</p>
 <p>Seiten, die immer zu genau einem Veranstalter gehören, haben kein <strong>Alle</strong>. Das sind zum Beispiel <strong>Stundensätze</strong>, die Prüfansicht, <strong>Vorlagen</strong>, <strong>Arten</strong>, <strong>Funktionen</strong> und <strong>Ferien und Feiertage</strong>. Sie zeigen zuerst den Verein, wenn du nicht aus einer gefilterten Liste kommst.</p>
 <p>Gibt es nur eine Abteilung, blendet die Personenliste den Filter aus.</p>
 {% screenshot 'verein-personen-filter' 'Die Personenliste im Bereich „Verein“, gefiltert auf eine Abteilung.' %}

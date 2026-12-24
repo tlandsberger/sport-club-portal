@@ -12,7 +12,7 @@ from portal.club.models import Department
 from portal.people import rights
 from portal.people.models import Person, Representation, RoleAssignment, RoleKind
 
-from .models import LOCKING_STATUSES, Claim
+from .models import LOCKING_STATUSES, Claim, ClaimStatus
 
 
 def can_manage_rates(user: Any, department: Department | None) -> bool:
@@ -163,6 +163,36 @@ def decide_check(user: Any, department: Department | None) -> Callable[[Claim], 
     own_side = _own_side(own)
     self_ok = department is not None and _self_approving_head(own, department)
     return lambda claim: claim.status in LOCKING_STATUSES and (claim.person_id not in own_side or self_ok)
+
+
+def decidable_counts(user: Any, offices: rights.Offices | None = None) -> dict[int | None, int]:
+    """Je Veranstalter (``None`` für den Verein) die Zahl der eingereichten Abrechnungen, die der Benutzer freigeben
+    darf (wie ``decide_check``: Vereinsleiter alle, Abteilungsleiter ihre aktiven Abteilungen, eigene und vertretene
+    Personen nur mit „Darf eigene Abrechnungen freigeben“). Für „Zu tun“; ``offices``: die schon geladenen Ämter.
+    Höchstens drei Abfragen."""
+    own = rights.person_of(user)
+    if own is None:
+        return {}
+    offices = offices if offices is not None else rights.offices(user)
+    if not offices.club_head and not offices.heads:
+        return {}
+    claims = Claim.objects.filter(status=ClaimStatus.SUBMITTED)
+    if not offices.club_head:
+        claims = claims.filter(department_id__in=offices.heads)
+    rows = list(claims.values_list("department_id", "person_id"))
+    if not rows:
+        return {}
+    own_side = _own_side(own)
+    self_ok = set(
+        RoleAssignment.objects.filter(person=own, kind=RoleKind.DEPARTMENT_HEAD, allows_self_approval=True).values_list(
+            "department_id", flat=True
+        )
+    )
+    found: dict[int | None, int] = {}
+    for department_id, person_id in rows:
+        if person_id not in own_side or (department_id is not None and department_id in self_ok):
+            found[department_id] = found.get(department_id, 0) + 1
+    return found
 
 
 def decider_persons(claims: list[Claim]) -> dict[int, set[int]]:

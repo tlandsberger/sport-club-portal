@@ -1,0 +1,38 @@
+{% load help %}
+<p>Der <strong>Bereich</strong> <strong>Ich</strong> gehört dir und den Personen, die du vertrittst, zum Beispiel deinen Kindern. Alle stehen in einer Ansicht. Hast du kein Amt, gibt es nur diesen Bereich, und das Wort „Ich“ siehst du nirgends.</p>
+
+<h2 id="zu-tun">Startseite und „Zu tun“</h2>
+<p>Oben auf der Startseite steht die Karte <strong>Zu tun</strong>. Sie sammelt, was du erledigen musst, aus allen deinen Bereichen. Darunter folgen die <strong>Nächsten Termine</strong> von dir und deinen Personen. Gibt es nichts, steht da <strong>Nichts zu tun.</strong></p>
+{% screenshot 'start-zu-tun' 'Die Startseite mit der Karte „Zu tun“ und einem Etikett an jeder Aufgabe.' %}
+<p>Tippe auf eine Aufgabe. Du landest direkt auf der passenden Seite im richtigen Bereich. Rechts steht, wen oder was sie betrifft: die Person, die Abteilung oder <strong>Verein</strong>. Deine eigenen Aufgaben tragen <strong>Ich</strong>, wenn du ein Amt hast und niemanden vertrittst. Ohne Amt und ohne Vertretung gibt es kein Etikett.</p>
+<div class="overflow-x-auto">
+<table class="table table-sm">
+  <thead class="text-base-content/70"><tr><th scope="col">Aufgabe</th><th scope="col">Wer sie sieht</th></tr></thead>
+  <tbody>
+    <tr><td><strong>Stunden für 1 Termin bestätigen</strong></td><td>Übungsleiter und ihre Vertreter</td></tr>
+    <tr><td><strong>Abrechnung … einreichen</strong>, mit Frist, wenn der Verein eine festgelegt hat</td><td>Wer bestätigte Stunden noch nicht eingereicht hat, und die Vertreter</td></tr>
+    <tr><td><strong>Erklärung „…“ fehlt</strong>, <strong>Nachweis „…“ fehlt</strong>, <strong>Nachweis „…“ läuft am … ab</strong>, <strong>Einwilligung „…“ entscheiden</strong></td><td>Wer für die Person antwortet: Vertreter bei Minderjährigen, sonst die Person selbst</td></tr>
+    <tr><td><strong>Abrechnung freigeben</strong></td><td>Leiter</td></tr>
+    <tr><td><strong>Nachweis prüfen</strong></td><td>Leiter</td></tr>
+    <tr><td><strong>Nachricht zur Löschung nicht zugestellt</strong>, <strong>Löschung durch Sperre aufgehalten</strong></td><td>Vereinsleiter und Vereinsadministratoren</td></tr>
+  </tbody>
+</table>
+</div>
+<p><strong>Abrechnung … einreichen</strong> steht erst da, wenn du einreichen kannst. Fehlt noch eine Bestätigung, steht dort zuerst <strong>Stunden für 1 Termin bestätigen</strong>. Die Frist steht dahinter, zum Beispiel als <strong>(Frist …)</strong> oder bei mehreren Abrechnungen als <strong>(nächste Frist …)</strong>. Ist sie vorbei, steht <strong>(Frist abgelaufen)</strong> da.</p>
+<p>Sind es mehrere gleiche Aufgaben, steht eine Zeile mit der Anzahl da, zum Beispiel <strong>2 Abrechnungen freigeben</strong>. Neuigkeiten und Änderungen an Terminen stehen nicht in „Zu tun“. Sie kommen als <a href="{% url 'help_chapter' 'benachrichtigungen' %}">Push-Benachrichtigung oder E-Mail</a>.</p>
+
+<h2 id="person">Person wählen</h2>
+<p>Vertrittst du jemanden, steht unter <strong>Termine</strong> oben eine Leiste: <strong>Alle</strong> und je Person ihr Vorname. Tippe auf einen Namen, dann siehst du nur ihre Termine. <strong>Alle</strong> zeigt wieder alle.</p>
+{% screenshot 'termine-familie' 'Die Seite „Termine“ mit der Leiste „Alle“ und den Vornamen der Familie.' %}
+<ul>
+  <li>Die Leiste gibt es erst ab zwei Personen. Vertrittst du ein Kind und bist selbst nicht dabei, fehlt sie.</li>
+  <li>Du selbst stehst nur darin, wenn du Mitglied oder Übungsleiter bist oder zu einem kommenden Termin angemeldet bist.</li>
+  <li>Haben zwei Personen denselben Vornamen, stehen Vor- und Nachname da.</li>
+</ul>
+
+<h2 id="namen">Namen in Knöpfen und Meldungen</h2>
+<p>Vertrittst du jemanden, nennen Knöpfe und Meldungen die Person: <strong>Mia anmelden</strong>, <strong>Mia abmelden</strong>, danach <strong>Mia ist angemeldet.</strong>, <strong>Mia steht auf der Warteliste.</strong> oder <strong>Mia ist abgemeldet.</strong></p>
+<p>Bist du allein, heißen die Knöpfe <strong>Anmelden</strong> und <strong>Abmelden</strong>, und du liest <strong>Du bist angemeldet.</strong>, <strong>Du stehst auf der Warteliste.</strong> oder <strong>Du bist abgemeldet.</strong> Mehr unter <a href="{% url 'help_chapter' 'termine' %}">Termine</a>.</p>
+
+<h2 id="daten">Daten je Person</h2>
+<p>Unter <strong>Daten</strong> hat jede Person einen Reiter mit ihrem Vornamen. Mehr unter <a href="{% url 'help_chapter' 'meine-daten' %}">Meine Daten</a>. <strong>Zugang</strong> gilt nur für dich selbst.</p>

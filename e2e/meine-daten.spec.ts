@@ -12,8 +12,8 @@ test("Elternteil ändert die Telefonnummer des Kindes", async ({ browser }) => {
   await loginWithPassword(page, DEMO.parent.email, DEMO_PASSWORD);
   await page.goto("/meine-daten/");
   const persons = page.getByRole("navigation", { name: "Person wählen" });
-  await persons.getByRole("link", { name: DEMO.child.name }).click();
-  await expect(persons.getByRole("link", { name: DEMO.child.name })).toHaveAttribute("aria-current", "page");
+  await persons.getByRole("link", { name: "Mia", exact: true }).click();
+  await expect(persons.getByRole("link", { name: "Mia", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("heading", { level: 2, name: DEMO.child.name })).toBeVisible();
   await expectNoA11yViolations(page);
   await expect(page.getByLabel("Telefon")).toHaveValue(SEEDED);
@@ -22,7 +22,7 @@ test("Elternteil ändert die Telefonnummer des Kindes", async ({ browser }) => {
   await expect(page.getByText("Kontaktdaten gespeichert.")).toBeVisible();
   await expect(page.getByLabel("Telefon")).toHaveValue(phone);
   // Die eigenen Kontaktdaten bleiben unverändert
-  await persons.getByRole("link", { name: DEMO.parent.name }).click();
+  await persons.getByRole("link", { name: "Petra", exact: true }).click();
   await expect(page.getByLabel("Telefon")).toHaveValue("");
   await context.close();
 
@@ -38,7 +38,7 @@ test("Elternteil ändert die Telefonnummer des Kindes", async ({ browser }) => {
   const restorePage = await restore.newPage();
   await loginWithPassword(restorePage, DEMO.parent.email, DEMO_PASSWORD);
   await restorePage.goto("/meine-daten/");
-  await restorePage.getByRole("navigation", { name: "Person wählen" }).getByRole("link", { name: DEMO.child.name }).click();
+  await restorePage.getByRole("navigation", { name: "Person wählen" }).getByRole("link", { name: "Mia", exact: true }).click();
   await restorePage.getByLabel("Telefon").fill(SEEDED);
   await restorePage.getByRole("button", { name: "Kontaktdaten speichern" }).click();
   await expect(restorePage.getByText("Kontaktdaten gespeichert.")).toBeVisible();

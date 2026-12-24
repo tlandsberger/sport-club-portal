@@ -1,0 +1,16 @@
+{% comment %}„Zu tun“ (Spec 5.5): todos (core.todo.Todo), labels (Etikett je Zeile zeigen). Startseite und Übersicht eines Bereichs.{% endcomment %}
+<section class="card mb-6 bg-base-100 shadow-sm" aria-labelledby="h-zu-tun" data-todo><div class="card-body">
+  <h2 class="card-title" id="h-zu-tun">Zu tun</h2>
+  {% if todos %}
+  <ul class="list">
+    {% for todo in todos %}
+    <li class="list-row items-center max-sm:flex max-sm:flex-wrap">
+      <div class="list-col-grow"><a class="link link-hover font-semibold" href="{{ todo.url }}">{{ todo.text }}</a></div>
+      {% if labels and todo.label %}<span class="badge badge-ghost badge-sm">{{ todo.label }}</span>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="text-base-content/70">Nichts zu tun.</p>
+  {% endif %}
+</div></section>
