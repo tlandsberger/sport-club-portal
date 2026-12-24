@@ -27,6 +27,7 @@
           <a class="link link-hover font-semibold" href="{% url 'event_detail' event.pk %}{{ area_origin }}">{{ event.title }}</a>
           {% if department_filter %}<span class="badge badge-ghost badge-sm">{{ event.department|organizer_label }}</span>{% endif %}
           {% if event.event_type %}<span class="badge badge-ghost badge-sm">{{ event.event_type }}</span>{% endif %}
+          {% if event.is_external %}<span class="badge badge-ghost badge-sm">extern</span>{% endif %}
           <div class="text-sm text-base-content/70">{% if event.next_start %}Nächster Termin: {{ event.next_start|date:"D, d.m.Y, H:i" }}{% else %}Keine kommenden Termine{% endif %}</div>
         </div>
       </li>

@@ -21,7 +21,7 @@ export const DEMO = {
   turnenHead: { name: "Tom Tiedemann", email: "tom.tiedemann@musterstadt.example" }, // Abteilungsleiter Turnen
   turnenAdmin: { name: "Tina Thiel", email: "tina.thiel@musterstadt.example" }, // Abteilungsadministratorin Turnen
   turnenTrainer: { name: "Paula Peters", email: "paula.peters@musterstadt.example" }, // Übungsleiterin Turnen
-  parent: { name: "Petra Meyer", email: "petra.meyer@musterstadt.example" }, // Vertreterin von Mia, kein Mitglied
+  parent: { name: "Petra Meyer", email: "petra.meyer@musterstadt.example" }, // Vertreterin von Mia und Emil, kein Mitglied
   child: { name: "Mia Meyer" }, // minderjährig, Turnen, ohne Benutzer
   member: { name: "Karl Krüger", email: "karl.krueger@musterstadt.example" }, // Vereinsmitglied ohne Abteilung und Benutzer
 } as const;

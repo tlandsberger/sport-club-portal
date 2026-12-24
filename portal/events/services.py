@@ -169,6 +169,8 @@ EVENT_FIELDS = (
     "event_type",
     "location",
     "location_url",
+    "host",
+    "host_url",
     "description",
     "capacity",
     "trainers_count",

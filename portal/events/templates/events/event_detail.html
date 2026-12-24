@@ -35,6 +35,11 @@
   <h2 class="card-title" id="h-daten">Daten</h2>
   <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
     <dt class="text-base-content/70">Ort</dt><dd>{% if event.location_url %}<a class="link" href="{{ event.location_url }}">{{ event.location|default:"Ort ansehen" }}</a>{% else %}{{ event.location|default:"–" }}{% endif %}</dd>
+    {% if event.is_external %}
+    <dt class="text-base-content/70">Ausrichter</dt><dd>{% if event.host_url %}<a class="link" href="{{ event.host_url }}">{{ event.host }}</a>{% else %}{{ event.host }}{% endif %}</dd>
+    {% elif event.host_url %}
+    <dt class="text-base-content/70">Link</dt><dd><a class="link" href="{{ event.host_url }}">Zur Veranstaltung</a></dd>
+    {% endif %}
     <dt class="text-base-content/70">Höchstzahl</dt><dd>{{ event.capacity|default:"unbegrenzt" }}{% if event.capacity and event.trainers_count %} (mit Übungsleitern){% endif %}</dd>
     <dt class="text-base-content/70">Zielgruppen</dt><dd>gelten als {{ event.get_target_mode_display }}</dd>
     <dt class="text-base-content/70">Gäste willkommen</dt><dd>{{ event.guests_welcome|yesno:"ja,nein" }}</dd>

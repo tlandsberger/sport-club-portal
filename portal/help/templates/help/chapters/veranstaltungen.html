@@ -11,7 +11,7 @@
 </ul>
 
 <h2 id="anlegen">Veranstaltung anlegen</h2>
-<p><strong>Veranstaltung anlegen</strong> fragt im Bereich <strong>Verein</strong> nach dem <strong>Veranstalter</strong> (vorgewählt ist der Verein oder die gefilterte Abteilung). Im Bereich einer Abteilung entsteht die Veranstaltung für sie. Dann fragt das Formular <strong>Name</strong>, <strong>Art</strong>, <strong>Ort</strong>, <strong>Link zum Ort</strong>, <strong>Beschreibung</strong>, <strong>Höchstzahl</strong>, <strong>Übungsleiter zählen zur Höchstzahl</strong>, <strong>Zielgruppen gelten als</strong> und <strong>Gäste willkommen</strong>. Bei <strong>Termine</strong> wählst du:</p>
+<p><strong>Veranstaltung anlegen</strong> fragt im Bereich <strong>Verein</strong> nach dem <strong>Veranstalter</strong> (vorgewählt ist der Verein oder die gefilterte Abteilung). Im Bereich einer Abteilung entsteht die Veranstaltung für sie. Dann fragt das Formular <strong>Name</strong>, <strong>Art</strong>, <strong>Ort</strong>, <strong>Link zum Ort</strong>, <strong>Ausrichter</strong>, <strong>Link zur Veranstaltung</strong>, <strong>Beschreibung</strong>, <strong>Höchstzahl</strong>, <strong>Übungsleiter zählen zur Höchstzahl</strong>, <strong>Zielgruppen gelten als</strong> und <strong>Gäste willkommen</strong>. Bei <strong>Termine</strong> wählst du:</p>
 <ul>
   <li><strong>Einmalig:</strong> ein <strong>Datum</strong> mit <strong>Von</strong> und <strong>Bis</strong>.</li>
   <li><strong>Wiederkehrend:</strong> <strong>Wochentage</strong>, Uhrzeit, <strong>Rhythmus</strong> und <strong>Gültig ab</strong>. Je Wochentag entsteht ein Zeitplan.</li>
@@ -20,6 +20,15 @@
 <p>Mit <strong>Anmeldung öffnet (Stunden vorher)</strong> und <strong>Anmeldung schließt (Stunden vorher)</strong> legst du den Anmeldezeitraum fest. Steht nur ein Veranstalter zur Wahl, kannst du gleich bis zu drei <strong>Fest eingeteilte Übungsleiter</strong> wählen. Sonst trägst du sie danach am Zeitplan oder am Termin ein.</p>
 <p>Termine entstehen höchstens 12 Monate im Voraus.</p>
 {% screenshot 'veranstaltung' 'Die Seite einer Veranstaltung mit Daten, Zielgruppen, Zeitplänen und Terminen.' %}
+
+<h3 id="ausrichter">Externer Ausrichter</h3>
+<p>Richtet jemand anderes aus, zum Beispiel ein anderer Verein, trägst du ihn bei <strong>Ausrichter</strong> ein. Unter dem Feld steht „Leer, wenn ihr selbst ausrichtet.“ Der <strong>Veranstalter</strong> bleibt deine Abteilung oder der Verein, und Sichtbarkeit, Anmeldung und Teilnehmerliste funktionieren wie sonst.</p>
+<ul>
+  <li>Bei <strong>Link zur Veranstaltung</strong> trägst du die Adresse der Seite zur Veranstaltung ein. Auf den Seiten der Veranstaltung und ihrer Termine ist dann der Name unter <strong>Ausrichter</strong> verlinkt. Ohne Ausrichter steht dort <strong>Zur Veranstaltung</strong>.</li>
+  <li>Mit Ausrichter tragen die Veranstaltung und ihre Termine in den Listen das Etikett <strong>extern</strong>.</li>
+  <li>Das Kalender-Abo und die Kalenderdatei für Gäste nennen Ausrichter und Link.</li>
+  <li><strong>Meldung:</strong> Sammle die Anmeldungen im Portal und lade die Teilnehmerliste mit <a href="#export">Excel-Export</a> herunter, auf der Seite der Veranstaltung oder eines Termins unter „Weitere Aktionen“. Beide Dateien enthalten die Felder deiner Abteilung, die Datei eines Termins auch Hinweise und Notfallkontakte: Lösch vor dem Versenden alles, was der Ausrichter nicht braucht.</li>
+</ul>
 
 <h2 id="zeitplaene">Zeitpläne</h2>
 <p>Auf der Seite der Veranstaltung legst du unter „Weitere Aktionen“ einen weiteren Zeitplan an (<strong>Zeitplan anlegen</strong>). Der <strong>Rhythmus</strong> ist <strong>Alle x Wochen</strong> oder <strong>Einmal im Monat</strong> (zum Beispiel am letzten Wochentag). Unter <strong>Fällt aus in</strong> wählst du Ferien und Feiertage.</p>
@@ -103,7 +112,8 @@
   <li><strong>Teilnahmen:</strong> je Termin und Person eine Zeile mit Status, Funktion, Angaben und den Feldern deiner Abteilung.</li>
   <li><strong>Anwesenheit:</strong> je Person eine Zeile, je Termin eine Spalte. „x“ heißt angemeldet, „W“ Warteliste. <strong>Anzahl Teilnehmer</strong> zählt Angemeldete ohne Funktion.</li>
 </ul>
-<p>Die Datei enthält personenbezogene Daten. Gib sie nicht weiter und lösche sie, wenn du sie nicht mehr brauchst. Das Portal protokolliert den Export.</p>
+<p><strong>Excel-Export</strong> auf der Seite eines Termins liefert ohne Zeitraum ein Blatt <strong>Teilnehmer</strong> mit denselben Personen und Angaben wie die Teilnehmerliste, dazu Hinweis und Notfallkontakt.</p>
+<p>Die Dateien enthalten personenbezogene Daten. Gib sie nicht weiter und lösche sie, wenn du sie nicht mehr brauchst. Bei der Meldung an einen <a href="#ausrichter">externen Ausrichter</a> gibst du nur die Angaben weiter, die er braucht. Das Portal protokolliert den Export.</p>
 
 <h2 id="schnellzugang">Schnellzugang für Aushänge</h2>
 <p>Die Seite der Veranstaltung zeigt ab dem ersten Termin den Kasten <strong>Schnellzugang</strong> mit Code, QR-Code und <strong>Link</strong>, die Seite eines Termins ebenso. Lade den QR-Code mit <strong>QR-Code als SVG</strong> oder <strong>QR-Code als PNG</strong> herunter und hänge ihn aus. Er führt nur Benutzer weiter, die das Ziel sehen dürfen. Für Gäste nimm den Anmeldelink.</p>

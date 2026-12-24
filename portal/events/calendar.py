@@ -72,7 +72,10 @@ def _event(occurrence: Occurrence, uid: str, url: str, *, suffix: str = "", extr
     entry.add("dtend", occurrence.ends_at.astimezone(UTC))
     if occurrence.place:
         entry.add("location", occurrence.place)
-    description = "\n\n".join(text for text in (occurrence.note, occurrence.cancel_reason, *extra) if text)
+    event = occurrence.event
+    host = f"Ausrichter: {event.host}" if event.is_external else ""
+    texts = (host, event.host_url, occurrence.note, occurrence.cancel_reason, *extra)
+    description = "\n\n".join(text for text in texts if text)
     if description:
         entry.add("description", description)
     entry.add("status", "CANCELLED" if occurrence.is_cancelled else "CONFIRMED")

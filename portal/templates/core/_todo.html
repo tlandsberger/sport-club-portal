@@ -4,8 +4,9 @@
   {% if todos %}
   <ul class="list">
     {% for todo in todos %}
-    <li class="list-row items-center max-sm:flex max-sm:flex-wrap">
-      <div class="list-col-grow"><a class="link link-hover font-semibold" href="{{ todo.url }}">{{ todo.text }}</a></div>
+    {# Das Etikett bleibt rechts, ein langer Text bricht in seiner Spalte um #}
+    <li class="list-row items-center">
+      <div class="list-col-grow min-w-0"><a class="link link-hover font-semibold" href="{{ todo.url }}">{{ todo.text }}</a></div>
       {% if labels and todo.label %}<span class="badge badge-ghost badge-sm">{{ todo.label }}</span>{% endif %}
     </li>
     {% endfor %}

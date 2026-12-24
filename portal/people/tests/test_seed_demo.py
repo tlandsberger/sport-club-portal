@@ -137,6 +137,7 @@ def test_creates_events_with_trainers_and_target_groups(settings):
     assert EventFunction.objects.filter(is_billable=True).count() == 6
     assert list(Event.objects.values_list("title", flat=True)) == [
         "Kinderturnen",
+        "Kreismeisterschaft",
         "Lauftraining",
         "Schnupperturnen",
         "Vereinsfest",
@@ -165,6 +166,19 @@ def test_creates_upcoming_and_past_occurrences_with_registrations(settings):
     assert club.filter(status=ParticipationStatus.REGISTERED).count() == 2
     assert club.get(status=ParticipationStatus.WAITLIST).person.first_name == "Lena"
     assert not EventFavorite.objects.exists()
+
+
+def test_creates_one_external_event_with_registrations(settings):
+    seed(force=True)
+    event = Event.objects.select_related("department").exclude(host="").get()
+    assert (event.title, event.department.name) == ("Kreismeisterschaft", "Leichtathletik")
+    assert (event.host, event.host_url) == ("SV Nachbarstadt", "https://example.org/kreismeisterschaft")
+    occurrence = event.occurrences.get()
+    day = timezone.localdate(occurrence.starts_at)
+    assert day == timezone.localdate() + timedelta(days=21)
+    assert timezone.localdate(occurrence.registration_closes_at) == day - timedelta(days=7)
+    registered = Participation.objects.filter(occurrence=occurrence, status=ParticipationStatus.REGISTERED)
+    assert sorted(registered.values_list("person__first_name", flat=True)) == ["Anja", "Ben"]
 
 
 def test_creates_guest_event_with_guest_and_public_attachment(settings, media):
