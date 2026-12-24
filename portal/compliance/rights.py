@@ -15,7 +15,7 @@ from portal.people import rights
 from portal.people.models import Person, Representation, RoleAssignment, RoleKind
 
 from . import audience
-from .models import Audience, Kind, Proof, Template
+from .models import Audience, Kind, Proof, ProofStatus, Template
 
 
 def can_manage_templates(user: Any, department: Department | None) -> bool:
@@ -131,7 +131,7 @@ def can_review(user: Any, proof: Proof) -> bool:
 
 def reviews_any(user: Any) -> bool:
     """Menüpunkt „Nachweise prüfen“: Leiter (Verein oder aktive Abteilung), sobald es in ihrem Prüfbereich eine aktive
-    Nachweis-Vorlage gibt."""
+    Nachweis-Vorlage gibt (Vereinsleiter auch einer deaktivierten Abteilung mit offenen Nachweisen)."""
     return menu_flags(user)["reviews"]
 
 
@@ -143,9 +143,11 @@ def menu_flags(user: Any) -> dict[str, bool]:
     club = Q(kind__in=[RoleKind.CLUB_HEAD, RoleKind.CLUB_ADMIN])
     department = Q(kind__in=[RoleKind.DEPARTMENT_HEAD, RoleKind.DEPARTMENT_ADMIN], department__is_active=True)
     # Nachweis-Vorlagen im eigenen Prüfbereich: Vereinsvorlagen immer, Abteilungsvorlagen der eigenen Abteilung
-    # (Vereinsleiter: jeder aktiven Abteilung).
+    # (Vereinsleiter: jeder aktiven Abteilung und deaktivierter mit offenen Nachweisen – wie
+    # ``proofs.review_organizers``, sonst fände sie niemand).
     proofs = Template.objects.filter(kind=Kind.PROOF, is_active=True)
-    club_proofs = proofs.filter(Q(department__isnull=True) | Q(department__is_active=True))
+    waiting = Proof.objects.filter(status=ProofStatus.SUBMITTED, version__template=OuterRef("pk"))
+    club_proofs = proofs.filter(Q(department__isnull=True) | Q(department__is_active=True) | Exists(waiting))
     own_proofs = proofs.filter(Q(department__isnull=True) | Q(department=OuterRef("department")))
     rows = list(
         RoleAssignment.objects.filter(club | department, person=person)

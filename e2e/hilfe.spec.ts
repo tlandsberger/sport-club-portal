@@ -104,8 +104,7 @@ test("Screenshots für die Hilfe", async ({ browser }) => {
   await shoot(browser, parent, "termine-familie", async (page) => {
     await page.goto("/termine/");
     await expect(page.getByRole("navigation", { name: "Person wählen" }).getByRole("link")).toHaveText(["Alle", "Emil", "Mia"]);
-    // Leiste nach oben, damit auch am Handy die Zeilen mit den Vornamen im Bild sind
-    await page.getByRole("navigation", { name: "Person wählen" }).evaluate((nav) => nav.scrollIntoView());
+    // Oben ab der Überschrift: Titel und Leiste (am Desktop auch die ersten Zeilen mit Vornamen)
     await waitForAnimations(page);
   });
   await shoot(browser, parent, "meine-daten-reiter", async (page) => {
@@ -119,7 +118,8 @@ test("Screenshots für die Hilfe", async ({ browser }) => {
     await expect(page.getByRole("heading", { level: 1, name: "Verein · Übersicht" })).toBeVisible();
     await waitForAnimations(page);
   });
-  await shoot(browser, parent, "meine-daten", async (page) => {
+  // Ohne Vertretung, also ohne Reiter: die Seite selbst (die Reiter zeigt „meine-daten-reiter“)
+  await shoot(browser, athlete, "meine-daten", async (page) => {
     await page.goto("/meine-daten/");
     await expect(page.getByRole("heading", { level: 1, name: "Meine Daten" })).toBeVisible();
   });

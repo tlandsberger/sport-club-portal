@@ -120,6 +120,29 @@ def test_reviews_of_deactivated_department_stay_findable(turnen, athletics):
     assert str(athletics.pk) not in {choice.value for choice in page.context["department_filter"].choices}
 
 
+def test_reviews_of_deactivated_department_without_other_templates(turnen, athletics):
+    """Offene Nachweise nur noch einer deaktivierten Abteilung, keine aktive Vorlage sonst im Prüfbereich: Die
+    Vereinsleitung findet sie trotzdem (Prüfliste und „Zu tun“); Abteilungsleiter einer anderen Abteilung nicht."""
+    made = proof_template(athletics, "Kampfrichterkurs")
+    submitted(trainer(athletics), made)
+    athletics.is_active = False
+    athletics.save()
+    club = _club_head()
+    found = [row for row in rows(club) if "prüfen" in row[0]]
+    review = reverse("compliance_review", args=["verein"])
+    assert found == [("Nachweis prüfen", "Leichtathletik", "verein", f"{review}?abteilung={athletics.pk}")]
+    assert _listed(club, found[0][3]) == 1
+    # Gegenproben: Leitung einer anderen und der deaktivierten Abteilung, Vereinsadministrator (prüft nie)
+    admin = f.user_of(f.member(first="Achim"))
+    f.role(admin.person, RoleKind.CLUB_ADMIN)
+    for other in (leader(turnen), leader(athletics), admin):
+        assert [row for row in rows(other) if "prüfen" in row[0]] == []
+        assert f.client_of(other).get(review).status_code == 404
+    # Ohne offene Nachweise gibt es nichts mehr zu prüfen und keine Prüfliste
+    Proof.objects.update(status=ProofStatus.ACCEPTED)
+    assert f.client_of(club).get(review).status_code == 404
+
+
 def test_review_counts_match_filtered_lists(turnen, athletics):
     """Fix-Welle B T6-1: Der Eintrag einer Abteilung zählt, was ihre Prüfliste zeigt – auch Vereinsvorlagen ihrer
     Übungsleiter; der Eintrag „Verein“ alle Vereinsvorlagen (Überschneidung gewollt)."""

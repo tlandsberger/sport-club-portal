@@ -18,13 +18,14 @@
       {% endfor %}
     </ul>
     {% endif %}
+    {# Bei einer Person steht der Hinweis unter Datum und Ort, nicht frei in der Spalte rechts #}
+    {% if entry.inline %}{% for row in entry.rows %}{% if row.missing %}<div class="mt-2">{% include "events/_missing.html" with missing=row.missing person=row.person %}</div>{% endif %}{% endfor %}{% endif %}
   </div>
   {% if entry.inline %}{% for row in entry.rows %}
   <div class="flex flex-wrap items-center gap-2 max-sm:list-col-wrap sm:justify-end">
     {% include "events/_match.html" %}
     {% include "events/_favorite.html" with person=row.person favorite=row.favorite %}
     {% include "events/_action.html" %}
-    {% include "events/_missing.html" with missing=row.missing person=row.person %}
   </div>
   {% endfor %}{% endif %}
 </li>
