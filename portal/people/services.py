@@ -132,6 +132,30 @@ def person_actions(request: HttpRequest, person: Person) -> list[PersonAction]:
     return [action for func in list(_person_actions) for action in func(request, person)]
 
 
+# ``func(request, person)`` → fertiges HTML eines weiteren Abschnitts der Personenseite (eigene Karte) oder ``None``
+PersonSection = Callable[["HttpRequest", Person], "str | None"]
+_person_sections: list[PersonSection] = []
+
+
+def register_person_section(func: PersonSection) -> None:
+    """Abschnitt der Personenseite anmelden (nach „Mitgliedschaft“); doppeltes Anmelden zählt einmal. Rechte und
+    Bereich prüft die anmeldende App selbst."""
+    if func not in _person_sections:
+        _person_sections.append(func)
+
+
+def person_sections(request: HttpRequest, person: Person) -> list[str]:
+    return [html for func in list(_person_sections) if (html := func(request, person))]
+
+
+def snapshot_person_sections() -> list[PersonSection]:
+    return list(_person_sections)
+
+
+def restore_person_sections(sections: Iterable[PersonSection]) -> None:
+    _person_sections[:] = sections
+
+
 def register_person_filter(key: str, label: str, func: PersonFilter) -> None:
     """Filter der Personenliste anmelden: Kästchen ``label``, GET-Parameter ``key``. Gleicher Schlüssel ersetzt."""
     _person_filters[key] = (label, func)
@@ -354,6 +378,127 @@ def leave_department(membership: DepartmentMembership, left_on: date, by: User |
             "department_leave",
             f"{membership.person} ist am {_fmt(left_on)} aus {membership.department} ausgetreten",
             membership.person,
+            by,
+        )
+
+
+# Austritt ändern und zurücknehmen
+
+
+def _remove_department_roles_if_past(person: Person, left_on: date, by: User | None) -> None:
+    """Wie ``leave_club``: Liegt der Vereinsaustritt schon zurück, enden die Abteilungsrollen sofort; sonst nimmt sie
+    der tägliche Job ``remove_roles_after_leaving`` am Tag nach dem Austritt."""
+    if left_on < timezone.localdate():
+        for role in person.role_assignments.filter(department__isnull=False):
+            remove_role(role, by)
+
+
+def change_left_on(membership: ClubMembership | DepartmentMembership, left_on: date, by: User | None) -> None:
+    """Datum eines erklärten Austritts ändern (protokolliert), mit denselben Prüfungen wie ``leave_club`` bzw.
+    ``leave_department``. Verein: Abteilungen, die später enden würden, enden mit dem neuen Datum; liegt es schon
+    zurück, enden die Abteilungsrollen sofort (wie ``leave_club``). Ein späteres Datum verlängert keine Abteilung und
+    bringt schon entzogene Rollen nicht zurück."""
+    with transaction.atomic():
+        if isinstance(membership, ClubMembership):
+            _change_club_left_on(membership, left_on, by)
+        else:
+            _change_department_left_on(membership, left_on, by)
+
+
+def _change_club_left_on(membership: ClubMembership, left_on: date, by: User | None) -> None:
+    person = membership.person
+    old = membership.left_on
+    if old is None:
+        raise MembershipError(f"{person} ist nicht aus dem Verein ausgetreten.")
+    if left_on < membership.joined_on:
+        raise MembershipError(f"Der Austritt darf nicht vor dem Eintritt ({_fmt(membership.joined_on)}) liegen.")
+    later = person.department_memberships.filter(Q(left_on__isnull=True) | Q(left_on__gt=left_on))
+    if later.filter(joined_on__gt=left_on).exists():
+        raise MembershipError("Der Austritt liegt vor dem Eintritt in eine Abteilung.")
+    if left_on == old:
+        return
+    membership.left_on = left_on
+    membership.save()
+    for period in later:
+        period.left_on = left_on
+        period.save()
+    _log(
+        "club_left_on_change",
+        f"Vereinsaustritt von {person} vom {_fmt(old)} auf den {_fmt(left_on)} geändert",
+        person,
+        by,
+    )
+    _remove_department_roles_if_past(person, left_on, by)
+
+
+def _change_department_left_on(membership: DepartmentMembership, left_on: date, by: User | None) -> None:
+    old = membership.left_on
+    if old is None:
+        raise MembershipError(f"{membership.person} ist nicht aus {membership.department} ausgetreten.")
+    club = ClubMembership.objects.filter(person=membership.person).first()
+    if club is not None and club.left_on is not None and left_on > club.left_on:
+        raise MembershipError(f"Der Austritt darf nicht nach dem Vereinsaustritt ({_fmt(club.left_on)}) liegen.")
+    if left_on < membership.joined_on:
+        raise MembershipError(f"Der Austritt darf nicht vor dem Eintritt ({_fmt(membership.joined_on)}) liegen.")
+    _check_no_later_period(membership, left_on)
+    if left_on == old:
+        return
+    membership.left_on = left_on
+    membership.save()
+    _log(
+        "department_left_on_change",
+        f"Austritt von {membership.person} aus {membership.department} vom {_fmt(old)} auf den {_fmt(left_on)} "
+        "geändert",
+        membership.person,
+        by,
+    )
+
+
+def _check_no_later_period(membership: DepartmentMembership, left_on: date | None) -> None:
+    """Eine spätere Zeit in derselben Abteilung darf sich mit dem verlängerten Zeitraum nicht überschneiden."""
+    later = DepartmentMembership.objects.filter(
+        person=membership.person, department=membership.department, joined_on__gt=membership.joined_on
+    ).exclude(pk=membership.pk)
+    if left_on is not None:
+        later = later.filter(joined_on__lte=left_on)
+    clash = later.order_by("joined_on").first()
+    if clash is not None:
+        raise MembershipError(
+            f"Die Mitgliedschaft in {membership.department} überschneidet sich dann mit der Zeit ab "
+            f"{_fmt(clash.joined_on)}."
+        )
+
+
+def undo_leave(membership: ClubMembership | DepartmentMembership, by: User | None) -> None:
+    """Erklärten Austritt zurücknehmen (protokolliert), nur bis zum Austrittsdatum: Bis dahin hat der tägliche Job
+    keine Rollen entzogen, es gibt also nichts zurückzugeben. Verein: Die Mitgliedschaft läuft wieder offen; die
+    Abteilungen stellt der Aufrufer gezielt wieder her. Abteilung: Sie endet wieder mit dem Verein (offen, solange
+    die Person nicht aus dem Verein austritt)."""
+    old = membership.left_on
+    if old is None:
+        where = "dem Verein" if isinstance(membership, ClubMembership) else str(membership.department)
+        raise MembershipError(f"{membership.person} ist nicht aus {where} ausgetreten.")
+    if old < timezone.localdate():
+        raise MembershipError(
+            f"Ein Austritt lässt sich nur bis zum Austrittsdatum ({_fmt(old)}) zurücknehmen; danach trägt der Verein "
+            "einen neuen Eintritt ein."
+        )
+    person = membership.person
+    with transaction.atomic():
+        if isinstance(membership, ClubMembership):
+            membership.left_on = None
+            membership.save()
+            _log("club_leave_undo", f"Vereinsaustritt von {person} zum {_fmt(old)} zurückgenommen", person, by)
+            return
+        club = ClubMembership.objects.filter(person=person).first()
+        until = club.left_on if club is not None else None
+        _check_no_later_period(membership, until)
+        membership.left_on = until
+        membership.save()
+        _log(
+            "department_leave_undo",
+            f"Austritt von {person} aus {membership.department} zum {_fmt(old)} zurückgenommen",
+            person,
             by,
         )
 

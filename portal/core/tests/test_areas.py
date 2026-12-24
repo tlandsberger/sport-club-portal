@@ -13,6 +13,7 @@ from portal.billing import rights as billing_rights
 from portal.compliance import rights as compliance_rights
 from portal.core import areas
 from portal.events.tests import factories as f
+from portal.membership import rights as membership_rights
 from portal.people import rights
 from portal.people.models import RoleKind
 from portal.people.services import assign_role
@@ -39,7 +40,7 @@ def test_member_has_only_personal_area(users):
     found = areas.areas_for(member)
     assert kinds(found) == [("personal", "Ich")]
     assert found[0].scope is None and found[0].icon == "bi-person"
-    assert labels(found[0], member) == ["Übersicht", "Termine", "Daten", "Zugang"]
+    assert labels(found[0], member) == ["Übersicht", "Termine", "Mitgliedschaft", "Daten", "Zugang"]
 
 
 def test_parent_without_membership_menu(users):
@@ -47,10 +48,12 @@ def test_parent_without_membership_menu(users):
     found = areas.areas_for(parent)
     assert kinds(found) == [("personal", "Ich")]
     menu = areas.menu(found[0], parent)
-    assert [item.label for item in menu] == ["Übersicht", "Termine", "Daten", "Zugang"]
+    # „Mitgliedschaft“ wegen des vertretenen Kindes
+    assert [item.label for item in menu] == ["Übersicht", "Termine", "Mitgliedschaft", "Daten", "Zugang"]
     assert [item.url for item in menu] == [
         reverse("home"),
         reverse("agenda"),
+        reverse("my_membership"),
         reverse("people:my_data"),
         reverse("security"),
     ]
@@ -64,6 +67,7 @@ def test_trainer_personal_menu_like_today(users):
         "Termine",
         "Tagesplan",
         "Abrechnung",
+        "Mitgliedschaft",
         "Daten",
         "Zugang",
     ]
@@ -125,6 +129,7 @@ def test_club_manager_department_only_with_role(users, turnen):
     assert labels(club, head) == [
         "Übersicht",
         "Personen",
+        "Mitgliedschaft",
         "Veranstaltungen",
         "Abrechnungen",
         "Shop",
@@ -136,6 +141,7 @@ def test_club_manager_department_only_with_role(users, turnen):
     assert labels(area_of(admin, "club"), admin) == [
         "Übersicht",
         "Personen",
+        "Mitgliedschaft",
         "Veranstaltungen",
         "Shop",
         "Nachweise",
@@ -324,6 +330,7 @@ def _expected(user, department) -> set[str]:
         else rights.managed_departments(user).filter(pk=department.pk).exists(),
         "Veranstaltungen": rights.can_manage_events(user, department),
         "Abrechnungen": billing_rights.can_review(user, department),
+        "Mitgliedschaft": department is None and membership_rights.can_view_requests(user),
         "Shop": shop_rights.can_manage_shop(user, department),
         "Nachweise": compliance_rights.can_manage_templates(user, department),
         "Abteilungen": department is None and rights.can_manage_departments(user),
@@ -366,6 +373,18 @@ def test_personal_shop_matches_app_rights(users, turnen, athletics, closed):
     assert "Shop" in labels(areas.PERSONAL, matrix["parent"])
     assert "Shop" in labels(areas.PERSONAL, matrix["athletics_member"])
     assert "Shop" not in labels(areas.PERSONAL, matrix["club_head"])
+
+
+def test_personal_membership_matches_app_rights(users, turnen, athletics, closed):
+    """„Mitgliedschaft“ in „Ich“ genau dann, wenn die eigene oder eine vertretene Person Vereinsmitglied ist oder war,
+    es Mitgliedsanträge gibt oder Anträge angenommen werden (``membership.rights.has_membership_page``)."""
+    matrix = _matrix_users(users, turnen, athletics, closed)
+    for name, user in matrix.items():
+        found = "Mitgliedschaft" in labels(areas.PERSONAL, user)
+        assert found == membership_rights.has_membership_page(user), name
+    assert "Mitgliedschaft" in labels(areas.PERSONAL, matrix["parent"])
+    assert "Mitgliedschaft" in labels(areas.PERSONAL, matrix["athletics_member"])
+    assert "Mitgliedschaft" not in labels(areas.PERSONAL, matrix["club_head"])
 
 
 def test_inactive_department_unreachable_through_menu(users, turnen, athletics, closed):

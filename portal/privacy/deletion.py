@@ -8,7 +8,10 @@ Objekt gelöscht, weil ihre Zeilen die Teilnahmen schützen (``ClaimLine.partici
 (Grund)“ mit der internen Nummer, ohne Namen. Wer einen Benutzer hatte, bekommt nach dem Commit eine Mail mit dem
 Grund. Plätze an kommenden Terminen werden von der Warteliste besetzt (``events.registration.promote``), vertretene
 Personen bekommen einen Eintrag „Vertretung beendet (Vertreter gelöscht)“. Bestellungen im Shop gehen mit der Person
-(samt Positionen und Liefer-Ständen); was sie für andere aufgegeben hat, bleibt (``created_by`` wird leer).
+(samt Positionen und Liefer-Ständen); was sie für andere aufgegeben hat, bleibt (``created_by`` wird leer). Aus der
+Mitgliedschaft gehen Anträge zur Person, Austritte, Tarifzuordnungen und SEPA-Mandate mit; dazu Anträge ohne Person mit
+einer ihrer E-Mail-Adressen, außer offenen (``membership.services.requests_by_email``). Anträge, die sie nur gestellt
+oder entschieden hat, bleiben (``submitted_by``/``decided_by`` werden leer).
 
 Nie gelöscht werden: die eigene Person der handelnden Person, der letzte Vereinsadministrator und Personen mit einer
 Löschsperre (``holds``) – weder auf Wunsch noch automatisch.
@@ -22,6 +25,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import TYPE_CHECKING, Any
 
+from allauth.usersessions.models import UserSession
 from django.db import transaction
 from django.db.models import Count, Exists, IntegerField, OuterRef, Q, QuerySet, Subquery
 from django.db.models.functions import Coalesce
@@ -43,6 +47,8 @@ from portal.events.models import (
     ParticipationStatus,
     ScheduleTrainer,
 )
+from portal.membership import services as membership_services
+from portal.membership.models import Mandate, MembershipRequest, Resignation, TariffAssignment
 from portal.notifications.models import PushNotificationSubscription
 from portal.people.models import ClubMembership, DepartmentMembership, Person, Representation, RoleAssignment
 from portal.shop.models import Order
@@ -122,10 +128,16 @@ def delete_person(person: Person, by: User | None, reason: str, *, today: date |
         # Abrechnungen zuerst: Ihre Zeilen schützen die Teilnahmen, die mit der Person verschwinden.
         for claim in Claim.objects.filter(person=person):
             claim.delete()
+        # Anträge ohne Person mit einer ihrer E-Mail-Adressen (die zur Person gehen über den Fremdschlüssel mit)
+        membership_services.requests_by_email(person).delete()
         person_id = person.pk
         audit.forget_person(person_id)
         if user is not None:
             audit.forget_user(user.pk)
+            membership_services.clear_submitter_data(user)
+            # Sitzungen des Benutzers gehen mit (auch ein Zwischenstand des Antragsformulars mit Bankdaten).
+            for session in UserSession.objects.filter(user=user):
+                session.end()
         person.delete()
         audit.log(Area.PRIVACY, "person_deleted", f"Person gelöscht ({reason})", actor=by, person_id=person_id)
         for represented_id in represented_ids:
@@ -209,10 +221,13 @@ class Preview:
     schedules: list[str] = field(default_factory=list)
     represented: list[str] = field(default_factory=list)
     hold: Hold | None = None
+    warnings: list[str] = field(default_factory=list)
 
     @property
     def has_warnings(self) -> bool:
-        return bool(self.active_membership or self.roles or self.schedules or self.represented or self.hold)
+        return bool(
+            self.active_membership or self.roles or self.schedules or self.represented or self.hold or self.warnings
+        )
 
 
 def _count(queryset: QuerySet[Model], outer: str = "person") -> Coalesce:
@@ -235,6 +250,10 @@ COUNTS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Nachweise", ("n_proofs",)),
     ("Einwilligungen", ("n_consents",)),
     ("Bestellungen", ("n_orders",)),
+    ("Mitgliedsanträge", ("n_requests",)),
+    ("Austritte", ("n_resignations",)),
+    ("Tarifzuordnungen", ("n_tariffs",)),
+    ("SEPA-Mandate", ("n_mandates",)),
     ("Geräte für Push-Benachrichtigungen", ("n_push",)),
 )
 
@@ -265,12 +284,24 @@ def preview(person: Person, *, today: date | None = None) -> Preview:
             n_proofs=_count(Proof.objects.all()),
             n_consents=_count(ConsentRecord.objects.all()),
             n_orders=_count(Order.objects.all()),
+            n_requests=_count(MembershipRequest.objects.all()),
+            n_resignations=_count(Resignation.objects.all()),
+            n_tariffs=_count(TariffAssignment.objects.all()),
+            n_mandates=_count(Mandate.objects.all()),
             n_push=_count(PushNotificationSubscription.objects.all(), "user__person"),
         )
         .values()
         .get()
     )
     counts = {label: sum(row[name] for name in names) for label, names in COUNTS}
+    counts["Mitgliedsanträge"] += membership_services.requests_by_email(person).count()
+    warnings = []
+    if waiting := membership_services.open_requests_by_email(person).count():
+        start = "1 offener Mitgliedsantrag" if waiting == 1 else f"{waiting} offene Mitgliedsanträge"
+        verb = "bleibt" if waiting == 1 else "bleiben"
+        warnings.append(
+            f"{start} mit einer E-Mail-Adresse der Person {verb} stehen; darüber entscheidet die Vereinsleitung."
+        )
     roles = [
         f"{assignment.get_kind_display()} ({assignment.department.name if assignment.department else 'Verein'})"
         for assignment in RoleAssignment.objects.filter(person=person).select_related("department")
@@ -293,4 +324,5 @@ def preview(person: Person, *, today: date | None = None) -> Preview:
         schedules=schedules,
         represented=represented,
         hold=holds.hold_of(person, today),
+        warnings=warnings,
     )

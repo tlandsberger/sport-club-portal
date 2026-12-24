@@ -464,6 +464,7 @@ def person_detail(request: HttpRequest, pk: int) -> HttpResponse:
         "person_actions": [
             action for action in services.person_actions(request, person) if club_area or not action.club_only
         ],
+        "sections": services.person_sections(request, person),
         "list_url": _list_url(request),
         "detail_url": detail_url,
         "detail_url_encoded": quote(detail_url, safe="/"),

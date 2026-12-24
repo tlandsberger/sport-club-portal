@@ -1,0 +1,19 @@
+{% extends "layouts/page.html" %}
+{% load help %}
+{% block title %}Austrittsdatum ändern{% endblock %}
+{% block width %}narrow{% endblock %}
+{% block back_url %}{% url 'membership_resignations' %}{% endblock %}
+{% block back_label %}Austritte{% endblock %}
+{% block heading %}Austrittsdatum ändern{% endblock %}
+{% block heading_extra %}{% help_link "mitgliedschaft" %}{% endblock %}
+{% block intro %}{{ resignation.person.display_name }} · {% if resignation.department %}Abteilung {{ resignation.department.name }}{% else %}Verein{% endif %} · Eingang {{ resignation.received_on|date:"d.m.Y" }}.{% if not resignation.department %} Die Abteilungen, die mit diesem Austritt enden, enden mit dem neuen Datum.{% endif %}{% endblock %}
+{% block page %}
+<form method="post" action="{% url 'membership_resignation_date' resignation.pk %}" class="flex flex-col gap-6" novalidate>{% csrf_token %}
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-datum"><div class="card-body">
+    <h2 class="card-title" id="h-datum">Datum</h2>
+    {{ form }}
+  </div></section>
+  <div class="flex flex-wrap gap-2"><button type="submit" class="btn btn-primary">Speichern</button>
+    <a class="btn btn-ghost" href="{% url 'membership_resignations' %}">Abbrechen</a></div>
+</form>
+{% endblock %}

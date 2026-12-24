@@ -1,0 +1,15 @@
+{% autoescape off %}{{ greeting }},
+
+die Vereinsleitung hat über den Mitgliedsantrag für {{ name }} entschieden:
+{% for row in rows %}
+- {% if row.already %}Mitgliedschaft {{ row.where }}: besteht schon{% if row.left_on %} (Austritt zum {{ row.left_on|date:"d.m.Y" }} erklärt){% endif %}{% elif row.accepted %}Mitgliedschaft {{ row.where }}: angenommen ab {{ row.joined_on|date:"d.m.Y" }} (Tarif {{ row.tariff }}){% else %}Mitgliedschaft {{ row.where }}: abgelehnt. Begründung: {{ row.reason }}{% endif %}{% endfor %}
+{% if stay %}
+{{ stay }}
+{% endif %}{% if accepted %}
+Herzlich willkommen! Eine Einladung in das Portal bekommst du mit einer eigenen Mail, falls du noch keinen Zugang hast.
+{% endif %}
+Hast du Fragen? Dann wende dich bitte an den Verein.
+
+Viele Grüße
+{% include "email/_footer.txt" %}
+{% endautoescape %}

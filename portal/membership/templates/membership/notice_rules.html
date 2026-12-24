@@ -1,0 +1,37 @@
+{% extends "layouts/page.html" %}
+{% load help %}
+{% block title %}Kündigungsregeln{% endblock %}
+{% block heading %}Mitgliedschaft{% endblock %}
+{% block heading_extra %}{% help_link "mitgliedschaft" %}{% endblock %}
+{% block intro %}Frist und Termin, zu dem ein Austritt wirkt: zum ersten Termin nach Eingang der Kündigung plus Frist. Für einzelne Abteilungen können abweichende Kündigungsregeln gelten.{% endblock %}
+{% block page %}
+{% include "membership/_tabs.html" %}
+<div class="flex flex-col gap-6">
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-verein"><div class="card-body">
+    <h2 class="card-title" id="h-verein">Kündigungsregeln des Vereins</h2>
+    {% if not saved %}<p class="text-base-content/70">Noch nicht gespeichert: Bis dahin lässt sich kein Austrittsdatum berechnen.</p>{% endif %}
+    <form method="post" action="{% url 'membership_notice_rules' %}" class="flex max-w-2xl flex-col gap-4" novalidate>{% csrf_token %}
+      {{ form }}
+      {% if can_edit %}<div><button type="submit" class="btn btn-primary">Speichern</button></div>{% endif %}
+    </form>
+  </div></section>
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-abteilungen"><div class="card-body">
+    <h2 class="card-title" id="h-abteilungen">Abteilungen</h2>
+    {% if departments %}
+    <ul class="list">
+      {% for department, rule in departments %}
+      <li class="list-row items-center px-0">
+        <div class="list-col-grow">
+          <a class="link link-hover font-semibold" href="{% url 'membership_notice_rule_department' department.pk %}">{{ department.name }}</a>
+          {% if not department.is_active %}<span class="badge badge-ghost badge-sm">deaktiviert</span>{% endif %}
+          <div class="text-sm text-base-content/70">{% if rule %}{{ rule.months }} Monat{{ rule.months|pluralize:"e" }} zum {{ rule.get_period_display }}{% else %}wie der Verein{% endif %}</div>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="text-base-content/70">Keine Abteilungen.</p>
+    {% endif %}
+  </div></section>
+</div>
+{% endblock %}

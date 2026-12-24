@@ -1,0 +1,48 @@
+{% extends "layouts/page.html" %}
+{% load help %}
+{% block title %}SEPA{% endblock %}
+{% block heading %}Mitgliedschaft{% endblock %}
+{% block heading_extra %}{% help_link "mitgliedschaft" %}{% endblock %}
+{% block intro %}Gläubiger-ID und Text des SEPA-Mandats für den Beitragseinzug. Den Einzug selbst macht der Verein außerhalb des Portals.{% endblock %}
+{% block page %}
+{% include "membership/_tabs.html" %}
+<div class="flex flex-col gap-6">
+<section class="card bg-base-100 shadow-sm" aria-labelledby="h-neue-bankverbindungen" id="neue-bankverbindungen"><div class="card-body">
+  <h2 class="card-title" id="h-neue-bankverbindungen">Neue Bankverbindungen</h2>
+  {% if new_bank %}
+  <ul class="list">
+    {% for row in new_bank %}{% with mandate=row.mandate %}
+    <li class="list-row items-center px-0 max-sm:flex max-sm:flex-wrap">
+      <div class="list-col-grow">
+        <a class="link link-hover font-semibold" href="{% url 'people:detail' mandate.person.pk %}?bereich=verein#tarif-mandat">{{ mandate.person.display_name }}</a>
+        <div class="text-sm text-base-content/70">SEPA-Mandat {{ mandate.reference }} · IBAN {{ row.masked }} · erteilt am {{ mandate.granted_on|date:"d.m.Y" }} unter „Meine Daten“</div>
+      </div>
+      {% if can_edit %}<form method="post" action="{% url 'membership_mandate_acknowledge' mandate.pk %}">{% csrf_token %}<button type="submit" class="btn btn-sm">Zur Kenntnis nehmen<span class="sr-only">: {{ mandate.person.display_name }}</span></button></form>{% endif %}
+    </li>
+    {% endwith %}{% endfor %}
+  </ul>
+  {% else %}
+  <p class="text-base-content/70">Keine neuen Bankverbindungen.</p>
+  {% endif %}
+</div></section>
+
+{% if export_form %}
+<section class="card bg-base-100 shadow-sm" aria-labelledby="h-export" id="export"><div class="card-body">
+  <h2 class="card-title" id="h-export">Export</h2>
+  <p class="text-sm text-base-content/70">Excel mit den Mitgliedschaften, Tarifen und SEPA-Mandaten am Stichtag, mit voller IBAN für den Beitragseinzug. Jeder Export steht im Änderungsprotokoll.</p>
+  <form method="post" action="{% url 'membership_sepa_export' %}" class="flex max-w-2xl flex-col gap-4" novalidate>{% csrf_token %}
+    {{ export_form }}
+    <div><button type="submit" class="btn btn-outline"><i class="bi bi-download" aria-hidden="true"></i> Export herunterladen</button></div>
+  </form>
+</div></section>
+{% endif %}
+
+<section class="card bg-base-100 shadow-sm" aria-labelledby="h-sepa"><div class="card-body">
+  <h2 class="card-title" id="h-sepa">SEPA-Mandat</h2>
+  <form method="post" action="{% url 'membership_sepa' %}" class="flex max-w-2xl flex-col gap-4" novalidate>{% csrf_token %}
+    {{ form }}
+    {% if can_edit %}<div><button type="submit" class="btn btn-primary">Speichern</button></div>{% endif %}
+  </form>
+</div></section>
+</div>
+{% endblock %}

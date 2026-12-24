@@ -1,0 +1,21 @@
+{% extends "layouts/page.html" %}
+{% load help %}
+{% block title %}Mitgliedschaft beantragen{% endblock %}
+{% block width %}narrow{% endblock %}
+{% block back_url %}{% url 'my_membership' %}{% endblock %}
+{% block back_label %}Mitgliedschaft{% endblock %}
+{% block heading %}Mitgliedschaft beantragen{% endblock %}
+{% block heading_extra %}{% help_link "mitgliedschaft" %}{% endblock %}
+{% block intro %}Mitgliedsantrag für dich, eine Person, die du vertrittst, oder eine weitere Abteilung. Über den Antrag entscheidet die Vereinsleitung.{% endblock %}
+{% block page %}
+<section class="card bg-base-100 shadow-sm"><div class="card-body gap-4">
+  {% if closed %}
+  <p>Zurzeit nehmen wir keine Anträge über das Portal an.</p>
+  {% if club.contact_email %}<p class="text-base-content/70">Wende dich bitte an den Verein: <a class="link" href="mailto:{{ club.contact_email }}">{{ club.contact_email }}</a></p>{% endif %}
+  {% elif blocked %}
+  <p>Für dich stellt eine Person, die dich vertritt, den Mitgliedsantrag. Das gilt, solange du minderjährig bist.</p>
+  {% else %}
+  {% include "membership/apply/_step.html" %}
+  {% endif %}
+</div></section>
+{% endblock %}

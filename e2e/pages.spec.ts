@@ -1,10 +1,14 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
   ADMIN_STATE,
+  applyUntilMandate,
   DEMO,
   DEMO_PASSWORD,
   departmentId,
   expectNoA11yViolations,
+  expectNoA11yViolationsInBothSchemes,
+  fillApplicant,
+  fillMandate,
   freshNotificationPermission,
   gotoReauthenticated,
   guestPagePath,
@@ -17,6 +21,7 @@ import {
   personPath,
   signedIn,
   signUpAsGuest,
+  submitApplication,
   uploadPersonsCsv,
 } from "./helpers";
 
@@ -423,6 +428,57 @@ async function shopClubPages(page: Page): Promise<Entry[]> {
   ];
 }
 
+/** „Ich“ → „Mitgliedschaft“ eines volljährigen Mitglieds mit SEPA-Mandat (Demo: Ben). */
+async function membershipMemberPages(page: Page): Promise<Entry[]> {
+  await page.goto("/mitgliedschaft/");
+  const club = await hrefOf(page.getByRole("link", { name: /^Austritt erklären\s?: Verein/ }));
+  const department = await hrefOf(page.getByRole("link", { name: /^Austritt erklären\s?: Leichtathletik/ }));
+  const bank = await hrefOf(page.getByRole("link", { name: /^Bankverbindung ändern/ }));
+  return [
+    { path: "/mitgliedschaft/", heading: "Mitgliedschaft" },
+    { path: club, heading: "Austritt erklären" },
+    { path: department, heading: "Austritt erklären" },
+    { path: bank, heading: "Bankverbindung ändern" },
+  ];
+}
+
+/** „Verein“ → „Mitgliedschaft“ und der Abschnitt auf der Personenseite (Vereinsleiterin). */
+async function membershipHeadPages(page: Page): Promise<Entry[]> {
+  const base = "/verein/mitgliedschaft/";
+  await page.goto(base);
+  const adult = await hrefOf(page.getByRole("link", { name: "Hanna Hartmann", exact: true }));
+  const child = await hrefOf(page.getByRole("link", { name: "Lotta Meyer", exact: true }));
+  await page.goto(`${base}austritte/`);
+  const date = await hrefOf(page.getByRole("link", { name: /^Datum ändern\s?: Karl Krüger/ }));
+  await page.goto(`${base}tarife/`);
+  const tariff = await hrefOf(page.getByRole("main").getByRole("link", { name: "Turnen", exact: true }));
+  await page.goto(`${base}kuendigungsregeln/`);
+  const rule = await hrefOf(page.getByRole("main").getByRole("link", { name: "Turnen", exact: true }));
+  const person = await personPath(page, DEMO.athlete.name);
+  await page.goto(`${person}?bereich=verein`);
+  await expect(page.getByRole("region", { name: "Tarif und SEPA-Mandat" })).toBeVisible();
+  const paper = await hrefOf(page.getByRole("link", { name: "SEPA-Mandat von Papier erfassen" }));
+  return [
+    { path: base, heading: "Mitgliedschaft" },
+    { path: `${base}?stand=entschieden`, heading: "Mitgliedschaft" },
+    { path: adult, heading: "Mitgliedsantrag Hanna Hartmann" },
+    { path: child, heading: "Mitgliedsantrag Lotta Meyer" },
+    { path: `${base}austritte/`, heading: "Mitgliedschaft" },
+    { path: `${base}austritte/eintragen/`, heading: "Austritt eintragen" },
+    { path: date, heading: "Austrittsdatum ändern" },
+    { path: `${base}tarife/`, heading: "Mitgliedschaft" },
+    { path: `${base}tarife/neu/`, heading: "Tarif anlegen" },
+    { path: tariff, heading: "Tarif „Turnen“" },
+    { path: `${base}kuendigungsregeln/`, heading: "Mitgliedschaft" },
+    { path: rule, heading: "Kündigungsregeln Turnen" },
+    { path: `${base}sepa/`, heading: "Mitgliedschaft" },
+    { path: `${base}einstellungen/`, heading: "Mitgliedschaft" },
+    { path: `${person}?bereich=verein`, heading: DEMO.athlete.name },
+    { path: paper, heading: "SEPA-Mandat von Papier erfassen" },
+    { path: "/hilfe/mitgliedschaft/", heading: "Mitgliedschaft" },
+  ];
+}
+
 async function checkPages(page: Page, pages: Entry[]) {
   for (const { path, heading } of pages) {
     await test.step(path, async () => {
@@ -590,6 +646,40 @@ for (const scheme of ["light", "dark"] as const) {
       }
     });
 
+    test("Mitgliedschaft", async ({ browser }) => {
+      test.setTimeout(120_000);
+      const member = await signedIn(browser, DEMO.athlete, { colorScheme: scheme });
+      await checkPages(member.page, await membershipMemberPages(member.page));
+      // „Mitgliedschaft beantragen“ für eine weitere Abteilung, Schritt für Schritt, ohne abzusenden
+      const next = async (heading: string) => {
+        await member.page.getByRole("button", { name: "Weiter" }).click();
+        await expect(member.page.getByRole("heading", { level: 2, name: heading })).toBeVisible();
+        await expectNoA11yViolations(member.page);
+      };
+      await member.page.goto("/mitgliedschaft/beantragen/");
+      await expect(member.page.getByRole("heading", { level: 2, name: "Für wen" })).toBeVisible();
+      await expectNoA11yViolations(member.page);
+      await member.page.getByLabel("für mich", { exact: true }).check();
+      await next("Mitgliedschaften");
+      await member.page.getByRole("group", { name: "Turnen", exact: true }).getByRole("radio").last().check();
+      await next("Zusammenfassung");
+      await member.page.getByRole("button", { name: "Abbrechen" }).click();
+      await member.context.close();
+
+      // Elternteil: der unter „Ich“ gestellte Antrag für ein weiteres Kind
+      const parent = await signedIn(browser, DEMO.parent, { colorScheme: scheme });
+      await checkPages(parent.page, [{ path: "/mitgliedschaft/", heading: "Mitgliedschaft" }]);
+      await parent.context.close();
+
+      const head = await signedIn(browser, DEMO.clubHead, { colorScheme: scheme });
+      await checkPages(head.page, await membershipHeadPages(head.page));
+      await head.page.goto(`${await personPath(head.page, DEMO.athlete.name)}?bereich=verein`);
+      await head.page.getByRole("button", { name: "IBAN anzeigen" }).click();
+      await expect(head.page.getByRole("heading", { level: 1, name: /SEPA-Mandat M-/ })).toBeVisible();
+      await expectNoA11yViolations(head.page);
+      await head.context.close();
+    });
+
     test("Gäste: Verwaltung und Übungsleiter", async ({ browser }) => {
       const cases = [
         { user: DEMO.turnenHead, pages: guestAdminPages },
@@ -715,6 +805,33 @@ for (const scheme of ["light", "dark"] as const) {
     });
   });
 }
+
+// Einmal in beiden Designs statt je Design: Jeder abgesendete Antrag zählt für die Begrenzung je Anschluss.
+test("Barrierefreiheit: Antragsformular „Mitglied werden“ und Bestätigung (hell und dunkel)", async ({ page }) => {
+  test.setTimeout(120_000);
+  const email = `axe.${Date.now().toString(36)}@musterstadt.example`;
+  await page.goto("/mitglied-werden/");
+  await expect(page.getByRole("heading", { level: 1, name: "Mitglied werden" })).toBeVisible();
+  await expectNoA11yViolationsInBothSchemes(page);
+  await page.getByRole("button", { name: "Weiter" }).click();
+  await expect(page.getByText("Bitte prüf die markierten Angaben.")).toBeVisible();
+  await expectNoA11yViolationsInBothSchemes(page);
+  await fillApplicant(page, { firstName: "Alex", lastName: "Axetest", email });
+  await expectNoA11yViolationsInBothSchemes(page);
+  await applyUntilMandate(page);
+  await expectNoA11yViolationsInBothSchemes(page);
+  await fillMandate(page, "Alex Axetest");
+  await expectNoA11yViolationsInBothSchemes(page);
+  // Nicht bestätigen: Der Antrag bleibt unbestätigt und erscheint nirgends
+  const confirm = await submitApplication(page, email);
+  await expectNoA11yViolationsInBothSchemes(page);
+  await page.goto(confirm);
+  await expect(page.getByRole("button", { name: "Antrag bestätigen" })).toBeVisible();
+  await expectNoA11yViolationsInBothSchemes(page);
+  await page.goto("/mitglied-werden/bestaetigen/unbekannt/");
+  await expect(page.getByRole("heading", { level: 1, name: "Link ungültig" })).toBeVisible();
+  await expectNoA11yViolationsInBothSchemes(page);
+});
 
 test("Klick auf den eigenen Benutzer in der Seitenleiste öffnet „Meine Anmeldung“", async ({ browser }) => {
   const context = await browser.newContext({ storageState: ADMIN_STATE });

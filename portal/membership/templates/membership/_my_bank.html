@@ -1,0 +1,24 @@
+{% comment %}Abschnitt „Bankverbindung“ unter „Meine Daten“ (person_views.my_data_section); IBAN nur maskiert.{% endcomment %}
+<section class="card bg-base-100 shadow-sm" aria-labelledby="h-bankverbindung" id="bankverbindung"><div class="card-body">
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <h2 class="card-title" id="h-bankverbindung">Bankverbindung</h2>
+    {% if allowed %}<a class="btn btn-outline btn-primary btn-sm" href="{% url 'my_membership_bank' person.pk %}"><i class="bi bi-pencil" aria-hidden="true"></i> {% if bank %}Bankverbindung ändern{% else %}Bankverbindung angeben{% endif %}</a>{% endif %}
+  </div>
+  {% if bank %}{% with mandate=bank.mandate %}
+  <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+    <dt class="text-base-content/70">Kontoinhaber</dt><dd>{{ bank.holder }}</dd>
+    <dt class="text-base-content/70">IBAN</dt><dd>{{ bank.masked }}</dd>
+    {% if mandate.bic %}<dt class="text-base-content/70">BIC</dt><dd>{{ mandate.bic }}</dd>{% endif %}
+    <dt class="text-base-content/70">Mandatsreferenz</dt><dd>{{ mandate.reference }}</dd>
+    <dt class="text-base-content/70">Erteilt am</dt><dd>{{ mandate.granted_on|date:"d.m.Y" }}</dd>
+    {% if mandate.ended_on %}<dt class="text-base-content/70">Endet am</dt><dd>{{ mandate.ended_on|date:"d.m.Y" }}{% if mandate.ended_reason %} ({{ mandate.ended_reason }}){% endif %}</dd>{% endif %}
+  </dl>
+  {% endwith %}{% else %}
+  <p class="text-base-content/70">Noch kein SEPA-Mandat für den Mitgliedsbeitrag.</p>
+  {% endif %}
+  {% if not member %}
+  <p class="text-sm text-base-content/70">Die Vereinsmitgliedschaft ist beendet; eine neue Bankverbindung lässt sich nicht mehr angeben.</p>
+  {% elif not allowed %}
+  <p class="text-sm text-base-content/70">{% if own %}Deine Bankverbindung ändert eine Person, die dich vertritt. Das gilt, solange du minderjährig bist.{% else %}{{ person.display_name }} ändert die Bankverbindung selbst.{% endif %}</p>
+  {% endif %}
+</div></section>

@@ -1,0 +1,19 @@
+{% extends "layouts/page.html" %}
+{% load help %}
+{% block title %}Austritt eintragen{% endblock %}
+{% block width %}narrow{% endblock %}
+{% block back_url %}{% url 'membership_resignations' %}{% endblock %}
+{% block back_label %}Austritte{% endblock %}
+{% block heading %}Austritt eintragen{% endblock %}
+{% block heading_extra %}{% help_link "mitgliedschaft" %}{% endblock %}
+{% block intro %}Für Kündigungen, die schriftlich oder auf anderem Weg eingegangen sind. Das Austrittsdatum ergibt sich aus dem Eingang und den Kündigungsregeln; die Person bzw. ihre Vertreter bekommen eine Eingangsbestätigung per Mail.{% endblock %}
+{% block page %}
+<form method="post" action="{% url 'membership_resignation_new' %}" class="flex flex-col gap-6" novalidate>{% csrf_token %}
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-austritt"><div class="card-body">
+    <h2 class="card-title" id="h-austritt">Austritt</h2>
+    {{ form }}
+  </div></section>
+  <div class="flex flex-wrap gap-2"><button type="submit" class="btn btn-primary">Austritt eintragen</button>
+    <a class="btn btn-ghost" href="{% url 'membership_resignations' %}">Abbrechen</a></div>
+</form>
+{% endblock %}

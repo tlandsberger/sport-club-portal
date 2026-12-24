@@ -105,7 +105,7 @@ Abteilungen, Branding), `portal.people` (Personen, Rollen, Felder, Rechte, CSV-I
 `portal.accounts` (Benutzer 1:1 zur Person, Einladungen, allauth), `portal.events` (Veranstaltungen, Termine,
 Zielgruppen, Teilnahme, Übungsleiter und Stunden, Ferien und Feiertage), `portal.notifications` (Push-Benachrichtigungen,
 Mail als Ersatz), `portal.billing` (Stundensätze, Abrechnungen, Freigabe, PDF/CSV), `portal.compliance` (Vorlagen,
-Erklärungen, Nachweise, Einwilligungen), `portal.shop` (Produkte, Bestellrunden, Bestellungen), `portal.privacy` (Auskunft, Löschen, Fristen, Volljährigkeit), `portal.help`
+Erklärungen, Nachweise, Einwilligungen), `portal.shop` (Produkte, Bestellrunden, Bestellungen), `portal.membership` (Mitgliedsanträge, Austritt, Tarife, SEPA-Mandate), `portal.privacy` (Auskunft, Löschen, Fristen, Volljährigkeit), `portal.help`
 (Hilfe). Mehr in `docs/ARCHITECTURE.md`.
 
 ## Vereinsneutralität
@@ -168,6 +168,17 @@ Logo, Farben, Kontakt) stehen im Portal (Modell `Club`), nie im Code. `scripts/c
   „Sammelbestellung“, „Einzelbestellung“, „Bestellung“, „Position“, „vorläufiger Betrag“, „Betrag bestätigen“,
   „Zahlungsinformationen“, „bezahlt“, „beim Partner-Shop bestellt“, „geliefert“, „verschickt“, „ausgegeben“,
   „stornieren“, „Meine Bestellungen“ (ADR 0021).
+- **Mitgliedschaft:** Anträge nur über `portal/membership/services.py`, Austritt und Kündigungsregeln über
+  `resignation.py`, Tarife über `tariffs.py`, Mandate über `mandates.py`, Rechte über `rights.py`. Personen und
+  Mitgliedschaften nur über `people.services`. Entscheiden, Austritte, Tarife, Kündigungsregeln, SEPA, volle IBAN und
+  Export nur Vereinsleiter; Vereinsadministratoren sehen, entscheiden aber nie; über eigene Sachen entscheidet ein anderer
+  (ADR 0006). Für Minderjährige (bekanntes Geburtsdatum unter 18) handeln nur Vertreter. Austritt wirkt ohne Freigabe.
+  Kontoinhaber und IBAN nur verschlüsselt über `portal.core.crypto`, nie in Mails, Benachrichtigungen, Protokoll oder
+  Technik; volle IBAN nur über `mandates.reveal` und den Export, beides protokolliert. Mandatsreferenzen werden nie neu
+  vergeben. Keine App außer `privacy` importiert `membership`. Begriffe: „Mitgliedsantrag“, „Mitglied werden“,
+  „Annehmen“, „Ablehnen“, „Austritt erklären“, „Kündigungsregeln“, „Tarif“, „Vereinstarif“, „Abteilungstarif“,
+  „SEPA-Mandat“, „Mandatsreferenz“, „Gläubiger-ID“, „Kontoinhaber“, „Tarif prüfen“, „Mitgliedsanträge annehmen“,
+  „Alter für Tarife“ („Jahrgang“, „Geburtsdatum“) (ADR 0022).
 - **Datenschutz:** Wer personenbezogene Daten ändert, protokolliert das mit `portal.core.audit.log` (bei Feldern mit
   `snapshot`/`diff`). `AuditEntry` bezieht sich über `person_id`/`user_id` (Integer, kein Fremdschlüssel). Auskunft und
   Löschen nur über `portal/privacy/` (`export.py`, `deletion.py`, `lifecycle.py`, `rights.py`); die technische

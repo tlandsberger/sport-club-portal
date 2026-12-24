@@ -2,8 +2,8 @@
 
 Legt den Verein, die Abteilungen Leichtathletik und Turnen mit je zwei eigenen Feldern und dreizehn Personen mit
 allen Rollen und zwei Vertretungen an, dazu die Demo-Daten angemeldeter Module (``portal/people/demo.py``, z. B.
-Veranstaltungen und zwei ausgetretene, zur Löschung vorgemerkte Personen). Personen mit Benutzer melden sich mit
-``DEMO_PASSWORD`` an (siehe ``e2e/helpers.ts``).
+Veranstaltungen, Tarife und Mitgliedsanträge und zwei ausgetretene, zur Löschung vorgemerkte Personen). Personen mit
+Benutzer melden sich mit ``DEMO_PASSWORD`` an (siehe ``e2e/helpers.ts``).
 
 Läuft nur mit ``PORTAL_DEBUG=true`` oder ausdrücklich mit ``--force`` (E2E-Container) und nur in ein leeres Portal
 (höchstens der Vereinsadministrator aus „Portal einrichten“ darf schon da sein). Ein zweiter Lauf ändert nichts.
@@ -153,7 +153,7 @@ REPRESENTATIONS = (("Petra", "Mia"), ("Petra", "Emil"))
 class Command(BaseCommand):
     help = (
         "Legt Demo-Daten an (TSV Musterstadt, Leichtathletik und Turnen, dreizehn Personen mit allen Rollen, "
-        "Veranstaltungen, Termine, Erklärungen, Nachweise und Einwilligungen). "
+        "Veranstaltungen, Termine, Erklärungen, Nachweise, Einwilligungen, Shop und Mitgliedschaft). "
         "Nur mit PORTAL_DEBUG=true oder --force und nur in ein leeres Portal; ein zweiter Lauf ändert nichts."
     )
 

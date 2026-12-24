@@ -1,0 +1,8 @@
+<p class="text-sm text-base-content/70">Einwilligungen sind freiwillig; du kannst sie später jederzeit widerrufen.</p>
+{% for template, version, field in form.rows %}
+<section class="flex flex-col gap-2 rounded-box border border-base-300 p-4" aria-labelledby="h-einwilligung-{{ template.pk }}">
+  <h3 class="font-semibold" id="h-einwilligung-{{ template.pk }}">{{ template.name }}</h3>
+  <div class="max-h-64 overflow-y-auto whitespace-pre-line text-sm">{{ version.text }}</div>
+  {{ field.as_field_group }}
+</section>
+{% endfor %}

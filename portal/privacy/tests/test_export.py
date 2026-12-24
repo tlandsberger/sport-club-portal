@@ -43,7 +43,7 @@ FIRST_SECTIONS = [
     "Benutzer",
     "Einladungen",
 ]
-LAST_SECTIONS = ["Bestellungen", "Protokoll", "Löschung vorgemerkt"]
+LAST_SECTIONS = ["Bestellungen", "Mitgliedschaft", "Protokoll", "Löschung vorgemerkt"]
 
 
 def page_url(person: Person, kind: str = "") -> str:
@@ -302,3 +302,45 @@ def test_text_with_invalid_date_like_value():
     assert export.text("2024-13-01") == "2024-13-01"
     assert export.text("2024-02-30T10:00") == "2024-02-30T10:00"
     assert export.text("2024-02-03") == "03.02.2024"
+
+
+# Mitgliedschaft
+
+
+def test_export_membership_full_iban_only_for_allowed(client_for, users, child):
+    """Die eigene volle IBAN steht in der Auskunft; Vereinsadministratoren sehen sie nur maskiert (wie überall)."""
+    from portal.membership.models import Mandate, MandateKind
+
+    mandate = Mandate(person=child, reference="M-2026-00001", granted_on=date(2026, 1, 1), kind=MandateKind.PAPER)
+    mandate.set_bank("Petra Muster", "DE89370400440532013000")
+    mandate.save()
+
+    data = export.collect(child, TODAY, viewer=users["parent"])
+    assert data["Mitgliedschaft"]["SEPA-Mandate"][0]["IBAN"] == "DE89370400440532013000"
+    assert export.collect(child, TODAY)["Mitgliedschaft"]["SEPA-Mandate"][0]["IBAN"] == "•••• 3000"
+
+    for name, full in (("club_head", True), ("parent", True), ("club_admin", False)):
+        for kind in ("", "json"):
+            text = client_for(name).get(page_url(child, kind)).content.decode()
+            assert ("DE89370400440532013000" in text) is full, (name, kind)
+            assert "3000" in text
+    page = client_for("parent").get(page_url(child)).text
+    assert "Mitgliedschaft" in page and "SEPA-Mandate" in page and "M-2026-00001" in page
+
+
+def test_export_log_marks_full_iban(client_for, users, child):
+    from portal.membership.models import Mandate, MandateKind
+
+    before = AuditEntry.objects.count()
+    client_for("parent").get(page_url(child))  # ohne Mandat: kein Zusatz
+    mandate = Mandate(person=child, reference="M-2026-00001", granted_on=date(2026, 1, 1), kind=MandateKind.PAPER)
+    mandate.set_bank("Petra Muster", "DE89370400440532013000")
+    mandate.save()
+    client_for("parent").get(page_url(child, "json"))
+    client_for("club_admin").get(page_url(child, "pdf"))  # maskiert: kein Zusatz
+
+    assert [entry.summary for entry in AuditEntry.objects.order_by("pk")[before:]] == [
+        "Auskunft abgerufen (Seite)",
+        "Auskunft abgerufen (JSON) (mit voller IBAN)",
+        "Auskunft abgerufen (PDF)",
+    ]

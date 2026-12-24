@@ -60,6 +60,7 @@ INSTALLED_APPS = [
     "portal.billing",
     "portal.compliance",
     "portal.shop",
+    "portal.membership",
     "portal.privacy",
     "portal.help",
     "django.contrib.admin",

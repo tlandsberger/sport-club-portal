@@ -128,8 +128,8 @@ liefert dafür einen Export.
 - **Schlüssel der Bankdaten:** Verschlüsselung mit dem Geheimschlüssel des Portals (wie das SMTP-Passwort, ADR 0019).
   `docs/betrieb.md` und die Backup-Seite weisen deutlich darauf hin, den Geheimschlüssel zu exportieren und mit der
   Sicherung aufzubewahren, weil sonst alle Bankdaten unlesbar sind. Kein eigener Schlüssel.
-- **Stichtag der Altersgrenze:** Vereinseinstellung „Alter für Tarife“: „Jahrgang“ (Alter am 1. Januar des laufenden
-  Jahres, Vorgabe) oder „Geburtsdatum“ (genaues Alter). „Tarif prüfen“ erscheint bei „Jahrgang“ zum 1. Januar, bei
+- **Stichtag der Altersgrenze:** Vereinseinstellung „Alter für Tarife“: „Jahrgang“ (laufendes Jahr minus Geburtsjahr, also
+  das Alter, das die Person im laufenden Jahr erreicht; Vorgabe) oder „Geburtsdatum“ (genaues Alter). „Tarif prüfen“ erscheint bei „Jahrgang“ zum 1. Januar, bei
   „Geburtsdatum“ am Tag, an dem die Altersgrenze über- oder unterschritten wird.
 
 ## Nicht-Ziele

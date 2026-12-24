@@ -1,0 +1,14 @@
+{% autoescape off %}{{ greeting }},
+
+wir haben einen Mitgliedsantrag für {{ name }} erhalten.
+
+Bitte bestätige den Antrag über diesen Link (gültig für {{ days }} Tage):
+{{ url }}
+
+Erst mit der Bestätigung gilt der Antrag als gestellt. Danach entscheidet die Vereinsleitung; das Ergebnis bekommst du per Mail.
+
+Hast du keinen Mitgliedsantrag gestellt, musst du nichts tun. Ohne Bestätigung wird der Antrag gelöscht.
+
+Viele Grüße
+{% include "email/_footer.txt" %}
+{% endautoescape %}

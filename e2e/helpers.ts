@@ -33,23 +33,31 @@ export const GUESTS = {
   guest: { name: "Jonas Jung", email: "jonas.jung@gast.example" },
 } as const;
 
-/** Neueste Mail (Dateien des filebased-Backends) an eine Adresse. */
-export function lastMailTo(email: string): string {
+/** Alle Mails (Dateien des filebased-Backends) an eine Adresse, die neueste zuerst. */
+export function mailsTo(email: string): string[] {
   // Neueste zuerst nach Änderungszeit: Dateinamen enthalten nur Sekunden, zwei Mails derselben Sekunde stünden sonst zufällig
   const modified = (file: string) => statSync(`${MAIL_DIR}/${file}`, { bigint: true }).mtimeNs;
   const files = readdirSync(MAIL_DIR).sort((a, b) => (modified(a) < modified(b) ? 1 : modified(a) > modified(b) ? -1 : 0));
-  for (const file of files) {
-    const content = readFileSync(`${MAIL_DIR}/${file}`, "utf8");
-    const messages = content.split(/^-{70,}$/m).reverse();
-    const hit = messages.find((m) => new RegExp(`^To: ${email}$`, "mi").test(m));
-    if (hit) return hit.replace(/=\r?\n/g, "").replace(/=([0-9A-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
-  }
-  throw new Error(`Keine Mail an ${email} gefunden`);
+  return files.flatMap((file) =>
+    readFileSync(`${MAIL_DIR}/${file}`, "utf8")
+      .split(/^-{70,}$/m)
+      .reverse()
+      .filter((m) => new RegExp(`^To: ${email}$`, "mi").test(m))
+      .map((m) => m.replace(/=\r?\n/g, "").replace(/=([0-9A-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)))),
+  );
+}
+
+/** Neueste Mail an eine Adresse. */
+export function lastMailTo(email: string): string {
+  const [hit] = mailsTo(email);
+  if (!hit) throw new Error(`Keine Mail an ${email} gefunden`);
+  return hit;
 }
 
 export function invitationLink(email: string): string {
-  const match = lastMailTo(email).match(/https?:\/\/\S+\/einladung\/[\w-]+\//);
-  if (!match) throw new Error("Kein Einladungslink in der Mail");
+  // Nicht nur die neueste Mail: z. B. folgt beim Annehmen eines Mitgliedsantrags noch das Ergebnis
+  const match = mailsTo(email).join("\n").match(/https?:\/\/\S+\/einladung\/[\w-]+\//);
+  if (!match) throw new Error("Kein Einladungslink in einer Mail");
   return new URL(match[0]).pathname;
 }
 
@@ -282,4 +290,50 @@ export async function isoDate(locator: Locator): Promise<string> {
   const found = (await locator.first().innerText()).match(/(\d{2})\.(\d{2})\.(\d{4})/);
   if (!found) throw new Error("Kein Datum gefunden");
   return `${found[3]}-${found[2]}-${found[1]}`;
+}
+
+/** Testwert mit gültiger Prüfziffer für die Formulare der Mitgliedschaft. */
+export const TEST_IBAN = "DE89 3704 0044 0532 0130 00";
+
+/** Antragsformular „Mitglied werden“: Schritt „Person“ (volljährig) ausfüllen, danach steht „Mitgliedschaften“ da. */
+export async function fillApplicant(page: Page, person: { firstName: string; lastName: string; email: string }) {
+  const applicant = page.getByRole("group", { name: "Angaben zur Person, die Mitglied werden möchte" });
+  await applicant.getByLabel("Vorname", { exact: true }).fill(person.firstName);
+  await applicant.getByLabel("Nachname", { exact: true }).fill(person.lastName);
+  await applicant.getByLabel("Geburtsdatum", { exact: true }).fill("1990-05-17");
+  await applicant.getByLabel("Straße und Hausnummer", { exact: true }).fill("Musterweg 3");
+  await applicant.getByLabel("Postleitzahl", { exact: true }).fill("12345");
+  await applicant.getByLabel("Ort", { exact: true }).fill("Musterstadt");
+  await applicant.getByLabel("E-Mail", { exact: true }).fill(person.email);
+  await page.getByRole("button", { name: "Weiter" }).click();
+  await expect(page.getByRole("heading", { level: 2, name: "Mitgliedschaften" })).toBeVisible();
+}
+
+/** Antragsformular: Vereinstarif wählen, in alle Einwilligungen einwilligen; danach steht „SEPA-Mandat“ da. */
+export async function applyUntilMandate(page: Page) {
+  await page.getByRole("group", { name: "Verein", exact: true }).getByRole("radio").first().check();
+  await page.getByRole("button", { name: "Weiter" }).click();
+  await expect(page.getByRole("heading", { level: 2, name: "Einwilligungen" })).toBeVisible();
+  for (const radio of await page.getByLabel("Ich willige ein", { exact: true }).all()) await radio.check();
+  await page.getByRole("button", { name: "Weiter" }).click();
+  await expect(page.getByRole("heading", { level: 2, name: "SEPA-Mandat", exact: true })).toBeVisible();
+}
+
+/** Antragsformular: SEPA-Mandat ausfüllen; danach steht die „Zusammenfassung“ da. */
+export async function fillMandate(page: Page, holder: string) {
+  await page.getByLabel("Kontoinhaber", { exact: true }).fill(holder);
+  await page.getByLabel("IBAN", { exact: true }).fill(TEST_IBAN);
+  await page.getByLabel("Ich erteile das SEPA-Mandat mit dem oben stehenden Text.").check();
+  await page.getByRole("button", { name: "Weiter" }).click();
+  await expect(page.getByRole("heading", { level: 2, name: "Zusammenfassung" })).toBeVisible();
+}
+
+/** Antragsformular absenden und den Pfad zum Bestätigen aus der Mail holen. */
+export async function submitApplication(page: Page, email: string): Promise<string> {
+  await page.getByRole("checkbox", { name: /^Ich habe die Kündigungsregeln und die Datenschutzerklärung gelesen/ }).check();
+  await page.getByRole("button", { name: "Antrag absenden" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Bitte bestätige deinen Antrag" })).toBeVisible();
+  const match = lastMailTo(email).match(/https?:\/\/\S+\/mitglied-werden\/bestaetigen\/[\w-]+\//);
+  if (!match) throw new Error("Kein Link zum Bestätigen in der Mail");
+  return new URL(match[0]).pathname;
 }

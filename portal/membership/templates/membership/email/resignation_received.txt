@@ -1,0 +1,14 @@
+{% autoescape off %}{{ greeting }},
+
+wir haben den Austritt von {{ person.display_name }} {{ where }} am {{ received_on|date:"d.m.Y" }} erhalten.
+
+Die Mitgliedschaft endet nach den Kündigungsregeln am {{ left_on|date:"d.m.Y" }}.{% if departments %}
+Zum selben Datum enden die Mitgliedschaften in: {{ departments|join:", " }}.{% endif %}
+{% if hint %}
+{{ hint }}
+{% endif %}
+Hast du den Austritt nicht erklärt oder hast du Fragen? Dann wende dich bitte an den Verein.
+
+Viele Grüße
+{% include "email/_footer.txt" %}
+{% endautoescape %}

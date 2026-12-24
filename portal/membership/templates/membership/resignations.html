@@ -1,0 +1,35 @@
+{% extends "layouts/page.html" %}
+{% load help %}
+{% block title %}Austritte{% endblock %}
+{% block heading %}Mitgliedschaft{% endblock %}
+{% block heading_extra %}{% help_link "mitgliedschaft" %}{% endblock %}
+{% block intro %}Erklärte Austritte aus dem Verein und den Abteilungen. Sie wirken sofort zum Datum nach den Kündigungsregeln.{% endblock %}
+{% block primary %}{% if can_edit %}<a class="btn btn-primary" href="{% url 'membership_resignation_new' %}"><i class="bi bi-plus-lg" aria-hidden="true"></i> Austritt eintragen</a>{% endif %}{% endblock %}
+{% block page %}
+{% include "membership/_tabs.html" %}
+<section class="card bg-base-100 shadow-sm" aria-labelledby="h-austritte"><div class="card-body">
+  <h2 class="card-title" id="h-austritte">Austritte</h2>
+  {% if rows %}
+  <ul class="list">
+    {% for row in rows %}
+    <li class="list-row items-center px-0 max-sm:flex max-sm:flex-wrap">
+      <div class="list-col-grow">
+        <span class="font-semibold">{{ row.person.display_name }}</span>
+        {% if row.is_withdrawn %}<span class="badge badge-ghost badge-sm">zurückgenommen</span>{% elif not row.acknowledged_at %}<span class="badge badge-soft badge-error badge-sm">neu</span>{% endif %}
+        <div class="text-sm text-base-content/70">{% if row.department %}Abteilung {{ row.department.name }}{% else %}Verein{% endif %} · Austritt zum {{ row.left_on|date:"d.m.Y" }} · Eingang {{ row.received_on|date:"d.m.Y" }}{% if row.by_head %} · von der Vereinsleitung eingetragen{% elif row.declared_by.person %} · erklärt von {{ row.declared_by.person.display_name }}{% endif %}</div>
+      </div>
+      {% if can_edit and not row.is_withdrawn %}
+      <div class="flex flex-wrap gap-2">
+        {% if not row.acknowledged_at %}<form method="post" action="{% url 'membership_resignation_acknowledge' row.pk %}">{% csrf_token %}<button type="submit" class="btn btn-sm">Zur Kenntnis nehmen<span class="sr-only">: {{ row.person.display_name }}</span></button></form>{% endif %}
+        {% if row.pk in current %}<a class="btn btn-sm btn-ghost" href="{% url 'membership_resignation_date' row.pk %}">Datum ändern<span class="sr-only">: {{ row.person.display_name }}</span></a>{% endif %}
+        {% if row.pk in current and row.left_on >= today %}<form method="post" action="{% url 'membership_resignation_withdraw' row.pk %}">{% csrf_token %}<button type="submit" class="btn btn-sm btn-ghost">Zurücknehmen<span class="sr-only">: {{ row.person.display_name }}</span></button></form>{% endif %}
+      </div>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="text-base-content/70">Noch keine Austritte.</p>
+  {% endif %}
+</div></section>
+{% endblock %}

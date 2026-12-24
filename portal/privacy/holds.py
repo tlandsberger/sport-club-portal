@@ -3,8 +3,9 @@
 Eingebaut ist die Sperre für Abrechnungen: eingereicht ⇒ ohne Ende, freigegeben ⇒ bis einschließlich zum Monatsletzten
 des Monats nach der Freigabe (Ortszeit), damit die Kasse den Monat exportieren kann; zurückgegeben sperrt nicht.
 Dazu die Sperre für Bestellungen im Shop: jede nicht abgeschlossene, nicht stornierte Bestellung sperrt ohne Ende (auch
-bezahlt, aber noch nicht ausgegeben bzw. verschickt). Weitere Sperren melden sich über ``register_hold`` an (in
-``AppConfig.ready``).
+bezahlt, aber noch nicht ausgegeben bzw. verschickt). Und die Sperre für SEPA-Mandate: ein laufendes Mandat sperrt ohne
+Ende, ein beendetes bis 14 Monate nach seinem Ende (Aufbewahrung nach den SEPA-Regeln). Weitere Sperren melden sich
+über ``register_hold`` an (in ``AppConfig.ready``).
 """
 
 from __future__ import annotations
@@ -17,6 +18,8 @@ from datetime import date
 from django.utils import timezone
 
 from portal.billing.models import Claim, ClaimStatus
+from portal.compliance.retention import add_months
+from portal.membership.models import Mandate
 from portal.people.models import Person
 from portal.shop.models import Order, open_orders_q
 
@@ -119,3 +122,25 @@ def shop_holds(person_ids: list[int], today: date) -> dict[int, Hold]:
     )
     hold = Hold(until=None, text=OPEN_ORDER_TEXT)
     return dict.fromkeys(rows, hold)
+
+
+# SEPA-Mandate (Mitgliedschaft)
+
+MANDATE_KEEP_MONTHS = 14
+RUNNING_MANDATE_TEXT = "wartet (laufendes SEPA-Mandat)"
+
+
+def mandate_holds(person_ids: list[int], today: date) -> dict[int, Hold]:
+    """Laufendes SEPA-Mandat (ohne Ende) sperrt ohne Ende, ein beendetes bis einschließlich 14 Monate nach
+    ``ended_on`` (auch ein künftiges Ende mit dem Austritt); eine Abfrage."""
+    result: dict[int, Hold] = {}
+    for person_id, ended_on in Mandate.objects.filter(person_id__in=person_ids).values_list("person_id", "ended_on"):
+        if ended_on is None:
+            hold = Hold(until=None, text=RUNNING_MANDATE_TEXT)
+        else:
+            until = add_months(ended_on, MANDATE_KEEP_MONTHS)
+            if until < today:
+                continue
+            hold = Hold(until=until, text=f"wartet (SEPA-Mandat bis {until:%d.%m.%Y})")
+        result[person_id] = _stronger(result[person_id], hold) if person_id in result else hold
+    return result

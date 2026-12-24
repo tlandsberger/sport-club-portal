@@ -15,7 +15,7 @@ sie stellt der Vereinsadministrator im Portal unter „Verein“ ein.
 
 | Variable | Pflicht | Beispiel / Standard | Bedeutung |
 |---|---|---|---|
-| `PORTAL_SECRET_KEY` | – | automatisch: Datei `/data/secret_key` | Geheimschlüssel (Sitzungen, Tokens, verschlüsseltes SMTP-Passwort). Ohne Variable erzeugt das Portal ihn beim ersten Start selbst, siehe „Geheimschlüssel“. Gesetzt hat die Variable Vorrang |
+| `PORTAL_SECRET_KEY` | – | automatisch: Datei `/data/secret_key` | Geheimschlüssel (Sitzungen, Tokens, verschlüsseltes SMTP-Passwort, verschlüsselte Bankdaten). Ohne Variable erzeugt das Portal ihn beim ersten Start selbst, siehe „Geheimschlüssel“. Gesetzt hat die Variable Vorrang |
 | `PORTAL_BASE_URL` | ja | `https://portal.example.org` | Öffentliche Adresse (Links in Mails, CSRF, Anmeldelink und Gast-Seite, Kalender-Abo, QR-Codes). Standard `http://localhost:8000` |
 | `PORTAL_ALLOWED_HOSTS` | ja | `portal.example.org` | erlaubte Hostnamen, kommagetrennt; `localhost` und `127.0.0.1` sind immer erlaubt (Healthcheck) |
 | `PORTAL_TEST_MAIL_DIR` | – | `/data/mails` | **nur für Tests und E2E:** Mails als Dateien in dieses Verzeichnis (muss für das Portal beschreibbar sein; Django legt es an, wenn der übergeordnete Ordner beschreibbar ist); die Mail-Einstellungen des Vereins gelten dann nicht. In Produktion nicht setzen |
@@ -29,7 +29,7 @@ sie stellt der Vereinsadministrator im Portal unter „Verein“ ein.
 | `PORTAL_DEBUG` | – | `false` | nur Entwicklung |
 | `PORTAL_VERSION` | – | aus dem Image | setzt der Release-Workflow beim Bauen; steht in der Fußzeile (Link auf die Release-Notes) |
 
-Den Mail-Versand (SMTP) und den ersten Vereinsadministrator stellst du nicht über Variablen ein, sondern im Portal (siehe „Erster Start“ und „Mail“). Geheime Variablen braucht ein neues Portal nicht: Geheimschlüssel und Schlüssel für Push-Benachrichtigungen erzeugt es selbst ([ADR 0019](adr/0019-schluessel-automatisch.md)). Der Geheimschlüssel verschlüsselt außerdem das SMTP-Passwort in der Datenbank: Wechselt er, musst du das Passwort unter „Verein“ → „E-Mail-Versand“ neu eingeben.
+Den Mail-Versand (SMTP) und den ersten Vereinsadministrator stellst du nicht über Variablen ein, sondern im Portal (siehe „Erster Start“ und „Mail“). Geheime Variablen braucht ein neues Portal nicht: Geheimschlüssel und Schlüssel für Push-Benachrichtigungen erzeugt es selbst ([ADR 0019](adr/0019-schluessel-automatisch.md)). Der Geheimschlüssel verschlüsselt außerdem das SMTP-Passwort in der Datenbank: Wechselt er, musst du das Passwort unter „Verein“ → „E-Mail-Versand“ neu eingeben, und die Bankdaten sind unlesbar (siehe „Bankdaten und Geheimschlüssel“).
 
 ## Erster Start
 
@@ -114,6 +114,8 @@ Die Fristen sind fest im Code, es gibt keine Variablen dafür ([ADR 0018](adr/00
 | Vertretung | endet am 18. Geburtstag, Vorankündigung einen Monat vorher |
 | Abrechnungen, Stundensätze | mit der Person; Löschung wartet auf Freigabe und bis Ende des Folgemonats danach |
 | Erklärungen, Nachweise, Einwilligungen | eigene Fristen, spätestens mit der Person |
+| Mitgliedsanträge | unbestätigt 7 Tage, abgelehnt 3 Monate, angenommen auf die Entscheidung reduziert |
+| SEPA-Mandate | mit der Person; Löschung wartet bis 14 Monate nach dem Ende des Mandats |
 | Änderungsprotokoll | 1 Jahr |
 | Datenbank-Backups in `/data/backups/` | `PORTAL_BACKUP_KEEP_DAYS` (14 Tage) |
 | Volume-Backup | nach dessen eigener Aufbewahrung |
@@ -123,6 +125,27 @@ Die Fristen sind fest im Code, es gibt keine Variablen dafür ([ADR 0018](adr/00
 - Ist der Mail-Versand gestört, warten Löschungen mit Empfänger. In der Personenliste steht dann „Löschung wartet auf
   Zustellung der Nachricht“. Das Portal versucht es jede Nacht erneut.
 
+## Bankdaten und Geheimschlüssel
+
+> **Ohne den passenden Geheimschlüssel sind alle Bankdaten unlesbar.** Exportiere ihn und bewahre ihn zu jeder
+> Sicherung auf.
+
+- **Was verschlüsselt ist:** IBAN und Kontoinhaber stehen mit dem Geheimschlüssel des Portals verschlüsselt in der
+  Datenbank ([ADR 0022](adr/0022-mitgliedschaft.md)): in den SEPA-Mandaten und in den Mitgliedsanträgen (offene;
+  abgelehnte noch 3 Monate; angenommene, bis der tägliche Job sie auf die Entscheidung reduziert).
+  BIC, Mandatsreferenz und Mandatstext sind nicht verschlüsselt. Es gibt keinen eigenen Schlüssel für Bankdaten und
+  keinen Weg, sie ohne den Schlüssel wiederherzustellen.
+- **Exportieren:** „Verein“ → „Schlüssel“ → **Exportieren** (siehe unten), bevor du die erste Bankverbindung erfasst,
+  und nach jedem Wechsel erneut. Bewahre die Datei sicher und getrennt vom Speicherort der Backups auf.
+- **Nicht wechseln:** Ändere `PORTAL_SECRET_KEY` bzw. `/data/secret_key` nicht und importiere keinen fremden Schlüssel.
+  Das Portal verschlüsselt vorhandene Bankdaten nicht neu. Nach einem Wechsel zeigt es „Bankdaten nicht lesbar
+  (Geheimschlüssel geändert)“; im SEPA-Export bleiben Kontoinhaber und IBAN leer, die Spalte „Hinweis“ nennt den Grund.
+  Die Werte lassen sich wieder lesen, sobald der alte Schlüssel zurück ist. Sonst müssen die Mandate neu erfasst
+  werden.
+- **Umzug von der Variable auf die Datei oder zurück:** immer denselben Wert übernehmen (siehe unten).
+- **Exporte:** Der SEPA-Export (Excel) enthält volle IBANs unverschlüsselt. Er liegt nicht im Portal; wer ihn
+  herunterlädt, ist dafür verantwortlich.
+
 ## Geheimschlüssel
 
 - **Woher:** Ist `PORTAL_SECRET_KEY` gesetzt, gilt die Variable. Sonst liest das Portal `/data/secret_key`
@@ -130,9 +153,9 @@ Die Fristen sind fest im Code, es gibt keine Variablen dafür ([ADR 0018](adr/00
   an; starten mehrere Prozesse gleichzeitig, entsteht genau einer. Mit `PORTAL_DEBUG=true` ohne Variable gilt ein
   fester Entwicklungsschlüssel. Ist das Datenverzeichnis nicht beschreibbar oder die Datei ungültig, startet das Portal
   nicht und nennt den Grund im Log (nie den Schlüssel).
-- **Wozu:** Sitzungen, Links in Mails (Einladung, Anmeldecode) und das verschlüsselte SMTP-Passwort hängen am
-  Schlüssel. Ein neuer Schlüssel meldet alle ab, alte Links gelten nicht mehr, und das SMTP-Passwort muss neu
-  eingegeben werden. Die Datenbank allein hilft also nicht weiter: Zu einer alten Datenbank gehört ihr Schlüssel.
+- **Wozu:** Sitzungen, Links in Mails (Einladung, Anmeldecode), das verschlüsselte SMTP-Passwort und die
+  verschlüsselten Bankdaten (siehe oben) hängen am Schlüssel. Ein neuer Schlüssel meldet alle ab, alte Links gelten
+  nicht mehr, das SMTP-Passwort muss neu eingegeben werden, und die Bankdaten sind unlesbar. Die Datenbank allein hilft also nicht weiter: Zu einer alten Datenbank gehört ihr Schlüssel.
 - **Im Portal:** Unter „Verein“ → „Schlüssel“ sieht der Vereinsadministrator nach erneuter Anmeldung, woher der
   Schlüssel kommt (nie den Schlüssel selbst). **Exportieren** lädt ihn als `secret-key-JJJJ-MM-TT.txt` herunter;
   bewahre die Datei sicher und getrennt von den Backups auf. **Importieren** schreibt einen exportierten Schlüssel
@@ -172,6 +195,7 @@ Die Fristen sind fest im Code, es gibt keine Variablen dafür ([ADR 0018](adr/00
   Volume-Backups fest und nenne sie in der Datenschutzerklärung. Die Datenbank sichert auch die Texte und Farben des Vereins.
 - Den Geheimschlüssel (`/data/secret_key`) enthält nur das Volume-Backup, nicht `backup_db`. Wer nur eine Datenbank
   wiederherstellt, braucht den passenden Schlüssel dazu (Export unter „Verein“ → „Schlüssel“, siehe „Geheimschlüssel“).
+  Ohne ihn sind alle Bankdaten unlesbar.
 - Vor Migrationen: Startet ein neues Image mit offenen Datenbank-Migrationen, schreibt der Container vorher
   `portal-vor-migration-<Zeitpunkt>-<Version>.sqlite3` nach `/data/backups/`. Ohne offene Migrationen
   (normaler Neustart) entsteht keins. Sobald danach ein reguläres Backup geschrieben ist (nachts oder per

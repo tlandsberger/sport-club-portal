@@ -1,0 +1,7 @@
+<section class="flex flex-col gap-2" aria-labelledby="h-mandatstext">
+  <h3 class="font-semibold" id="h-mandatstext">SEPA-Lastschriftmandat</h3>
+  <div class="max-h-64 overflow-y-auto whitespace-pre-line rounded-box border border-base-300 p-3 text-sm">{{ mandate_text }}</div>
+</section>
+{{ form.account_holder.as_field_group }}
+<div class="grid gap-x-4 sm:grid-cols-2">{{ form.iban.as_field_group }}{{ form.bic.as_field_group }}</div>
+{{ form.agreed.as_field_group }}

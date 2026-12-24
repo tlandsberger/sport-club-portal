@@ -1,0 +1,19 @@
+{% extends "layouts/page.html" %}
+{% load help %}
+{% block title %}{% if tariff %}Tarif „{{ name }}“{% else %}Tarif anlegen{% endif %}{% endblock %}
+{% block width %}narrow{% endblock %}
+{% block back_url %}{% url 'membership_tariffs' %}{% endblock %}
+{% block back_label %}Tarife{% endblock %}
+{% block heading %}{% if tariff %}Tarif „{{ name }}“{% else %}Tarif anlegen{% endif %}{% endblock %}
+{% block heading_extra %}{% help_link "mitgliedschaft" %}{% endblock %}
+{% block intro %}Altersgrenzen gelten einschließlich; das Alter richtet sich nach der Einstellung „Alter für Tarife“.{% endblock %}
+{% block page %}
+<form method="post" action="{% if tariff %}{% url 'membership_tariff_edit' tariff.pk %}{% else %}{% url 'membership_tariff_new' %}{% endif %}" class="flex flex-col gap-6" novalidate>{% csrf_token %}
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-tarif"><div class="card-body">
+    <h2 class="card-title" id="h-tarif">Tarif</h2>
+    {{ form }}
+  </div></section>
+  <div class="flex flex-wrap gap-2"><button type="submit" class="btn btn-primary">{% if tariff %}Speichern{% else %}Anlegen{% endif %}</button>
+    <a class="btn btn-ghost" href="{% url 'membership_tariffs' %}">Abbrechen</a></div>
+</form>
+{% endblock %}

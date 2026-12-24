@@ -1,0 +1,160 @@
+{% extends "layouts/page.html" %}
+{% load help %}
+{% block title %}Mitgliedsantrag {{ found.display_name }}{% endblock %}
+{% block back_url %}{% url 'membership_requests' %}{% if not is_open %}?stand=entschieden{% endif %}{% endblock %}
+{% block back_label %}Anträge{% endblock %}
+{% block heading %}Mitgliedsantrag {{ found.display_name }}{% endblock %}
+{% block heading_extra %}{% help_link "mitgliedschaft" %}<span class="badge badge-ghost">{{ found.get_status_display }}</span>{% endblock %}
+{% block intro %}Eingegangen am {{ found.confirmed_at|default:found.created_at|date:"d.m.Y" }}{% if found.submitted_by %}, gestellt von {{ found.submitted_by.person.display_name|default:found.submitted_by.email }}{% else %} über das Antragsformular{% endif %}.{% if found.email %} Kontakt: {{ found.email }}.{% endif %}{% if found.decided_at %} Entschieden am {{ found.decided_at|date:"d.m.Y" }}{% if found.decided_by %} von {{ found.decided_by.person.display_name|default:found.decided_by.email }}{% endif %}.{% endif %}{% endblock %}
+{% block page %}
+<div class="flex flex-col gap-6">
+  {% if found.reduced_at %}
+  <div role="note" class="alert alert-soft"><i class="bi bi-info-circle" aria-hidden="true"></i><span>Die Antragsdaten wurden nach der Entscheidung gelöscht (am {{ found.reduced_at|date:"d.m.Y" }}). Die Angaben stehen bei der Person.</span></div>
+  {% endif %}
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-person"><div class="card-body">
+    <h2 class="card-title" id="h-person">Angaben zur Person</h2>
+    <dl class="grid grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-[auto_1fr]">
+      {% for label, value in applicant %}<dt class="text-sm text-base-content/70">{{ label }}</dt><dd>{% if value %}{% if value.year %}{{ value|date:"d.m.Y" }}{% else %}{{ value }}{% endif %}{% else %}–{% endif %}</dd>{% endfor %}
+    </dl>
+    {% if found.person %}<p><a class="link" href="{% url 'people:detail' found.person.pk %}">Zur Person {{ found.person.display_name }}</a></p>{% endif %}
+  </div></section>
+
+  {% if found.guardian %}
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-guardian"><div class="card-body">
+    <h2 class="card-title" id="h-guardian">Erziehungsberechtigte Person</h2>
+    <p>{{ found.guardian.first_name }} {{ found.guardian.last_name }} · {{ found.guardian.email }}{% if found.guardian.phone %} · {{ found.guardian.phone }}{% endif %}</p>
+  </div></section>
+  {% endif %}
+
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-items"><div class="card-body">
+    <h2 class="card-title" id="h-items">Beantragte Mitgliedschaften</h2>
+    <ul class="list">
+      {% for item in items %}
+      <li class="list-row px-0">
+        <div class="list-col-grow">
+          <span class="font-semibold">{% if item.department %}Abteilung {{ item.department.name }}{% else %}Verein{% endif %}</span>
+          {% if item.decision != "pending" %}<span class="badge badge-ghost badge-sm">{{ item.get_decision_display }}</span>{% endif %}
+          <div class="text-sm text-base-content/70">Tarif {{ item.tariff.name }} ({{ item.tariff.amount|floatformat:2 }} €, {{ item.tariff.get_interval_display }}){% if item.joined_on %} · Eintritt {{ item.joined_on|date:"d.m.Y" }}{% endif %}{% if item.reason %} · Begründung: {{ item.reason }}{% endif %}</div>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+  </div></section>
+
+  {% if consents %}
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-consents"><div class="card-body">
+    <h2 class="card-title" id="h-consents">Einwilligungen</h2>
+    <ul class="list">
+      {% for name, granted in consents %}<li class="list-row px-0"><span class="list-col-grow">{{ name }}</span><span>{% if granted %}eingewilligt{% else %}abgelehnt{% endif %}</span></li>{% endfor %}
+    </ul>
+  </div></section>
+  {% endif %}
+
+  {% if iban %}
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-mandate"><div class="card-body">
+    <h2 class="card-title" id="h-mandate">SEPA-Mandat</h2>
+    <p>IBAN {{ iban }}{% if found.bic %} · BIC {{ found.bic }}{% endif %}{% if found.mandate_agreed_at %} · erteilt am {{ found.mandate_agreed_at|date:"d.m.Y" }}{% endif %}</p>
+    <p class="text-sm text-base-content/70">Die Mandatsreferenz wird mit der Annahme vergeben.</p>
+  </div></section>
+  {% elif found.mandate_agreed_at is None %}
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-mandate"><div class="card-body">
+    <h2 class="card-title" id="h-mandate">SEPA-Mandat</h2>
+    <p>{% if is_open and found.person %}Kein neues SEPA-Mandat im Antrag: Das laufende SEPA-Mandat von {{ found.person.display_name }} gilt weiter.{% else %}Kein SEPA-Mandat im Antrag.{% endif %}</p>
+  </div></section>
+  {% endif %}
+
+  {% if is_open and candidates %}
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-duplicates"><div class="card-body">
+    <h2 class="card-title" id="h-duplicates">Mögliche Doppelungen</h2>
+    <p class="text-sm text-base-content/70">Diese Personen gibt es schon mit gleichem Namen und Geburtsdatum oder gleicher E-Mail-Adresse (auch Gäste). Führ den Antrag mit einer davon zusammen oder leg eine neue Person an.</p>
+    <ul class="list">
+      <li class="list-row items-center px-0">
+        <span class="list-col-grow font-semibold">Neue Person anlegen</span>
+        {% if target %}<a class="btn btn-sm" href="{{ url }}{% if guardian_target %}?vertreter={{ guardian_target.pk }}{% endif %}">Wählen<span class="sr-only">: Neue Person anlegen</span></a>{% else %}<span class="badge badge-ghost badge-sm">gewählt</span>{% endif %}
+      </li>
+      {% for person in candidates %}
+      <li class="list-row items-center px-0">
+        <div class="list-col-grow">
+          <a class="link link-hover font-semibold" href="{% url 'people:detail' person.pk %}">{{ person.display_name }}</a>
+          <div class="text-sm text-base-content/70">{% if person.birth_date %}geboren am {{ person.birth_date|date:"d.m.Y" }}{% else %}ohne Geburtsdatum{% endif %}{% if person.email %} · {{ person.email }}{% endif %}</div>
+        </div>
+        {% if target and target.pk == person.pk %}<span class="badge badge-ghost badge-sm">gewählt</span>{% else %}<a class="btn btn-sm" href="{{ url }}?ziel={{ person.pk }}{% if guardian_target %}&amp;vertreter={{ guardian_target.pk }}{% endif %}">Zusammenführen<span class="sr-only">: {{ person.display_name }}</span></a>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+  </div></section>
+  {% endif %}
+
+  {% if is_open and guardian_candidates %}
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-guardian-duplicates"><div class="card-body">
+    <h2 class="card-title" id="h-guardian-duplicates">Mögliche Doppelungen der erziehungsberechtigten Person</h2>
+    <p class="text-sm text-base-content/70">Gibt es die erziehungsberechtigte Person schon, wird nur die Vertretung angelegt.</p>
+    <ul class="list">
+      <li class="list-row items-center px-0">
+        <span class="list-col-grow font-semibold">Neue Person anlegen</span>
+        {% if guardian_target %}<a class="btn btn-sm" href="{{ url }}{% if target %}?ziel={{ target.pk }}{% endif %}">Wählen<span class="sr-only">: Neue erziehungsberechtigte Person anlegen</span></a>{% else %}<span class="badge badge-ghost badge-sm">gewählt</span>{% endif %}
+      </li>
+      {% for person in guardian_candidates %}
+      <li class="list-row items-center px-0">
+        <div class="list-col-grow">
+          <a class="link link-hover font-semibold" href="{% url 'people:detail' person.pk %}">{{ person.display_name }}</a>
+          {% if person.email %}<div class="text-sm text-base-content/70">{{ person.email }}</div>{% endif %}
+        </div>
+        {% if guardian_target and guardian_target.pk == person.pk %}<span class="badge badge-ghost badge-sm">gewählt</span>{% else %}<a class="btn btn-sm" href="{{ url }}?vertreter={{ person.pk }}{% if target %}&amp;ziel={{ target.pk }}{% endif %}">Als Vertretung wählen<span class="sr-only">: {{ person.display_name }}</span></a>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+  </div></section>
+  {% endif %}
+
+  {% if target %}
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-compare"><div class="card-body">
+    <h2 class="card-title" id="h-compare">Felder vergleichen: {{ target.display_name }}</h2>
+    {% if rows %}
+    <div class="overflow-x-auto">
+      <table class="table">
+        <thead><tr><th scope="col">Feld</th><th scope="col">Gespeichert</th><th scope="col">Aus dem Antrag</th></tr></thead>
+        <tbody>
+          {% for row in rows %}<tr><th scope="row">{{ row.label }}</th><td>{% if row.stored %}{% if row.stored.year %}{{ row.stored|date:"d.m.Y" }}{% else %}{{ row.stored }}{% endif %}{% else %}–{% endif %}</td><td>{% if row.applied.year %}{{ row.applied|date:"d.m.Y" }}{% else %}{{ row.applied }}{% endif %}{% if not row.choice %} <span class="text-sm text-base-content/70">(wird ergänzt)</span>{% endif %}</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if form and form.field_groups %}<p class="text-sm text-base-content/70">Unterschiedliche Werte wählst du unten bei der Entscheidung; ohne Wahl bleibt der gespeicherte Wert.</p>{% endif %}
+    {% else %}
+    <p class="text-base-content/70">Die Angaben stimmen mit der gespeicherten Person überein.</p>
+    {% endif %}
+  </div></section>
+  {% endif %}
+
+  {% if own_matter %}
+  <div role="alert" class="alert alert-soft alert-error"><i class="bi bi-person-lock" aria-hidden="true"></i><span>{{ own_matter_text }}</span></div>
+  {% endif %}
+  {% if subject_club %}
+  <p class="text-base-content/70">{% firstof target.display_name found.person.display_name %} ist schon Vereinsmitglied; der Posten „Verein“ wird beim Annehmen ohne neuen Eintritt erledigt (das Eintrittsdatum beim Verein wird nicht verwendet), ein vorhandener Vereinstarif bleibt.</p>
+  {% if subject_club.left_on %}<div role="alert" class="alert alert-soft alert-error"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i><span>Austritt zum {{ subject_club.left_on|date:"d.m.Y" }} erklärt – zurücknehmen unter „Austritte“, falls die Person bleibt. Neue Abteilungen enden dann zum selben Datum.</span></div>{% endif %}
+  {% endif %}
+  {% if form %}
+  <form id="decide-form" method="post" action="{{ url }}" class="flex flex-col gap-6" novalidate>{% csrf_token %}
+    {% if form.non_field_errors %}<div role="alert" class="alert alert-soft alert-error"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i><div>{% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}</div></div>{% endif %}
+    {% for field in form.hidden_fields %}{{ field }}{% endfor %}
+    <section class="card bg-base-100 shadow-sm" aria-labelledby="h-decide"><div class="card-body">
+      <h2 class="card-title" id="h-decide">Entscheidung</h2>
+      <p class="text-sm text-base-content/70">{% if target %}Zusammenführen mit {{ target.display_name }}.{% elif found.person %}Für {{ found.person.display_name }}.{% else %}Beim Annehmen wird eine neue Person angelegt.{% endif %} Je Mitgliedschaft annehmen (mit Eintritt und Tarif) oder ablehnen (mit Begründung).</p>
+      {% for item, fields in form.groups %}
+      <fieldset class="fieldset rounded-box border border-base-300 p-4">
+        <legend class="fieldset-legend">{% if item.department %}Abteilung {{ item.department.name }}{% else %}Verein{% endif %}</legend>
+        <div class="flex flex-col gap-2">{% for field in fields %}{{ field.as_field_group }}{% endfor %}</div>
+      </fieldset>
+      {% endfor %}
+      {% if form.field_groups %}
+      <fieldset class="fieldset rounded-box border border-base-300 p-4">
+        <legend class="fieldset-legend">Unterschiedliche Angaben</legend>
+        <div class="flex flex-col gap-2">{% for field in form.field_groups %}{{ field.as_field_group }}{% endfor %}</div>
+      </fieldset>
+      {% endif %}
+      <div class="flex flex-wrap gap-2"><button type="submit" class="btn btn-primary">Entscheidung speichern</button></div>
+    </div></section>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

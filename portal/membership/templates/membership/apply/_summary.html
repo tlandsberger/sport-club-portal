@@ -1,0 +1,41 @@
+<section class="flex flex-col gap-1" aria-labelledby="h-zus-person">
+  <h3 class="font-semibold" id="h-zus-person">Person</h3>
+  {% if person %}<p>{{ person.display_name }}</p>{% else %}
+  <p>{{ applicant.first_name }} {{ applicant.last_name }}{% if birth_label %}, geboren am {{ birth_label }}{% endif %}</p>
+  <p class="text-sm text-base-content/70">{{ applicant.street }}, {{ applicant.postal_code }} {{ applicant.city }}{% if applicant.country %}, {{ applicant.country }}{% endif %}{% if applicant.email %} · {{ applicant.email }}{% endif %}{% if applicant.phone %} · {{ applicant.phone }}{% endif %}</p>
+  {% endif %}
+  {% if guardian %}<p class="text-sm">Erziehungsberechtigt: {{ guardian.first_name }} {{ guardian.last_name }} · {{ guardian.email }}{% if guardian.phone %} · {{ guardian.phone }}{% endif %}</p>{% endif %}
+</section>
+<section class="flex flex-col gap-1" aria-labelledby="h-zus-mitgliedschaften">
+  <h3 class="font-semibold" id="h-zus-mitgliedschaften">Mitgliedschaften</h3>
+  <ul class="ml-5 list-disc">{% for label, tariff in items %}<li>{{ label }}: {% if tariff %}{{ tariff.name }} – {{ tariff.amount|floatformat:"2g" }} € {{ tariff.get_interval_display }}{% endif %}</li>{% endfor %}</ul>
+</section>
+{% if consents %}
+<section class="flex flex-col gap-1" aria-labelledby="h-zus-einwilligungen">
+  <h3 class="font-semibold" id="h-zus-einwilligungen">Einwilligungen</h3>
+  <ul class="ml-5 list-disc">{% for name, granted in consents %}<li>{{ name }}: {% if granted %}eingewilligt{% else %}nicht eingewilligt{% endif %}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+<section class="flex flex-col gap-1" aria-labelledby="h-zus-mandat">
+  <h3 class="font-semibold" id="h-zus-mandat">SEPA-Mandat</h3>
+  {% if kept_mandate %}<p>{% if kept_own %}Dein SEPA-Mandat {{ kept_mandate.reference }} mit der IBAN {{ kept_masked }} gilt weiter.{% else %}Das SEPA-Mandat {{ kept_mandate.reference }} für {{ person.display_name }} mit der IBAN {{ kept_masked }} gilt weiter.{% endif %} Eine neue Bankverbindung gibst du unter „Meine Daten“ an.</p>
+  {% else %}<p>Kontoinhaber: {{ holder }} · IBAN {{ iban_masked }}{% if bic %} · BIC {{ bic }}{% endif %}</p>{% endif %}
+</section>
+<section class="flex flex-col gap-2" aria-labelledby="h-zus-kuendigung">
+  <h3 class="font-semibold" id="h-zus-kuendigung">Kündigungsregeln</h3>
+  {% for label, rule in rules %}
+  <div class="rounded-box bg-base-200 p-3 text-sm">
+    <p class="font-semibold">{{ label }}: {% if rule.months %}{{ rule.months }} Monat{{ rule.months|pluralize:"e" }} zum {{ rule.get_period_display }}{% else %}zum {{ rule.get_period_display }}{% endif %}</p>
+    {% if rule.text %}<p class="whitespace-pre-line">{{ rule.text }}</p>{% endif %}
+  </div>
+  {% endfor %}
+</section>
+<section class="flex flex-col gap-1" aria-labelledby="h-zus-datenschutz">
+  <h3 class="font-semibold" id="h-zus-datenschutz">Datenschutzerklärung</h3>
+  <p><a class="link" href="{{ privacy_url }}" target="_blank" rel="noopener">Datenschutzerklärung des Vereins</a> <span class="text-sm text-base-content/70">({{ privacy_url }})</span></p>
+</section>
+{% if form.website %}
+{# Honeypot: für Menschen unsichtbar (CSS-Klasse), Programme füllen es oft aus. #}
+<div class="hidden" aria-hidden="true">{{ form.website.as_field_group }}</div>
+{% endif %}
+{{ form.terms_accepted.as_field_group }}

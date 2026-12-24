@@ -21,6 +21,9 @@
   </div>
 </div>
 {% endif %}
+{% if not blocked %}{% for text in preview.warnings %}
+<div role="note" class="alert alert-soft"><i class="bi bi-info-circle" aria-hidden="true"></i><span>{{ text }}</span></div>
+{% endfor %}{% endif %}
 
 <section class="card bg-base-100 shadow-sm" aria-labelledby="h-verschwindet"><div class="card-body">
   <h2 class="card-title" id="h-verschwindet">Das wird gelöscht</h2>
