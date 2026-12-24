@@ -1,0 +1,134 @@
+{% load help %}
+<p>Im Shop bestellst du Produkte deiner Abteilungen und des Vereins, für dich und für die Personen, die du vertrittst. Das Portal nimmt kein Geld an und bestellt nicht selbst beim Partner-Shop. Du bezahlst nach den Zahlungsinformationen. Die Leitung bestellt und hakt ab.</p>
+
+<h2 id="shop">Shop und Bestellrunden</h2>
+<p><strong>Shop</strong> im Menü (Bereich <strong>Ich</strong>) zeigt je Abteilung und für den Verein die Produkte, die du bestellen kannst. Produkte einer Abteilung sehen ihre aktiven Mitglieder, Produkte des Vereins alle aktiven Vereinsmitglieder. Der Punkt steht im Menü, sobald es für dich Produkte oder Bestellungen gibt.</p>
+<p>Es gibt zwei Arten zu bestellen:</p>
+<ul>
+  <li><strong>Sammelbestellung:</strong> in einer <strong>Bestellrunde</strong> mit Frist. Bei solchen Produkten steht auch <strong>Nur in Bestellrunden</strong>.</li>
+  <li><strong>Einzelbestellung:</strong> jederzeit, an deine Adresse. Nur bei Produkten mit <strong>In Bestellrunden und einzeln</strong>.</li>
+</ul>
+<p>Für jede Bestellung gilt: <strong>Preise und Versandkosten können sich ändern. Den endgültigen Betrag bestätigt die Leitung nach der Bestellung.</strong></p>
+{% screenshot 'shop-bestellen' 'Das Bestellformular mit Hinweis, Produkten, Variante und Anzahl.' %}
+
+<h2 id="bestellen">In einer Bestellrunde bestellen</h2>
+<ol>
+  <li>Tippe im <strong>Shop</strong> bei der Bestellrunde auf <strong>Für dich bestellen</strong> oder auf den Knopf mit dem Namen der Person, die du vertrittst.</li>
+  <li>Wähle <strong>Variante</strong> und <strong>Anzahl</strong>. Manche Produkte haben einen Freitext, zum Beispiel für einen Namensdruck.</li>
+  <li>Tippe auf <strong>Bestellen</strong>.</li>
+</ol>
+<p>Je Person und Bestellrunde gibt es eine Bestellung. Bis zur Frist änderst du sie mit <strong>Bestellung ändern</strong>. Das geht nicht mehr, sobald der Betrag bestätigt oder beim Partner-Shop bestellt ist. Ist für die Runde bei einem Partner-Shop schon bestellt, kommt dort nichts mehr dazu, auch nicht in einer neuen Bestellung. Verringern oder Entfernen geht. Ist ein Produkt inzwischen nicht mehr bestellbar, steht da <strong>Nicht mehr bestellbar, entfällt beim Speichern</strong>. Nach der Frist ist die Bestellrunde geschlossen.</p>
+
+<h2 id="einzeln">Einzelbestellung</h2>
+<p>Tippe auf <strong>Für dich einzeln bestellen</strong> oder den Knopf für die vertretene Person. Jede Einzelbestellung ist eine neue Bestellung.</p>
+<ul>
+  <li>Die Lieferadresse ist die Adresse der Person. Straße, Postleitzahl und Ort müssen ausgefüllt sein. Trag sie unter <a href="{% url 'help_chapter' 'meine-daten' %}">Meine Daten</a> nach.</li>
+  <li>Eine spätere Änderung der Adresse wirkt nicht auf die Bestellung.</li>
+  <li>Versandkosten stehen beim Produkt (<strong>zzgl. … € Versandkosten</strong>). Sie fallen einmal je Produkt an, egal wie viele du bestellst.</li>
+</ul>
+
+<h2 id="meine-bestellungen">Meine Bestellungen</h2>
+<p><strong>Meine Bestellungen</strong> im Menü zeigt deine Bestellungen und die der Personen, die du vertrittst. Der Punkt steht da ab der ersten Bestellung. Hast du Vertretungen, wählst du oben <strong>Alle</strong> oder eine Person. Die neuesten Bestellungen stehen oben, 50 je Seite. Mit <strong>Weiter</strong> und <strong>Zurück</strong> blätterst du. Ein Tipp auf <strong>Bestellung …</strong> zeigt Positionen, Betrag, Stand, Zahlungsinformationen und bei Einzelbestellungen die Lieferadresse.</p>
+{% screenshot 'shop-meine-bestellung' 'Eine Bestellung mit Positionen, Betrag, Zahlungsinformationen und Stand.' %}
+<p>Jede Bestellung hat einen Stand:</p>
+<ul>
+  <li><strong>vorläufig:</strong> Der Betrag ist noch nicht bestätigt.</li>
+  <li><strong>zu bezahlen:</strong> Der Betrag ist bestätigt.</li>
+  <li><strong>bezahlt:</strong> Die Leitung hat die Zahlung abgehakt.</li>
+  <li><strong>ausgegeben</strong> (Sammelbestellung) oder <strong>verschickt</strong> (Einzelbestellung): bezahlt und bei dir bzw. auf dem Weg.</li>
+  <li><strong>storniert</strong></li>
+</ul>
+
+<h3 id="bezahlen">Bezahlen</h3>
+<p>Die <strong>Zahlungsinformationen</strong> stehen bei der Bestellung, sobald die Leitung den Betrag bestätigt hat. Du bekommst sie auch als Benachrichtigung. Überweise oder bezahle so, wie es dort steht. Den bestätigten Betrag siehst du unter <strong>Betrag</strong>. Hat die Leitung ihn geändert, steht <strong>vorher … €</strong> dabei. Änderte er sich nach deiner Zahlung, steht dort <strong>Nach „bezahlt“ geändert. Differenz: …</strong></p>
+
+<h3 id="stornieren">Stornieren</h3>
+<p>Öffne die Bestellung und wähle unter <strong>Weitere Aktionen</strong> <strong>Stornieren</strong>. Das geht, bis der Betrag bestätigt oder beim Partner-Shop bestellt ist, je nachdem was zuerst kommt. Danach wende dich an die Leitung. Ist die Bestellrunde noch offen, kannst du mit <strong>Neu bestellen</strong> wieder bestellen.</p>
+
+<h2 id="verwalten">Shop verwalten</h2>
+<p>Leiter und Administratoren verwalten den Shop ihrer Abteilung. Den Shop des Vereins verwalten Vereinsleiter und Vereinsadministratoren. Du findest ihn im Menü unter <strong>Shop</strong> im Bereich der Abteilung bzw. <strong>Verein</strong>, mit den Reitern <strong>Produkte</strong>, <strong>Bestellrunden</strong>, <strong>Einzelbestellungen</strong> und <strong>Einstellungen</strong>. Du darfst auch eigene Bestellungen und die vertretener Personen bestätigen und abhaken.</p>
+
+<h3 id="einstellungen">Zahlungsinformationen vorbereiten</h3>
+<p>Schreib im Reiter <strong>Einstellungen</strong> die <strong>Zahlungsinformationen</strong> auf, zum Beispiel Kontoverbindung und Verwendungszweck, und tippe auf <strong>Speichern</strong>. Der Text ist die Vorlage, wenn du einen Betrag bestätigst. Je Bestellung kannst du ihn ändern. Platzhalter gibt es nicht. Die Nummer der Bestellung eignet sich als Verwendungszweck.</p>
+
+<h3 id="produkte">Produkte und Varianten</h3>
+<p>Tippe im Reiter <strong>Produkte</strong> auf <strong>Produkt anlegen</strong>.</p>
+{% screenshot 'shop-produkt' 'Ein Produkt mit Preis, Partner-Shop und Varianten.' %}
+<ul>
+  <li><strong>Name</strong>, <strong>Beschreibung</strong> und <strong>Preis in €</strong>. Beträge schreibst du mit Komma oder Punkt, zum Beispiel 77,00.</li>
+  <li><strong>Partner-Shop:</strong> bei wem bestellt wird.</li>
+  <li><strong>Auch als Einzelbestellung:</strong> sonst nur in einer Bestellrunde.</li>
+  <li><strong>Versandkosten bei Einzelbestellung in €:</strong> Leer oder 0 heißt, der Verein trägt sie.</li>
+  <li><strong>Bezeichnung des Freitexts:</strong> erlaubt einen Freitext bei der Bestellung, zum Beispiel „Namensdruck“.</li>
+  <li><strong>Bild (JPG, PNG oder WebP, höchstens 5 MB)</strong>, mit <strong>Bild entfernen</strong> nimmst du es weg.</li>
+  <li><strong>Aktiv:</strong> Nur aktive Produkte lassen sich bestellen.</li>
+  <li><strong>Varianten:</strong> zum Beispiel Größe oder Farbe, jede auf Wunsch mit <strong>Eigener Preis in €</strong>. Ohne eigenen Preis gilt der Preis des Produkts. Für weitere Zeilen speicherst du.</li>
+</ul>
+<p>Unter <strong>Weitere Aktionen</strong> findest du <strong>Deaktivieren</strong> und <strong>Löschen</strong>. Löschen geht nur, solange niemand das Produkt bestellt hat. Änderungen an einem Produkt wirken nicht auf vorhandene Bestellungen. Ändert ein Mitglied seine Rundenbestellung selbst, gelten für die ganze Bestellung die aktuellen Preise.</p>
+
+<h3 id="runden">Bestellrunden</h3>
+<p>Tippe im Reiter <strong>Bestellrunden</strong> auf <strong>Bestellrunde anlegen</strong>, gib <strong>Name</strong> und <strong>Frist</strong> an, wähle die <strong>Produkte</strong> und tippe auf <strong>Anlegen</strong>. Alle, die dort bestellen dürfen, bekommen eine Benachrichtigung.</p>
+<ul>
+  <li>Nach der Frist schließt die Runde automatisch. Früher geht es mit <strong>Runde schließen</strong>.</li>
+  <li>Wieder öffnen: unter <strong>Weitere Aktionen</strong> → <strong>Bestellrunde bearbeiten</strong> auf <strong>Wieder öffnen</strong>, bei abgelaufener Frist mit <strong>Neue Frist</strong>. Das geht nur, solange für die Runde nichts beim Partner-Shop bestellt ist.</li>
+  <li>Bei einer geschlossenen Runde änderst du nur den Namen.</li>
+</ul>
+{% screenshot 'shop-runde' 'Die Seite einer Bestellrunde mit Mengen je Partner-Shop und den Bestellungen.' %}
+<p>Die Seite der Runde zeigt je Partner-Shop Produkt, Variante, Anzahl und Freitext und darunter alle Bestellungen. Mit <strong>Alle: beim Partner-Shop bestellt</strong> und <strong>Alle: geliefert</strong> hakst du alle Bestellungen eines Partner-Shops auf einmal ab.</p>
+
+<h3 id="bestaetigen">Beträge bestätigen</h3>
+<p>Bei Bestellrunden geht das, wenn die Runde geschlossen ist, bei Einzelbestellungen sofort.</p>
+<ul>
+  <li><strong>Einzeln:</strong> Öffne die Bestellung, prüfe <strong>Betrag in €</strong> (vorbelegt mit dem vorläufigen) und <strong>Zahlungsinformationen</strong> und tippe auf <strong>Betrag bestätigen</strong>.</li>
+  <li><strong>Alle:</strong> Auf der Seite der Runde steht <strong>Alle unverändert bestätigen</strong> mit einem Text für alle. Tippe auf <strong>Beträge bestätigen</strong>. Abweichende Beträge bestätigst du vorher bei der Bestellung.</li>
+</ul>
+{% screenshot 'shop-bestellung-verwalten' 'Eine Bestellung in der Verwaltung mit Betrag, Zahlungsinformationen und Haken.' %}
+<p>Die Person bekommt Betrag und Zahlungsinformationen. Später änderst du beides mit <strong>Änderung bestätigen</strong>. 0 € gilt sofort als bezahlt; steigt der Betrag danach, ist wieder zu bezahlen. Wurde dagegen wirklich bezahlt, bleibt „bezahlt“ bei jeder Änderung stehen und die Differenz wird angezeigt.</p>
+
+<h3 id="haken">Haken</h3>
+<p>Die Haken stehen bei jeder Bestellung. <strong>bezahlt</strong> gilt für die ganze Bestellung, die übrigen je Partner-Shop. Eine feste Reihenfolge zwischen Bestellen und Bezahlen gibt es nicht. Je nach Partner-Shop und Summe bestellst du vor oder nach der Zahlung.</p>
+<div class="overflow-x-auto">
+<table class="table table-sm">
+  <thead class="text-base-content/70"><tr><th scope="col">Haken</th><th scope="col">Geht, wenn</th></tr></thead>
+  <tbody>
+    <tr><td><strong>bezahlt</strong></td><td>der Betrag bestätigt ist</td></tr>
+    <tr><td><strong>beim Partner-Shop bestellt</strong></td><td>immer, auch vor dem Bestätigen</td></tr>
+    <tr><td><strong>geliefert</strong> (Einzelbestellung: <strong>verschickt</strong>)</td><td>beim Partner-Shop bestellt ist</td></tr>
+    <tr><td><strong>ausgegeben</strong> (nur Sammelbestellung)</td><td>geliefert ist</td></tr>
+  </tbody>
+</table>
+</div>
+<p>Ein Tipp auf einen gesetzten Haken nimmt ihn zurück, solange kein späterer darauf aufbaut. Bei <strong>geliefert</strong> und <strong>verschickt</strong> bekommt die Person eine Benachrichtigung.</p>
+
+<h3 id="aendern">Positionen ändern und stornieren</h3>
+<p>Öffne die Bestellung und klappe <strong>Positionen ändern</strong> auf. Ändere <strong>Anzahl (0 entfernt)</strong> oder ergänze eine <strong>Weitere Position</strong> und tippe auf <strong>Positionen speichern</strong>. Die Person wird benachrichtigt. War der Betrag schon bestätigt, bestätige ihn erneut. Ist bei einem Partner-Shop schon bestellt, kommt dort nichts mehr dazu: bei Sammelbestellungen, sobald für die Bestellrunde dort bestellt ist, bei Einzelbestellungen, sobald es für diese Bestellung gilt. Verringern oder Entfernen geht. Entfernst du bei einer Einzelbestellung alle Positionen eines Partner-Shops, entfällt auch sein Haken <strong>beim Partner-Shop bestellt</strong>. Das Änderungsprotokoll hält das fest. Was du dort danach ergänzt, gilt als noch nicht bestellt.</p>
+<p>Unter <strong>Weitere Aktionen</strong> → <strong>Stornieren</strong> stornierst du, solange die Bestellung nicht abgeschlossen ist. Abgeschlossen ist sie, wenn sie bezahlt und ausgegeben bzw. verschickt ist.</p>
+
+<h3 id="anlegen">Bestellung anlegen</h3>
+<p>Du kannst für jede Person bestellen, die dort bestellen darf. Wähle auf der Seite der Runde unter <strong>Weitere Aktionen</strong> <strong>Bestellung anlegen</strong>. Für eine Einzelbestellung tippst du im Reiter <strong>Einzelbestellungen</strong> auf <strong>Bestellung anlegen</strong>. Wähle unter <strong>Bestellen für</strong> die Person, tippe auf <strong>Weiter</strong> und dann auf <strong>Anlegen</strong>. Das geht auch nach der Frist, solange beim betroffenen Partner-Shop noch nicht bestellt ist. Die Person wird benachrichtigt.</p>
+
+<h3 id="einzelbestellungen">Einzelbestellungen</h3>
+<p>Der Reiter zeigt <strong>Offene Einzelbestellungen</strong> mit den Mengen je Partner-Shop, darunter <strong>Abgeschlossen und storniert</strong>, die neuesten oben und 50 je Seite. Mit <strong>Weiter</strong> und <strong>Zurück</strong> blätterst du. Mit <strong>Alle: beim Partner-Shop bestellt</strong> und <strong>Alle: verschickt</strong> hakst du je Partner-Shop ab.</p>
+
+<h3 id="deaktiviert">Deaktivierte Abteilungen</h3>
+<p>Die Bestellungen einer deaktivierten Abteilung bearbeiten Vereinsleiter und Vereinsadministratoren. Wähle im Bereich <strong>Verein</strong> unter <strong>Shop</strong> im Reiter <strong>Bestellrunden</strong> oder <strong>Einzelbestellungen</strong> bei <strong>Abteilung</strong> die Abteilung mit dem Zusatz <strong>(deaktiviert)</strong>. Sie steht dort, solange es offene Bestellungen gibt. Du kannst Beträge bestätigen, abhaken und stornieren. Unter <strong>Positionen ändern</strong> verringerst du <strong>Anzahl (0 entfernt)</strong> oder entfernst Positionen; ergänzen geht nicht. Produkte, Bestellrunden und Einstellungen der Abteilung lassen sich nicht ändern, neue Bestellungen gibt es dort nicht.</p>
+
+<h3 id="export">Excel-Export</h3>
+<ul>
+  <li><strong>Bestellrunde:</strong> <strong>Weitere Aktionen</strong> → <strong>Excel-Export</strong>. Ein Blatt je Partner-Shop mit Produkt, Variante, Anzahl, Freitext und Summe je Variante, dazu das Blatt <strong>Bestellungen</strong>.</li>
+  <li><strong>Einzelbestellungen:</strong> <strong>Weitere Aktionen</strong> → <strong>Excel-Export</strong> im Reiter. Die offenen Bestellungen mit Lieferadresse.</li>
+</ul>
+<p>Die Dateien enthalten personenbezogene Daten. Gib sie nur weiter, wenn es nötig ist, und lösche sie danach. Jeder Export wird protokolliert.</p>
+
+<h3 id="zu-tun">„Zu tun“ und Kennzahlen</h3>
+<p>Mitglieder sehen <strong>1 Bestellung bezahlen</strong> (oder die Anzahl). Wer verwaltet, sieht:</p>
+<ul>
+  <li><strong>1 Bestellrunde: Beträge bestätigen</strong></li>
+  <li><strong>1 Einzelbestellung beim Partner-Shop bestellen</strong></li>
+  <li><strong>1 Lieferung ausgeben</strong></li>
+</ul>
+<p>Vereinsleiter und Vereinsadministratoren sehen bei deaktivierten Abteilungen <strong>1 offene Sammelbestellung abschließen oder stornieren</strong> bzw. <strong>1 offene Einzelbestellung abschließen oder stornieren</strong>.</p>
+<p>Die Übersicht von Abteilung und Verein zeigt <strong>Offene Bestellrunden</strong>, <strong>Unbezahlte Bestellungen</strong> und <strong>Unbezahlte Einzelbestellungen</strong>.</p>
+
+<h2 id="loeschen">Löschen</h2>
+<p>Bestellungen werden mit der Person gelöscht. Eine offene Bestellung hält die Löschung auf. In einer deaktivierten Abteilung schließen Vereinsleiter und Vereinsadministratoren offene Bestellungen ab oder stornieren sie (<a href="#deaktiviert">Deaktivierte Abteilungen</a>). Mehr unter <a href="{% url 'help_chapter' 'datenschutz' %}#bestellungen">Datenschutz</a>.</p>

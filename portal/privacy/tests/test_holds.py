@@ -1,4 +1,5 @@
-"""Löschsperre für Abrechnungen (Spec 5.3) und Fremdschlüssel der Abrechnung auf die Person."""
+"""Löschsperren für Abrechnungen (Spec 5.3) und offene Bestellungen im Shop sowie Fremdschlüssel der Abrechnung auf
+die Person."""
 
 from __future__ import annotations
 
@@ -6,12 +7,17 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 
 import pytest
+from django.utils import timezone
 
 from portal.billing.models import Claim, ClaimLine, ClaimStatus, HourlyRate
 from portal.events.models import EventFunction
 from portal.events.tests.factories import member
 from portal.privacy import holds
 from portal.privacy.holds import Hold
+from portal.shop.models import Order, Shipment
+from portal.shop.tests import factories as shop_factories
+
+TODAY = date(2026, 12, 24)
 
 
 @pytest.fixture(autouse=True)
@@ -108,3 +114,92 @@ def test_billing_cascade(turnen):
     assert not Claim.objects.exists()
     assert not ClaimLine.objects.exists()
     assert not HourlyRate.objects.exists()
+
+
+# Bestellungen im Shop
+
+
+def shop_order(person, *, single=False, **fields):
+    shirt = shop_factories.product(None, partner="Sporthaus Beispiel", single_order_allowed=single)
+    round_ = None if single else shop_factories.order_round(None, shirt)
+    order = shop_factories.make_order(shirt, person, round_)
+    if fields:
+        Order.objects.filter(pk=order.pk).update(**fields)
+    return order
+
+
+def closed(order):
+    now = timezone.now()
+    Order.objects.filter(pk=order.pk).update(confirmed_at=now, confirmed_total=Decimal("40"), paid_at=now)
+    order.shipments.update(ordered_at=now, delivered_at=now, handed_out_at=None if order.round_id is None else now)
+    return order
+
+
+OPEN_ORDER = Hold(until=None, text="wartet (offene Bestellung)")
+
+
+def test_open_order_holds_deletion(turnen):
+    """Vorläufig, zu bezahlen und bezahlt, aber nicht ausgegeben bzw. verschickt, halten die Löschung auf."""
+    now = timezone.now()
+    provisional = member(turnen, first="Ada")
+    shop_order(provisional)
+    unpaid = member(turnen, first="Ben")
+    shop_order(unpaid, confirmed_at=now, confirmed_total=Decimal("40"))
+    paid = member(turnen, first="Cem")
+    order = shop_order(paid, confirmed_at=now, confirmed_total=Decimal("40"), paid_at=now)
+    order.shipments.update(ordered_at=now, delivered_at=now)  # geliefert, aber noch nicht ausgegeben
+    shipped_unpaid = member(turnen, first="Dana")
+    single = shop_order(shipped_unpaid, single=True, confirmed_at=now, confirmed_total=Decimal("40"))
+    single.shipments.update(ordered_at=now, delivered_at=now)
+    ids = [provisional.pk, unpaid.pk, paid.pk, shipped_unpaid.pk]
+
+    assert holds.shop_holds(ids, date(2030, 1, 1)) == dict.fromkeys(ids, OPEN_ORDER)
+    assert holds.hold_of(provisional, date(2030, 1, 1)) == OPEN_ORDER
+
+
+def test_closed_order_no_hold(turnen):
+    collective = member(turnen, first="Ada")
+    closed(shop_order(collective))
+    single = member(turnen, first="Ben")
+    closed(shop_order(single, single=True))
+    mixed = member(turnen, first="Cem")
+    closed(shop_order(mixed))
+    shop_order(mixed)
+    # Zwei Partner-Shops: einer ausgegeben, einer noch nicht – nicht abgeschlossen.
+    partial = member(turnen, first="Dana")
+    order = closed(shop_order(partial))
+    Shipment.objects.create(order=order, partner="Taschenladen")
+
+    found = holds.shop_holds([collective.pk, single.pk, mixed.pk, partial.pk], TODAY)
+
+    assert found == {mixed.pk: OPEN_ORDER, partial.pk: OPEN_ORDER}
+
+
+def test_cancelled_order_no_hold(turnen):
+    person = member(turnen)
+    shop_order(person, cancelled_at=timezone.now())
+    shop_order(person, single=True, cancelled_at=timezone.now(), confirmed_at=timezone.now())
+
+    assert holds.shop_holds([person.pk], TODAY) == {}
+    assert holds.hold_of(person, TODAY) is None
+
+
+def test_shop_hold_registered_and_combines_with_billing(turnen):
+    person = member(turnen)
+    claim(person, ClaimStatus.APPROVED, datetime(2026, 3, 15, 10, tzinfo=UTC))
+    shop_order(person)
+
+    assert holds.shop_holds in holds.snapshot()
+    assert holds.hold_of(person, date(2026, 4, 1)) == OPEN_ORDER
+
+
+def test_shop_holds_query_count(turnen, django_assert_num_queries):
+    people = [member(turnen, first=f"Kind{number}") for number in range(4)]
+    for person in people:
+        shop_order(person)
+        closed(shop_order(person))
+
+    with django_assert_num_queries(1):
+        found = holds.shop_holds([person.pk for person in people], TODAY)
+
+    assert len(found) == 4

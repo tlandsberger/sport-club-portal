@@ -47,7 +47,10 @@ $PLAYWRIGHT $IMAGE npx playwright test
   Veröffentlichung“ (Vereinsmitglieder und Gäste): Petra hat für Mia eingewilligt, Ben hat eingewilligt und widerrufen,
   für Karl ist ein Zettel erfasst, für Jonas Jung hat auf der Gast-Seite Julia Jung eingewilligt. Für den Datenschutz sind
   zwei ausgetretene Personen ohne Benutzer zur Löschung vorgemerkt: Doris Dorn und, mit Löschsperre durch eine
-  eingereichte Abrechnung in Turnen, Otto Ortmann. Die Benutzer und ihr Passwort stehen in `e2e/helpers.ts` (`DEMO`,
+  eingereichte Abrechnung in Turnen, Otto Ortmann. Für den Shop gibt es
+  „Trainingsanzug“ und „T-Shirt“ (Leichtathletik) und den „Vereinsschal“, die offene Vereinsrunde „Winter“ mit
+  Bestellungen für Mia und Emil, die geschlossene Runde „Herbst“ mit bestätigten, teils bezahlten Bestellungen und eine
+  Einzelbestellung für Emil (`portal/shop/demo.py`). Die Benutzer und ihr Passwort stehen in `e2e/helpers.ts` (`DEMO`,
   `DEMO_PASSWORD`). Ohne Demo-Daten bricht `auth.setup.ts` mit einem Hinweis ab. Läuft Playwright auf einem Rechner
   mit Docker (nicht im Playwright-Container), legt `PORTAL_CONTAINER=portal-e2e` die Demo-Daten im Setup selbst an.
   Ohne `--force` läuft `seed_demo` nur mit `PORTAL_DEBUG=true` und nie in ein Portal mit Daten.

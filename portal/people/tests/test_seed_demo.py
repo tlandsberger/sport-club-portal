@@ -31,6 +31,7 @@ from portal.compliance.models import (
     TemplateVersion,
 )
 from portal.compliance.retention import add_months
+from portal.core import areas
 from portal.events import guests, participants
 from portal.events.models import (
     Closure,
@@ -47,6 +48,7 @@ from portal.events.models import (
     ScheduleTrainer,
     TargetGroup,
 )
+from portal.notifications.models import SentNotification
 from portal.people import rights
 from portal.people.management.commands.seed_demo import DEMO_PASSWORD, PERSONS
 from portal.people.models import (
@@ -61,6 +63,9 @@ from portal.people.models import (
 from portal.privacy import demo as privacy_demo
 from portal.privacy import holds, lifecycle
 from portal.privacy.models import DeletionSchedule
+from portal.shop import services as shop_services
+from portal.shop import todo as shop_todo
+from portal.shop.models import Order, OrderRound, Product, ShopSettings
 
 pytestmark = pytest.mark.django_db
 
@@ -293,6 +298,9 @@ def test_second_run_changes_nothing(settings):
             ProofReview,
             ConsentRecord,
             DeletionSchedule,
+            Product,
+            OrderRound,
+            Order,
         )
         return [model.objects.count() for model in models]
 
@@ -431,3 +439,42 @@ def test_privacy_demo_is_idempotent(settings):
     counts = (Person.objects.count(), DeletionSchedule.objects.count(), Claim.objects.count())
     privacy_demo.create(departments, persons)
     assert (Person.objects.count(), DeletionSchedule.objects.count(), Claim.objects.count()) == counts
+
+
+def test_creates_shop_products_rounds_and_orders(settings):
+    seed(force=True)
+    products = {item.name: item for item in Product.objects.select_related("department")}
+    assert set(products) == {"Trainingsanzug", "T-Shirt", "Vereinsschal"}
+    assert products["Vereinsschal"].department is None
+    assert not products["Trainingsanzug"].single_order_allowed
+    shirt = products["T-Shirt"]
+    assert shirt.single_order_allowed and shirt.shipping_cost == Decimal("4.90") and shirt.note_label == "Namensdruck"
+    assert {item.partner for item in products.values()} == {"Sporthaus Beispiel", "Textildruck Muster"}
+    assert ShopSettings.objects.get(department__name="Leichtathletik").payment_info
+    winter = OrderRound.objects.get(name="Winter")
+    assert winter.is_open and timezone.localdate(winter.closes_at) == timezone.localdate() + timedelta(days=10)
+    assert sorted((o.person.first_name, o.created_by.email.split(".")[0]) for o in winter.orders.all()) == [
+        ("Emil", "petra"),
+        ("Mia", "petra"),
+    ]
+    autumn = OrderRound.objects.get(name="Herbst")
+    assert not autumn.is_open
+    assert {o.person.first_name: shop_services.status(o) for o in autumn.orders.all()} == {
+        "Ben": "zu bezahlen",
+        "Emil": "bezahlt",
+        "Anja": "ausgegeben",
+    }
+    assert Order.objects.get(round__isnull=True).address["street"]
+
+
+def test_shop_demo_sends_nothing_and_leaves_nothing_to_do_for_the_management(
+    settings, mailoutbox, django_capture_on_commit_callbacks
+):
+    with django_capture_on_commit_callbacks(execute=True):
+        seed(force=True)
+    assert not SentNotification.objects.filter(kind="shop").exists()
+    assert not [mail for mail in mailoutbox if "Bestell" in mail.subject + mail.body]
+    for email in ("lena.lorenz", "achim.albers", "petra.meyer"):
+        user = User.objects.get(email=f"{email}@musterstadt.example")
+        viewer = areas.Viewer(user)
+        assert not [item for item in shop_todo.todos(viewer)], email

@@ -23,6 +23,7 @@
     <tr><td><strong>Veranstaltungen</strong></td><td>Vereinsleiter und Vereinsadministratoren</td><td><a href="{% url 'help_chapter' 'veranstaltungen' %}">Veranstaltungen von Verein und Abteilungen</a></td></tr>
     <tr><td><strong>Abrechnungen</strong></td><td>Vereinsleiter</td><td><a href="{% url 'help_chapter' 'abrechnung' %}#pruefen">Prüfen und freigeben</a>; unter „Weitere Aktionen“ die <a href="{% url 'help_chapter' 'abrechnung' %}#saetze">Stundensätze</a></td></tr>
     <tr><td><strong>Nachweise</strong></td><td>Vereinsleiter und Vereinsadministratoren</td><td><a href="{% url 'help_chapter' 'nachweise' %}#uebersicht">Übersicht Nachweise</a>; unter „Weitere Aktionen“ <a href="{% url 'help_chapter' 'nachweise' %}#vorlagen">Vorlagen</a> und, für Leiter, <a href="{% url 'help_chapter' 'nachweise' %}#pruefen">Nachweise prüfen</a></td></tr>
+    <tr><td><strong>Shop</strong></td><td>Vereinsleiter und Vereinsadministratoren</td><td><a href="{% url 'help_chapter' 'shop' %}#verwalten">Produkte, Bestellrunden und Einzelbestellungen</a></td></tr>
     <tr><td><strong>Abteilungen</strong></td><td>Vereinsleiter und Vereinsadministratoren</td><td><a href="{% url 'help_chapter' 'verein' %}#abteilungen">Anlegen und sortieren</a></td></tr>
     <tr><td><strong>Einstellungen</strong></td><td>Vereinsleiter und Vereinsadministratoren</td><td><a href="{% url 'help_chapter' 'verein' %}">Verein einrichten</a></td></tr>
     <tr><td><strong>Technik</strong> (<strong>Bausteine</strong>, <strong>Technische Verwaltung</strong>)</td><td>Vereinsadministratoren</td><td>Muster der Oberfläche und die Daten in Rohform</td></tr>
@@ -32,7 +33,7 @@
 
 <h2 id="filter">Filter „Abteilung“</h2>
 <p>Die <a href="#uebersicht">Übersicht</a>, <strong>Personen</strong>, <strong>Veranstaltungen</strong>, <strong>Abrechnungen</strong>, <strong>Nachweise</strong> und <strong>Nachweise prüfen</strong> zeigen zuerst alles. Mit dem Filter <strong>Abteilung</strong> wählst du <strong>Alle</strong>, <strong>Verein</strong> oder eine Abteilung und tippst auf <strong>Anzeigen</strong>.</p>
-<p>Seiten, die immer zu genau einem Veranstalter gehören, haben kein <strong>Alle</strong>. Das sind zum Beispiel <strong>Stundensätze</strong>, die Prüfansicht, <strong>Vorlagen</strong>, <strong>Arten</strong>, <strong>Funktionen</strong> und <strong>Ferien und Feiertage</strong>. Sie zeigen zuerst den Verein, wenn du nicht aus einer gefilterten Liste kommst.</p>
+<p>Seiten, die immer zu genau einem Veranstalter gehören, haben kein <strong>Alle</strong>. Das sind zum Beispiel <strong>Shop</strong>, <strong>Stundensätze</strong>, die Prüfansicht, <strong>Vorlagen</strong>, <strong>Arten</strong>, <strong>Funktionen</strong> und <strong>Ferien und Feiertage</strong>. Sie zeigen zuerst den Verein, wenn du nicht aus einer gefilterten Liste kommst.</p>
 <p>Gibt es nur eine Abteilung, blendet die Personenliste den Filter aus.</p>
 {% screenshot 'verein-personen-filter' 'Die Personenliste im Bereich „Verein“, gefiltert auf eine Abteilung.' %}
 

@@ -1,0 +1,35 @@
+{% extends "layouts/page.html" %}
+{% load navigation events help %}
+{% block title %}Bestellrunde „{{ round.name }}“{% endblock %}
+{% block width %}wide{% endblock %}
+{% block back_url %}{{ list_url }}{% endblock %}
+{% block back_label %}Bestellrunden{% endblock %}
+{% block heading %}Bestellrunde „{{ round.name }}“{% endblock %}
+{% block heading_extra %}{% help_link "shop" %}<span class="badge badge-ghost">{% if round.is_open %}offen{% else %}geschlossen{% endif %}</span>{% endblock %}
+{% block intro %}Für {{ department|organizer_name }} · Frist {{ round.closes_at|date:"D, d.m.Y, H:i" }} · {{ order_count }} {% if order_count == 1 %}Bestellung{% else %}Bestellungen{% endif %}{% if cancelled_count %} · {{ cancelled_count }} storniert{% endif %}{% if unconfirmed %} · {{ unconfirmed }} {% if unconfirmed == 1 %}Betrag{% else %}Beträge{% endif %} noch nicht bestätigt{% endif %}{% endblock %}
+{% block primary %}{% if round.is_open and manages_shop %}<button type="submit" form="runde-schliessen" class="btn btn-primary"><i class="bi bi-lock" aria-hidden="true"></i> Runde schließen</button>{% elif unconfirmed and not round.is_open %}<button type="submit" form="alle-bestaetigen" class="btn btn-primary"><i class="bi bi-check2-all" aria-hidden="true"></i> Beträge bestätigen</button>{% endif %}{% endblock %}
+{% block more %}
+{% if manages_shop %}<li><a href="{{ create_url }}"><i class="bi bi-plus-lg" aria-hidden="true"></i> Bestellung anlegen</a></li>{% endif %}
+<li><a href="{% area_url 'shop_round_export' department round.pk %}"><i class="bi bi-file-earmark-spreadsheet" aria-hidden="true"></i> Excel-Export</a></li>
+{% if manages_shop %}<li><a href="{% area_url 'shop_round_edit' department round.pk %}"><i class="bi bi-pencil" aria-hidden="true"></i> Bestellrunde bearbeiten</a></li>{% endif %}
+{% endblock %}
+{% block more_forms %}{% if round.is_open and manages_shop %}<form id="runde-schliessen" method="post" action="{% area_url 'shop_round_close' department round.pk %}" hidden>{% csrf_token %}</form>{% endif %}{% endblock %}
+{% block page %}
+<div class="flex flex-col gap-6">
+  {% if confirm_form and not round.is_open %}
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-bestaetigen"><div class="card-body">
+    <h2 class="card-title" id="h-bestaetigen">Alle unverändert bestätigen</h2>
+    <p class="text-sm text-base-content/70">Jede noch nicht bestätigte Bestellung bekommt ihren vorläufigen Betrag und diese Zahlungsinformationen. Abweichende Beträge bestätigst du vorher bei der Bestellung.</p>
+    <form id="alle-bestaetigen" method="post" action="{% area_url 'shop_round_confirm' department round.pk %}" class="flex flex-col gap-4" novalidate>{% csrf_token %}
+      {{ confirm_form }}
+    </form>
+  </div></section>
+  {% endif %}
+  {% area_url 'shop_round_mark' department round.pk as mark_url %}
+  {% include "shop/_partners.html" with delivered_label="geliefert" %}
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-bestellungen"><div class="card-body">
+    <h2 class="card-title" id="h-bestellungen">Bestellungen</h2>
+    {% if rows %}{% include "shop/_order_rows.html" %}{% else %}<p class="text-base-content/70">Noch keine Bestellungen.</p>{% endif %}
+  </div></section>
+</div>
+{% endblock %}

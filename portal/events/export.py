@@ -3,7 +3,7 @@
 Die Arbeitsmappen entstehen nur im Speicher. Inhalt und Reihenfolge kommen aus der Teilnehmerliste
 (``participants``); Notfallkontakte stehen nur im Export eines Termins. Rechte prüft der Aufrufer
 (``participants.can_see_participants`` bzw. ``rights.can_manage_events``). Jede Zelle mit Text ist ausdrücklich Text,
-damit Eingaben wie ``=…`` nie als Formel gelten.
+damit Eingaben wie ``=…`` nie als Formel gelten (``portal.core.xlsx``).
 """
 
 from __future__ import annotations
@@ -11,24 +11,21 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Sequence
 from datetime import date
-from io import BytesIO
 from typing import Any
 
 from django.utils import timezone
 from django.utils.text import slugify
 from openpyxl import Workbook
-from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
-from openpyxl.styles import Alignment, Font
-from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.worksheet import Worksheet
 
 from portal.core import audit
 from portal.core.models import Area
+from portal.core.xlsx import CONTENT_TYPE as CONTENT_TYPE
+from portal.core.xlsx import save, write
 
 from . import participants, schedules
 from .models import Event, Occurrence, ParticipationStatus
 
-CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 MARKS = {ParticipationStatus.REGISTERED: "x", ParticipationStatus.WAITLIST: "W"}
 
 
@@ -38,33 +35,6 @@ def _when(occurrence: Occurrence) -> str:
 
 def _lines(pairs: Sequence[tuple[str, str]]) -> str:
     return "\n".join(f"{label}: {text}" for label, text in pairs)
-
-
-def _write(sheet: Worksheet, rows: Sequence[Sequence[Any]]) -> None:
-    """Zeilen schreiben, die erste als Kopfzeile."""
-    for row_number, row in enumerate(rows, start=1):
-        for column, value in enumerate(row, start=1):
-            if value is None or value == "":
-                continue
-            cell = sheet.cell(row=row_number, column=column)
-            if isinstance(value, str):
-                cell.value = ILLEGAL_CHARACTERS_RE.sub("", value)
-                # Nach dem Zuweisen: openpyxl hält „=…“ sonst für eine Formel und „#N/A“ für einen Fehlerwert.
-                cell.data_type = "s"
-            else:
-                cell.value = value
-            cell.alignment = Alignment(vertical="top", wrap_text=True)
-    for cell in sheet[1]:
-        cell.font = Font(bold=True)
-    for column in range(1, sheet.max_column + 1):
-        sheet.column_dimensions[get_column_letter(column)].width = 22
-    sheet.freeze_panes = "B2"
-
-
-def _save(book: Workbook) -> bytes:
-    out = BytesIO()
-    book.save(out)
-    return out.getvalue()
 
 
 def occurrence_filename(occurrence: Occurrence) -> str:
@@ -111,8 +81,8 @@ def occurrence_xlsx(occurrence: Occurrence) -> bytes:
     book = Workbook()
     sheet: Worksheet = book.active
     sheet.title = "Teilnehmer"
-    _write(sheet, rows)
-    return _save(book)
+    write(sheet, rows)
+    return save(book)
 
 
 def event_xlsx(event: Event, first: date | None, last: date | None) -> bytes:
@@ -156,9 +126,9 @@ def event_xlsx(event: Event, first: date | None, last: date | None) -> bytes:
     book = Workbook()
     sheet: Worksheet = book.active
     sheet.title = "Teilnahmen"
-    _write(sheet, lines)
-    _write(book.create_sheet("Anwesenheit"), attendance)
-    return _save(book)
+    write(sheet, lines)
+    write(book.create_sheet("Anwesenheit"), attendance)
+    return save(book)
 
 
 def log_occurrence_export(occurrence: Occurrence, by: Any) -> None:

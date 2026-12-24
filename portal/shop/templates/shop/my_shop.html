@@ -1,0 +1,42 @@
+{% extends "layouts/page.html" %}
+{% load events help %}
+{% block title %}Shop{% endblock %}
+{% block width %}wide{% endblock %}
+{% block heading %}Shop{% endblock %}
+{% block heading_extra %}{% help_link "shop" %}{% endblock %}
+{% block intro %}Produkte deiner Abteilungen und des Vereins, auch für vertretene Personen.{% endblock %}
+{% block primary %}{% if has_orders %}<a class="btn btn-primary" href="{% url 'my_orders' %}"><i class="bi bi-receipt" aria-hidden="true"></i> Meine Bestellungen</a>{% endif %}{% endblock %}
+{% block page %}
+<div class="flex flex-col gap-6">
+  <div role="note" class="alert alert-soft"><i class="bi bi-info-circle" aria-hidden="true"></i><span>{{ notice }}</span></div>
+  {% for group in groups %}
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-shop-{{ forloop.counter }}"><div class="card-body">
+    <h2 class="card-title" id="h-shop-{{ forloop.counter }}">{{ group.department|organizer_name }}</h2>
+    {% for entry in group.rounds %}
+    <div class="rounded-box border border-base-300 p-4">
+      <h3 class="font-semibold">Bestellrunde „{{ entry.round.name }}“</h3>
+      <p class="text-sm text-base-content/70">Bestellen bis {{ entry.round.closes_at|date:"D, d.m.Y, H:i" }}</p>
+      <div class="mt-2 flex flex-wrap gap-2">{% for label, url in entry.links %}<a class="btn btn-sm btn-neutral" href="{{ url }}">{{ label }}</a>{% endfor %}</div>
+    </div>
+    {% endfor %}
+    {% if group.single %}<div class="flex flex-wrap gap-2">{% for label, url in group.single %}<a class="btn btn-sm btn-outline" href="{{ url }}">{{ label }}</a>{% endfor %}</div>{% endif %}
+    <ul class="list">
+      {% for product in group.products %}
+      <li class="list-row items-start px-0">
+        {% if product.image %}<img class="size-20 rounded-box object-cover" src="{% url 'shop_product_image' product.pk %}" alt="" width="80" height="80">{% else %}<div class="flex size-20 items-center justify-center rounded-box bg-base-200" aria-hidden="true"><i class="bi bi-bag text-2xl"></i></div>{% endif %}
+        <div class="list-col-grow">
+          <h3 class="font-semibold">{{ product.name }}</h3>
+          <div class="text-sm">{% include "shop/_price.html" %}</div>
+          {% if product.variants.all %}<div class="text-sm text-base-content/70">Varianten: {{ product.variants.all|join:", " }}</div>{% endif %}
+          <div class="text-sm text-base-content/70">{% if product.single_order_allowed %}In Bestellrunden und einzeln{% if product.shipping_cost %} (Versandkosten {{ product.shipping_cost|floatformat:2 }} €){% endif %}{% else %}Nur in Bestellrunden{% endif %}</div>
+          {% if product.description %}<p class="mt-1 whitespace-pre-line text-sm">{{ product.description }}</p>{% endif %}
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+  </div></section>
+  {% empty %}
+  <p class="text-base-content/70">Gerade gibt es keine Produkte für dich.</p>
+  {% endfor %}
+</div>
+{% endblock %}

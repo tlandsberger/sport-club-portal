@@ -1,0 +1,1 @@
+{% comment %}Nach „bezahlt“ geänderter Betrag; erwartet order.{% endcomment %}{% with difference=order.difference %}{% if difference %}<p class="text-sm font-semibold text-error">Nach „bezahlt“ geändert. Differenz: {% if difference > 0 %}+{% endif %}{{ difference|floatformat:2 }} €</p>{% endif %}{% endwith %}

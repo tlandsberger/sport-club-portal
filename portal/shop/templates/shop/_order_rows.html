@@ -1,0 +1,17 @@
+{% load navigation %}
+{% comment %}Bestellungen der Verwaltung mit Haken; erwartet rows, department.{% endcomment %}
+<ul class="list">
+  {% for row in rows %}
+  <li class="list-row items-start px-0" id="bestellung-{{ row.order.pk }}">
+    <div class="list-col-grow flex flex-col gap-2">
+      <div>
+        <a class="link link-hover font-semibold" href="{% area_url 'shop_order_manage' department row.order.pk %}">{{ row.order.person.display_name }} · {{ row.order.number }}</a>
+        {% include "shop/_status.html" with status=row.status %}
+        <div class="text-sm text-base-content/70">{% for line in row.order.lines.all %}{{ line.quantity }} × {{ line }}{% if not forloop.last %}, {% endif %}{% endfor %} · {{ row.total|floatformat:2 }} €{% if not row.order.confirmed_at %} (vorläufiger Betrag){% endif %}</div>
+        {% include "shop/_difference.html" with order=row.order %}
+      </div>
+      {% if not row.order.cancelled_at %}{% include "shop/_steps.html" with weiter="liste" %}{% endif %}
+    </div>
+  </li>
+  {% endfor %}
+</ul>

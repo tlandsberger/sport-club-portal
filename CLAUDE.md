@@ -105,7 +105,7 @@ Abteilungen, Branding), `portal.people` (Personen, Rollen, Felder, Rechte, CSV-I
 `portal.accounts` (Benutzer 1:1 zur Person, Einladungen, allauth), `portal.events` (Veranstaltungen, Termine,
 Zielgruppen, Teilnahme, Übungsleiter und Stunden, Ferien und Feiertage), `portal.notifications` (Push-Benachrichtigungen,
 Mail als Ersatz), `portal.billing` (Stundensätze, Abrechnungen, Freigabe, PDF/CSV), `portal.compliance` (Vorlagen,
-Erklärungen, Nachweise, Einwilligungen), `portal.privacy` (Auskunft, Löschen, Fristen, Volljährigkeit), `portal.help`
+Erklärungen, Nachweise, Einwilligungen), `portal.shop` (Produkte, Bestellrunden, Bestellungen), `portal.privacy` (Auskunft, Löschen, Fristen, Volljährigkeit), `portal.help`
 (Hilfe). Mehr in `docs/ARCHITECTURE.md`.
 
 ## Vereinsneutralität
@@ -160,6 +160,14 @@ Logo, Farben, Kontakt) stehen im Portal (Modell `Club`), nie im Code. `scripts/c
   „Erklärung“ (abgeben), „Nachweis“ (einreichen, prüfen, annehmen, ablehnen, gültig bis), „Einwilligung“
   (einwilligen, ablehnen, widerrufen, „auf Papier erfasst“), „Führungszeugnis“ (Vermerk, eingesehen),
   „Übungsleiterpauschale“, „Meine Nachweise“, „Vier-Augen-Prinzip“, „Hinweise“, „Erinnerungen“ (ADR 0016, 0017).
+- **Shop:** Produkte, Bestellrunden und Einstellungen nur über `portal/shop/catalog.py`, Bestellungen, Bestätigen und
+  Haken nur über `portal/shop/services.py`, Rechte über `rights.py`. Verwaltet wird mit den Rechten der
+  Veranstaltungen, auch eigene Bestellungen; das Bestätigen ist keine Freigabe. Positionen sind Schnappschüsse,
+  Bestellnummern werden nie neu vergeben, die Haken haben zwischen Bestellen und Bezahlen keine Reihenfolge. Keine
+  App außer `privacy` importiert `shop`. Begriffe: „Shop“, „Produkt“, „Variante“, „Partner-Shop“, „Bestellrunde“,
+  „Sammelbestellung“, „Einzelbestellung“, „Bestellung“, „Position“, „vorläufiger Betrag“, „Betrag bestätigen“,
+  „Zahlungsinformationen“, „bezahlt“, „beim Partner-Shop bestellt“, „geliefert“, „verschickt“, „ausgegeben“,
+  „stornieren“, „Meine Bestellungen“ (ADR 0021).
 - **Datenschutz:** Wer personenbezogene Daten ändert, protokolliert das mit `portal.core.audit.log` (bei Feldern mit
   `snapshot`/`diff`). `AuditEntry` bezieht sich über `person_id`/`user_id` (Integer, kein Fremdschlüssel). Auskunft und
   Löschen nur über `portal/privacy/` (`export.py`, `deletion.py`, `lifecycle.py`, `rights.py`); die technische

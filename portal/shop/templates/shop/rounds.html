@@ -1,0 +1,32 @@
+{% extends "layouts/page.html" %}
+{% load navigation help %}
+{% block title %}Bestellrunden{% organizer_suffix department %}{% endblock %}
+{% block width %}wide{% endblock %}
+{% block heading %}Shop{% organizer_suffix department %}{% endblock %}
+{% block heading_extra %}{% help_link "shop" %}{% endblock %}
+{% block intro %}Bestellrunden mit Frist und einer Auswahl der Produkte.{% endblock %}
+{% block primary %}{% if manages_shop %}<a class="btn btn-primary" href="{% area_url 'shop_round_new' department %}"><i class="bi bi-plus-lg" aria-hidden="true"></i> Bestellrunde anlegen</a>{% endif %}{% endblock %}
+{% block page %}
+{% include "shop/_tabs.html" %}
+<div class="flex flex-col gap-6">
+  {% include "partials/department_filter.html" %}
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-runden"><div class="card-body">
+    <h2 class="card-title" id="h-runden">{{ rounds|length }} {% if rounds|length == 1 %}Bestellrunde{% else %}Bestellrunden{% endif %}</h2>
+    {% if rounds %}
+    <ul class="list">
+      {% for item in rounds %}
+      <li class="list-row items-center px-0">
+        <div class="list-col-grow">
+          <a class="link link-hover font-semibold" href="{% area_url 'shop_round' department item.pk %}">{{ item.name }}</a>
+          <span class="badge badge-ghost badge-sm">{% if item.is_open %}offen{% else %}geschlossen{% endif %}</span>
+          <div class="text-sm text-base-content/70">Frist {{ item.closes_at|date:"D, d.m.Y, H:i" }} · {{ item.product_count }} {% if item.product_count == 1 %}Produkt{% else %}Produkte{% endif %} · {{ item.order_count }} {% if item.order_count == 1 %}Bestellung{% else %}Bestellungen{% endif %}</div>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="text-base-content/70">Noch keine Bestellrunden.</p>
+    {% endif %}
+  </div></section>
+</div>
+{% endblock %}

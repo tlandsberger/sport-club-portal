@@ -272,10 +272,17 @@ def test_area_overview_content(users, turnen, client_for):
     assert labels[:2] == ["Personen", "Veranstaltungen"] and "Übersicht" not in labels
     assert page.context["area_menu"][0].url == reverse("area_overview", args=["verein"])
     department = client_for("turnen_head").get(reverse("area_overview", args=[turnen.pk]))
-    assert [figure.label for figure in department.context["figures"]] == ["Termine diese Woche"]
+    shop = ["Offene Bestellrunden", "Unbezahlte Bestellungen", "Unbezahlte Einzelbestellungen"]
+    assert sorted(figure.label for figure in department.context["figures"]) == sorted(["Termine diese Woche", *shop])
     # Abteilungsadministrator: keine Löschungen, Kennzahl der Abteilung
     admin = client_for("turnen_admin").get(reverse("area_overview", args=[turnen.pk]))
-    assert [figure.value for figure in admin.context["figures"]] == [1]
+    values = {figure.label: figure.value for figure in admin.context["figures"]}
+    assert values == {
+        "Termine diese Woche": 1,
+        "Offene Bestellrunden": 0,
+        "Unbezahlte Bestellungen": 0,
+        "Unbezahlte Einzelbestellungen": 0,
+    }
     assert areas.menu(areas.department_area(turnen), users["trainer"]) == []
 
 
@@ -324,7 +331,8 @@ def test_club_overview_department_filter(users, turnen, athletics, client_for):
     labels = [item.label for item in only_club.context["todos"]]
     assert labels == ["Verein", "Verein"]  # Abrechnung und Löschung
     figures = {fig.label: fig.value for fig in only_club.context["figures"]}
-    assert figures == {"Termine diese Woche": 1, "Löschung vorgemerkt": 1}
+    shop = {"Offene Bestellrunden": 0, "Unbezahlte Bestellungen": 0, "Unbezahlte Einzelbestellungen": 0}
+    assert figures == {"Termine diese Woche": 1, "Löschung vorgemerkt": 1, **shop}
     # In der Abteilung selbst gibt es keinen Filter
     own = client_for("turnen_head").get(reverse("area_overview", args=[turnen.pk]))
     assert own.context["department_filter"] is None

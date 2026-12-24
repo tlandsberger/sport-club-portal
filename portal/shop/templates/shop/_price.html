@@ -1,0 +1,2 @@
+{# Preis eines Produkts mit den abweichenden Preisen der Varianten; erwartet product. #}
+{{ product.price|floatformat:2 }} €{% for variant in product.variants.all %}{% if variant.price is not None and variant.price != product.price %}<span class="text-sm text-base-content/70"> · {{ variant.name }}: {{ variant.price|floatformat:2 }} €</span>{% endif %}{% endfor %}

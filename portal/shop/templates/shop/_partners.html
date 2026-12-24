@@ -1,0 +1,18 @@
+{% comment %}Mengen je Partner-Shop mit Sammelaktionen; erwartet partners, mark_url, delivered_label. Produkt, Variante und Freitext brechen um (auch lange Wörter), damit die Tabelle am Handy nicht seitlich scrollt.{% endcomment %}
+{% for partner in partners %}
+<section class="card bg-base-100 shadow-sm" aria-labelledby="h-partner-{{ forloop.counter }}"><div class="card-body">
+  <h2 class="card-title" id="h-partner-{{ forloop.counter }}">{{ partner.name }}</h2>
+  <div class="overflow-x-auto">
+    <table class="table table-sm">
+      <thead class="text-base-content/70"><tr><th scope="col">Produkt</th><th scope="col">Variante</th><th scope="col">Anzahl</th><th scope="col">Freitext</th></tr></thead>
+      <tbody>{% for product, variant, note, quantity in partner.items %}<tr><td class="hyphens-auto wrap-anywhere">{{ product }}</td><td class="hyphens-auto wrap-anywhere">{{ variant|default:"–" }}</td><td>{{ quantity }}</td><td class="hyphens-auto wrap-anywhere">{{ note|default:"–" }}</td></tr>{% endfor %}</tbody>
+    </table>
+  </div>
+  <div class="flex flex-wrap gap-2">
+    <form method="post" action="{{ mark_url }}">{% csrf_token %}<input type="hidden" name="partner" value="{{ partner.name }}"><input type="hidden" name="step" value="ordered">
+      <button type="submit" class="btn btn-sm btn-outline"{% if not partner.to_order %} disabled{% endif %}>Alle: beim Partner-Shop bestellt<span class="sr-only">, {{ partner.name }}</span></button></form>
+    <form method="post" action="{{ mark_url }}">{% csrf_token %}<input type="hidden" name="partner" value="{{ partner.name }}"><input type="hidden" name="step" value="delivered">
+      <button type="submit" class="btn btn-sm btn-outline"{% if not partner.to_deliver %} disabled{% endif %}>Alle: {{ delivered_label }}<span class="sr-only">, {{ partner.name }}</span></button></form>
+  </div>
+</div></section>
+{% endfor %}

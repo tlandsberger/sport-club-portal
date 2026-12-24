@@ -37,6 +37,7 @@ Reverse-Proxy (TLS) ─▶ sport-club-portal (Docker)
 | `portal.events` | Veranstaltungen, Zeitpläne und Termine, Zielgruppen, Teilnahme mit Warteliste und Angaben, Funktionen der Übungsleiter mit Vertretungen und Stunden, Ferien und Feiertage, „Termine“ mit Favoriten, Benachrichtigungen, Gäste, Schnellzugang, Kalender-Abo, Anhänge, Excel-Export ([ADR 0008](adr/0008-veranstalter-und-sichtbarkeit.md)–[0014](adr/0014-schnellzugang-kalender-anhaenge-export.md)) | vorhanden |
 | `portal.billing` | Stundensätze, Abrechnungen mit Schnappschuss, Freigabe, PDF, CSV, Benachrichtigungen ([ADR 0015](adr/0015-uebungsleiterabrechnung.md)) | vorhanden |
 | `portal.compliance` | Erklärungen und Nachweise der Übungsleiter, Einwilligungen: Vorlagen mit nummerierten Versionen, Abgaben, Nachweise mit Prüfung, Führungszeugnis-Vermerk, Einwilligungen mit Widerruf (auch über die Gast-Seite), Übersicht, Hinweise, Erinnerungen, Aufbewahrung ([ADR 0016](adr/0016-erklaerungen-und-nachweise.md), [0017](adr/0017-einwilligungen.md)) | vorhanden |
+| `portal.shop` | Produkte mit Varianten, Bestellrunden, Sammel- und Einzelbestellungen, Bestätigen von Betrag und Zahlungsinformationen, Haken je Partner-Shop, Excel-Export, Benachrichtigungen ([ADR 0021](adr/0021-shop.md)) | vorhanden |
 | `portal.privacy` | Auskunft als Seite, PDF und JSON, Vormerkung und Löschen von Personen mit Löschsperren, Volljährigkeit ([ADR 0018](adr/0018-datenschutz-auskunft-und-loeschen.md)) | vorhanden |
 | `portal.help` | Hilfe im Portal: Kapitel je Rolle, Kontext-Links | vorhanden |
 
@@ -94,6 +95,17 @@ importiert `compliance`. Die App meldet sich in `ComplianceConfig.ready` an:
 Für den Freibetrag liest `compliance` direkt aus `billing.services`. Menüpunkte melden die Apps über
 `core.areas.register_menu` an (siehe „Bereiche und Navigation“).
 
+`shop` baut auf `people`, `club`, `events` (Veranstalter-Segment, Familie), `notifications` und `core` auf. Nur
+`privacy` importiert `shop`. Die App meldet sich in `ShopConfig.ready` an:
+
+| Registrierung | Zweck |
+|---|---|
+| `core.areas.register_menu` | „Shop“ und „Meine Bestellungen“ in „Ich“, „Shop“ in Abteilung und Verein |
+| `core.todo.register` | „Zu tun“: bezahlen, Beträge bestätigen, bestellen, ausgeben |
+| `core.overview.register_figures` | Kennzahlen: offene Bestellrunden, unbezahlte Bestellungen und Einzelbestellungen |
+| `people.demo.register` | Demodaten (Produkte, Bestellrunden, Bestellungen) |
+| `core.scheduler.register_periodic` | abgelaufene Bestellrunden schließen |
+
 `privacy` baut auf allen Fachbereichen auf. Keine bestehende App importiert `privacy`. Die App meldet sich in
 `PrivacyConfig.ready` an:
 
@@ -103,7 +115,7 @@ Für den Freibetrag liest `compliance` direkt aus `billing.services`. Menüpunkt
 | `people.services.register_person_actions` | „Auskunft“ und „Person löschen“ unter „Weitere Aktionen“ |
 | `people.services.register_person_filter` | Filter „Löschung vorgemerkt“ in der Personenliste |
 | `people.services.register_my_data_section` | Abschnitt „Auskunft“ unter „Meine Daten“ |
-| `privacy.holds.register_hold` | Löschsperren (eingebaut: Abrechnungen) |
+| `privacy.holds.register_hold` | Löschsperren (eingebaut: Abrechnungen, offene Bestellungen) |
 | `people.demo.register` | Demodaten: vorgemerkte Personen (Phase 5) |
 | `core.scheduler.register_daily` | `jobs.daily` |
 | `core.scheduler.register_periodic` | Vorankündigung zur Volljährigkeit |
@@ -158,7 +170,7 @@ Alte Adressen ohne Segment (`/personen/`, `/veranstaltungen/`, `/abrechnungen/`,
 | `lifecycle.py` | Grund für die Speicherung, Vormerkung (`DeletionSchedule`, `UndatedCarry`), Nachricht |
 | `holds.py` | Löschsperren |
 | `deletion.py` | Löschen auf Wunsch und nach Frist, Vorschau |
-| `export.py`, `pdf.py` | Auskunft; die Teile anderer Apps kommen über `events.services.export_person` |
+| `export.py`, `pdf.py` | Auskunft; die Teile anderer Apps kommen über `events.services.export_person`, Bestellungen direkt aus `shop.services.export_person` |
 | `majority.py` | Vorankündigung und Ende der Vertretung |
 | `display.py`, `views.py`, `rights.py` | Anzeige, Seiten, Rechte |
 
@@ -201,6 +213,20 @@ löscht `retention.daily` Abgelaufenes. `notices.daily` läuft im Zeitplaner zwi
 
 **Jobs:** `notices.notify_open_months` und `notify_deadlines` laufen im Zeitplaner und senden am Ersten eines Monats ab
 9 Uhr. Seiten: `/abrechnung/`, `/abrechnungen/<scope>/`, `/stundensaetze/<scope>/`.
+
+## Shop
+
+| Modul | Aufgabe |
+|---|---|
+| `catalog.py` | Produkte, Bestellrunden, Einstellungen je Eigentümer |
+| `services.py` | Bestellen, Stornieren, Bestätigen, Haken, Stand, Auskunft |
+| `rights.py` | wer verwaltet, für wen man bestellt, wer Bestellungen sieht (über `people.rights`) |
+| `images.py` | Produktbilder prüfen, speichern, ausliefern |
+| `export.py` | Excel-Export für Bestellrunde und offene Einzelbestellungen |
+| `notices.py` | Benachrichtigungen |
+
+**Jobs:** Alle 5 Minuten schließt `catalog.close_due_rounds` abgelaufene Bestellrunden. Seiten: `/shop/…` unter „Ich“,
+die Verwaltung mit Veranstalter-Segment.
 
 ## Veranstaltungen
 

@@ -27,6 +27,7 @@ from portal.notifications.models import PushNotificationSubscription, SentNotifi
 from portal.people.models import DepartmentProfile, FieldDefinition, Person, RoleKind
 from portal.privacy import export, pdf, rights
 from portal.privacy.models import DeletionSchedule
+from portal.shop.tests import factories as shop_factories
 
 pytestmark = pytest.mark.django_db
 
@@ -42,7 +43,7 @@ FIRST_SECTIONS = [
     "Benutzer",
     "Einladungen",
 ]
-LAST_SECTIONS = ["Protokoll", "Löschung vorgemerkt"]
+LAST_SECTIONS = ["Bestellungen", "Protokoll", "Löschung vorgemerkt"]
 
 
 def page_url(person: Person, kind: str = "") -> str:
@@ -90,6 +91,7 @@ def rich_person(department, count: int = 1) -> Person:
         SentNotification.objects.create(key=f"anlass-{tag}-{number}", user=user, kind="test", title=f"Hinweis {number}")
         Invitation.objects.create(person=person, email=user.email)
         audit.log(Area.PEOPLE, "test", f"Eintrag {number}", actor=None, person_id=person.pk)
+        shop_factories.make_order(shop_factories.product(department, name=f"Shirt {number}"), person)
     CalendarFeed.objects.create(user=user, person=person)
     DeletionSchedule.objects.create(person=person, unbound_since=TODAY, due_on=TODAY + timedelta(days=90))
     return person
@@ -124,12 +126,13 @@ def test_export_contains_all_sections(turnen):
     texts = [row["Text"] for row in data["Protokoll"]]
     # Einträge über die Person und ihren Benutzer, nicht was sie bei anderen geändert hat
     assert "Eintrag 0" in texts and "Angemeldet" in texts and "Otto geändert" not in texts
+    assert [row["Positionen"][0]["Produkt"] for row in data["Bestellungen"]] == ["Shirt 0"]
     assert data["Löschung vorgemerkt"]["Löschung am"] == (TODAY + timedelta(days=90)).isoformat()
 
     plain = member(turnen, first="Paul", club=False)
     empty = export.collect(plain, TODAY)
     assert empty["Benutzer"] is None and empty["Vereinsmitgliedschaft"] is None
-    assert empty["Löschung vorgemerkt"] is None and empty["Teilnahmen"] == []
+    assert empty["Löschung vorgemerkt"] is None and empty["Teilnahmen"] == [] and empty["Bestellungen"] == []
 
 
 def test_export_without_secrets(turnen):

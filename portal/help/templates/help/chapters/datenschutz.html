@@ -17,6 +17,7 @@
   <li>Benutzer mit E-Mail-Adresse, Anmeldungen, Passkeys (nur die Namen), Geräten, Sitzungen und versandten Benachrichtigungen, dazu Einladungen.</li>
   <li>Teilnahmen, Favoriten, Kalender-Abos und Gastdaten.</li>
   <li>Abrechnungen und Stundensätze, Erklärungen, Nachweise und Einwilligungen.</li>
+  <li>Bestellungen im Shop mit Positionen, Beträgen, Zahlungsinformationen, Lieferadresse und Haken.</li>
   <li>Das Änderungsprotokoll zur Person.</li>
   <li>Eine vorgemerkte Löschung mit Datum.</li>
 </ul>
@@ -39,7 +40,7 @@
   <li>Vertretung einer minderjährigen Person, für die es selbst einen Grund gibt.</li>
   <li>Feste Einteilung in einem laufenden Zeitplan.</li>
 </ul>
-<p>Ein Zugang allein ist kein Grund. Abrechnungen, Nachweise, Einwilligungen und Teilnahmen auch nicht.</p>
+<p>Ein Zugang allein ist kein Grund. Abrechnungen, Nachweise, Einwilligungen, Teilnahmen und Bestellungen auch nicht.</p>
 <ol>
   <li>Fällt der letzte Grund weg, ist die Löschung <strong>vorgemerkt</strong>: <strong>3 Monate</strong> nach dem Wegfall. Bei einem Austritt zählt das Austrittsdatum.</li>
   <li>Du bekommst eine Mail mit dem Datum. Hast du keinen Zugang, geht sie an deine Vertreter, sonst an deine E-Mail-Adresse. Ohne beides gibt es keine Nachricht.</li>
@@ -47,13 +48,16 @@
   <li>Kann die Mail nicht zugestellt werden, wartet die Löschung. Das Portal versucht es jeden Tag erneut.</li>
   <li>Gibt es vorher wieder einen Grund, zum Beispiel durch einen neuen Eintritt, bleiben die Daten.</li>
 </ol>
-<p>Gelöscht wird alles, was an der Person hängt, auch der Zugang, die Abrechnungen und die Nachweise. Wer einen Zugang hatte, bekommt danach eine Mail. Im Änderungsprotokoll bleibt ein Eintrag „Person gelöscht“ ohne Namen. Namen in Daten anderer Personen bleiben, zum Beispiel wer eine Abrechnung freigegeben oder einen Nachweis geprüft hat. In Sicherungen stehen die Daten, bis diese ablaufen.</p>
+<p>Gelöscht wird alles, was an der Person hängt, auch der Zugang, die Abrechnungen, die Nachweise und die Bestellungen. Wer einen Zugang hatte, bekommt danach eine Mail. Im Änderungsprotokoll bleibt ein Eintrag „Person gelöscht“ ohne Namen. Namen in Daten anderer Personen bleiben, zum Beispiel wer eine Abrechnung freigegeben oder einen Nachweis geprüft hat. In Sicherungen stehen die Daten, bis diese ablaufen.</p>
 
 <h3 id="abrechnung">Abrechnungen halten die Löschung auf</h3>
 <p>Solange eine Abrechnung eingereicht und nicht freigegeben ist, wird nicht gelöscht. Nach der Freigabe wartet die Löschung bis zum Ende des Folgemonats. So geht keine Auszahlung verloren. Die Belege bewahrt die Kasse außerhalb des Portals auf.</p>
 
+<h3 id="bestellungen">Offene Bestellungen halten die Löschung auf</h3>
+<p>Solange eine Bestellung nicht abgeschlossen und nicht storniert ist, wird nicht gelöscht, ohne Höchstdauer. Abgeschlossen ist sie, wenn sie bezahlt und ausgegeben bzw. verschickt ist. Auch eine bezahlte, noch nicht ausgegebene Bestellung zählt. Die Leitung kann eine Bestellung <a href="{% url 'help_chapter' 'shop' %}#aendern">stornieren</a>. In einer deaktivierten Abteilung tun das Vereinsleiter und Vereinsadministratoren. Abgeschlossene Bestellungen bleiben, solange die Person gespeichert ist.</p>
+
 <h3 id="auf-wunsch">Löschen auf Wunsch</h3>
-<p>Soll eine Person früher gelöscht werden, wende dich an den Verein{% if club.contact_email %} (<a href="mailto:{{ club.contact_email }}">{{ club.contact_email }}</a>){% endif %}. Vereinsleiter und Vereinsadministratoren können sie sofort löschen, auch wenn sie noch aktiv ist. Die Sperre für Abrechnungen gilt auch dann.</p>
+<p>Soll eine Person früher gelöscht werden, wende dich an den Verein{% if club.contact_email %} (<a href="mailto:{{ club.contact_email }}">{{ club.contact_email }}</a>){% endif %}. Vereinsleiter und Vereinsadministratoren können sie sofort löschen, auch wenn sie noch aktiv ist. Die Sperren für Abrechnungen und Bestellungen gelten auch dann.</p>
 
 <h2 id="volljaehrig">Volljährigkeit</h2>
 <ul>
@@ -76,6 +80,7 @@
     <tr><td>Gast</td><td>90 Tage nach dem letzten Termin, unbestätigt 24 Stunden</td></tr>
     <tr><td>Vertretung</td><td>endet am 18. Geburtstag</td></tr>
     <tr><td>Abrechnungen und Stundensätze</td><td>mit der Person; die Löschung wartet bis zum Ende des Monats nach der Freigabe</td></tr>
+    <tr><td>Bestellungen im Shop</td><td>mit der Person; die Löschung wartet, bis jede abgeschlossen oder storniert ist</td></tr>
     <tr><td>Erklärungen, Nachweise, Einwilligungen</td><td><a href="{% url 'help_chapter' 'nachweise' %}#aufbewahrung">eigene Fristen</a>, spätestens mit der Person</td></tr>
     <tr><td>Änderungsprotokoll</td><td>1 Jahr</td></tr>
     <tr><td>Sicherungen</td><td>nach ihrer eigenen Aufbewahrung</td></tr>

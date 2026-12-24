@@ -236,6 +236,17 @@ export async function freshNotificationPermission(context: BrowserContext) {
   });
 }
 
+/**
+ * Wartet, bis push-notifications.js den Zustand aller Elemente mit data-push-notification geprüft hat (Attribut
+ * data-push-notification-ready); sonst erscheint z. B. „Push-Benachrichtigungen auf diesem Gerät einschalten“ je nach
+ * Zeitpunkt. Seiten ohne solche Elemente kehren sofort zurück.
+ */
+export async function pushNotificationsReady(page: Page) {
+  await page.waitForFunction(
+    () => document.querySelector("[data-push-notification]:not([data-push-notification-ready])") === null,
+  );
+}
+
 /** Aktion aus dem Menü „Weitere Aktionen“ (⋯) im Seitenkopf wählen (layouts/page.html). */
 export async function openMoreActions(page: Page) {
   await page.getByLabel("Weitere Aktionen", { exact: true }).click();

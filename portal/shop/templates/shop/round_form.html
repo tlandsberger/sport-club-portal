@@ -1,0 +1,37 @@
+{% extends "layouts/page.html" %}
+{% load navigation events help %}
+{% block title %}{% if round %}Bestellrunde „{{ name_before }}“{% else %}Bestellrunde anlegen{% endif %}{% endblock %}
+{% block width %}narrow{% endblock %}
+{% block back_url %}{{ page_url|default:list_url }}{% endblock %}
+{% block back_label %}{% if round %}Bestellungen der Runde{% else %}Bestellrunden{% endif %}{% endblock %}
+{% block heading %}{% if round %}Bestellrunde „{{ name_before }}“{% else %}Bestellrunde anlegen{% endif %}{% endblock %}
+{% block heading_extra %}{% help_link "shop" %}{% endblock %}
+{% block intro %}Für {{ department|organizer_name }}.{% if round %} {% if round.is_open %}Die Runde ist offen.{% else %}Die Runde ist geschlossen.{% endif %}{% endif %}{% endblock %}
+{% block more %}{% if round.is_open %}<li><button type="submit" form="runde-schliessen"><i class="bi bi-lock" aria-hidden="true"></i> Runde schließen</button></li>{% endif %}{% endblock %}
+{% block more_forms %}{% if round.is_open %}<form id="runde-schliessen" method="post" action="{% area_url 'shop_round_close' department round.pk %}" hidden>{% csrf_token %}</form>{% endif %}{% endblock %}
+{% block page %}
+{% if round %}{% area_url 'shop_round_edit' department round.pk as action_url %}{% else %}{% area_url 'shop_round_new' department as action_url %}{% endif %}
+<div class="flex flex-col gap-6">
+  <form method="post" action="{{ action_url }}" class="flex flex-col gap-6" novalidate>{% csrf_token %}
+    <section class="card bg-base-100 shadow-sm" aria-labelledby="h-runde"><div class="card-body">
+      <h2 class="card-title" id="h-runde">Bestellrunde</h2>
+      {{ form }}
+    </div></section>
+    <div class="flex flex-wrap gap-2"><button type="submit" class="btn btn-primary">{% if round %}Speichern{% else %}Anlegen{% endif %}</button>
+      <a class="btn btn-ghost" href="{{ list_url }}">Abbrechen</a></div>
+  </form>
+  {% if round and not round.is_open %}
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-oeffnen"><div class="card-body">
+    <h2 class="card-title" id="h-oeffnen">Wieder öffnen</h2>
+    {% if ordered %}
+    <p class="text-base-content/70">Für diese Runde ist schon beim Partner-Shop bestellt. Sie lässt sich nicht wieder öffnen.</p>
+    {% else %}
+    <form method="post" action="{% area_url 'shop_round_reopen' department round.pk %}" class="flex flex-col gap-4">{% csrf_token %}
+      {{ reopen_form }}
+      <div><button type="submit" class="btn btn-neutral">Wieder öffnen</button></div>
+    </form>
+    {% endif %}
+  </div></section>
+  {% endif %}
+</div>
+{% endblock %}

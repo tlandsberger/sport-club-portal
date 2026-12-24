@@ -1,0 +1,22 @@
+{% comment %}Produkte des Bestellformulars; erwartet form, round.{% endcomment %}
+    {% for block in form.blocks %}
+    <section class="card bg-base-100 shadow-sm" aria-labelledby="h-produkt-{{ block.product.pk }}"><div class="card-body">
+      <h2 class="card-title" id="h-produkt-{{ block.product.pk }}">{{ block.product.name }}</h2>
+      <div class="flex items-start gap-4">
+        {% if block.product.image %}<img class="size-20 rounded-box object-cover" src="{% url 'shop_product_image' block.product.pk %}" alt="" width="80" height="80">{% endif %}
+        <div>
+          <p class="text-sm">{% include "shop/_price.html" with product=block.product %}{% if not round and block.product.shipping_cost %} · zzgl. {{ block.product.shipping_cost|floatformat:2 }} € Versandkosten{% endif %}</p>
+          {% if block.product.description %}<p class="mt-1 whitespace-pre-line text-sm">{{ block.product.description }}</p>{% endif %}
+        </div>
+      </div>
+      {% for row in block.rows %}
+      <div class="flex flex-wrap items-start gap-2" role="group" aria-label="{{ block.product.name }}, Zeile {{ forloop.counter }}">
+        {% if row.variant %}<label class="flex flex-col gap-1"><span class="text-sm">Variante</span>{{ row.variant }}{% for error in row.variant.errors %}<span class="text-sm text-error">{{ error }}</span>{% endfor %}</label>{% endif %}
+        <label class="flex flex-col gap-1"><span class="text-sm">Anzahl</span>{{ row.quantity }}{% for error in row.quantity.errors %}<span class="text-sm text-error">{{ error }}</span>{% endfor %}</label>
+        {% if row.note %}<label class="flex flex-col gap-1"><span class="text-sm">{{ block.product.note_label }}</span>{{ row.note }}{% for error in row.note.errors %}<span class="text-sm text-error">{{ error }}</span>{% endfor %}</label>{% endif %}
+      </div>
+      {% endfor %}
+    </div></section>
+    {% empty %}
+    <p class="text-base-content/70">Gerade lässt sich nichts bestellen.</p>
+    {% endfor %}

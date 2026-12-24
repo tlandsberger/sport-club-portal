@@ -1,0 +1,10 @@
+{% comment %}Blätterleiste (DaisyUI join) für eine Seite des Paginators ``page``; Parameter ``seite``, andere Parameter bleiben.{% endcomment %}
+{% if page.has_other_pages %}
+<nav class="mt-4 flex flex-wrap items-center gap-3" aria-label="{{ label|default:'Seiten' }}">
+  <div class="join">
+    {% if page.has_previous %}<a class="btn btn-sm join-item" href="{% querystring seite=page.previous_page_number %}" rel="prev"><i class="bi bi-chevron-left" aria-hidden="true"></i> Zurück</a>{% else %}<span class="btn btn-sm join-item btn-disabled" aria-disabled="true"><i class="bi bi-chevron-left" aria-hidden="true"></i> Zurück</span>{% endif %}
+    {% if page.has_next %}<a class="btn btn-sm join-item" href="{% querystring seite=page.next_page_number %}" rel="next">Weiter <i class="bi bi-chevron-right" aria-hidden="true"></i></a>{% else %}<span class="btn btn-sm join-item btn-disabled" aria-disabled="true">Weiter <i class="bi bi-chevron-right" aria-hidden="true"></i></span>{% endif %}
+  </div>
+  <p class="text-sm text-base-content/70">Seite {{ page.number }} von {{ page.paginator.num_pages }} ({{ page.start_index }}–{{ page.end_index }})</p>
+</nav>
+{% endif %}

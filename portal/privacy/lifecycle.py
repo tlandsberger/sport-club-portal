@@ -4,8 +4,8 @@ Eine Person ist **getragen**, solange mindestens eines gilt: Vereinsmitgliedscha
 heute bzw. in der Zukunft; ein Abteilungszeitraum ohne Ende oder mit Ende heute bzw. in der Zukunft; eine Rolle (auch
 Gast); sie ist Vertreter einer getragenen, nicht volljährigen Person; sie ist in einem Zeitplan fest eingeteilt, der
 nicht abgelaufen ist (``valid_until`` leer oder ab heute). Ein Benutzer allein, Antworten aus ``compliance``,
-Abrechnungen, Sätze, Teilnahmen, Favoriten und Abos tragen nicht. In der Oberfläche heißt das „Grund für die
-Speicherung“.
+Abrechnungen, Sätze, Teilnahmen, Favoriten, Abos und Bestellungen tragen nicht (offene Bestellungen und Abrechnungen
+sperren nur die Löschung, ``holds``). In der Oberfläche heißt das „Grund für die Speicherung“.
 
 Der Tagesjob (``refresh``) merkt nicht getragene Personen zur Löschung vor (``DeletionSchedule``): Löschdatum ist der
 Wegfall + 3 Monate, frühestens der Tag der Nachricht + 1 Monat. Trägt wieder etwas, verschwindet die Vormerkung.

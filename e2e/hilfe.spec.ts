@@ -11,6 +11,7 @@ import {
   isoDate,
   loginWithPassword,
   personPath,
+  pushNotificationsReady,
   uploadPersonsCsv,
   waitForAnimations,
 } from "./helpers";
@@ -60,6 +61,7 @@ async function shoot(
       await freshNotificationPermission(context);
       const page = await context.newPage();
       await open(page);
+      await pushNotificationsReady(page);
       await page.evaluate(() => document.fonts.ready);
       const path = `${OUT}/${name}-${view}${suffix}.jpg`;
       const settings = { path, type: "jpeg", quality: 80, animations: "disabled" } as const;
@@ -326,5 +328,34 @@ test("Screenshots für die Hilfe", async ({ browser }) => {
   await shoot(browser, ADMIN_STATE, "verein-erscheinungsbild", async (page) => {
     await page.goto("/verein/erscheinungsbild/");
     await expect(page.getByRole("heading", { name: "Farben" })).toBeVisible();
+  });
+
+  // Shop: Demo-Runden „Winter“ (Verein, offen) und „Herbst“ (Leichtathletik, geschlossen)
+  await shoot(browser, parent, "shop-bestellen", async (page) => {
+    await page.goto("/shop/");
+    await page.goto(await hrefOf(page.getByRole("link", { name: "Bestellung für Mia ändern" })));
+    await expect(page.getByRole("heading", { level: 1, name: "Bestellrunde „Winter“" })).toBeVisible();
+  });
+  await shoot(browser, athlete, "shop-meine-bestellung", async (page) => {
+    await page.goto("/shop/bestellungen/");
+    const confirmed = page.getByRole("main").getByRole("listitem").filter({ hasText: "Sammelbestellung „Herbst“" });
+    await page.goto(await hrefOf(confirmed.getByRole("link")));
+    await expect(page.getByRole("region", { name: "Zahlungsinformationen" })).toBeVisible();
+  });
+  const autumn = async (page: Page) => {
+    await page.goto(`/veranstalter/${athletics}/shop/bestellrunden/`);
+    await page.goto(await hrefOf(page.getByRole("link", { name: "Herbst", exact: true })));
+    await expect(page.getByRole("heading", { level: 1, name: /Bestellrunde „Herbst“/ })).toBeVisible();
+  };
+  await shoot(browser, head, "shop-runde", autumn);
+  await shoot(browser, head, "shop-bestellung-verwalten", async (page) => {
+    await autumn(page);
+    await page.goto(await hrefOf(page.getByRole("link", { name: new RegExp(`^${DEMO.athlete.name} · `) })));
+    await expect(page.getByRole("heading", { level: 2, name: "Betrag und Zahlungsinformationen" })).toBeVisible();
+  });
+  await shoot(browser, head, "shop-produkt", async (page) => {
+    await page.goto(`/veranstalter/${athletics}/shop/`);
+    await page.goto(await hrefOf(page.getByRole("link", { name: "T-Shirt", exact: true })));
+    await expect(page.getByRole("heading", { level: 1, name: /Produkt „T-Shirt“/ })).toBeVisible();
   });
 });

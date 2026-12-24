@@ -16,6 +16,8 @@ from portal.events.tests import factories as f
 from portal.people import rights
 from portal.people.models import RoleKind
 from portal.people.services import assign_role
+from portal.shop import catalog as shop_catalog
+from portal.shop import rights as shop_rights
 
 pytestmark = pytest.mark.django_db
 
@@ -79,12 +81,20 @@ def test_department_head_areas(users, turnen, athletics):
     area = area_of(head, "department", turnen)
     assert area.scope == str(turnen.pk)
     menu = areas.menu(area, head)
-    assert [item.label for item in menu] == ["Übersicht", "Personen", "Veranstaltungen", "Abrechnungen", "Nachweise"]
+    assert [item.label for item in menu] == [
+        "Übersicht",
+        "Personen",
+        "Veranstaltungen",
+        "Abrechnungen",
+        "Shop",
+        "Nachweise",
+    ]
     assert [item.url for item in menu] == [
         reverse("area_overview", args=[turnen.pk]),
         reverse("people:list", args=[turnen.pk]),
         reverse("event_list", args=[turnen.pk]),
         reverse("billing_claims", args=[turnen.pk]),
+        reverse("shop_manage", args=[turnen.pk]),
         reverse("compliance_overview", args=[turnen.pk]),
     ]
 
@@ -100,6 +110,7 @@ def test_admin_areas_without_approval(users, turnen, athletics):
             "Übersicht",
             "Personen",
             "Veranstaltungen",
+            "Shop",
             "Nachweise",
             "Einstellungen",
         ]
@@ -116,6 +127,7 @@ def test_club_manager_department_only_with_role(users, turnen):
         "Personen",
         "Veranstaltungen",
         "Abrechnungen",
+        "Shop",
         "Nachweise",
         "Abteilungen",
         "Einstellungen",
@@ -125,6 +137,7 @@ def test_club_manager_department_only_with_role(users, turnen):
         "Übersicht",
         "Personen",
         "Veranstaltungen",
+        "Shop",
         "Nachweise",
         "Abteilungen",
         "Einstellungen",
@@ -311,6 +324,7 @@ def _expected(user, department) -> set[str]:
         else rights.managed_departments(user).filter(pk=department.pk).exists(),
         "Veranstaltungen": rights.can_manage_events(user, department),
         "Abrechnungen": billing_rights.can_review(user, department),
+        "Shop": shop_rights.can_manage_shop(user, department),
         "Nachweise": compliance_rights.can_manage_templates(user, department),
         "Abteilungen": department is None and rights.can_manage_departments(user),
         "Einstellungen": rights.is_club_manager(user)
@@ -336,11 +350,31 @@ def test_menu_matches_app_rights(users, turnen, athletics, closed):
             assert found == _expected(user, area.department), (name, area.label)
 
 
+def test_personal_shop_matches_app_rights(users, turnen, athletics, closed):
+    """„Shop“ in „Ich“ genau bei sichtbaren Produkten (``shop.catalog.products_for``) oder eigenen Bestellungen bzw.
+    denen vertretener Personen."""
+    from portal.shop.tests.factories import order_with_line, product
+
+    product(turnen, name="Turnanzug")
+    product(closed, name="Badekappe")
+    order_with_line(product(athletics, name="Spikes", is_active=False), users["athletics_member"].person)
+    matrix = _matrix_users(users, turnen, athletics, closed)
+    for name, user in matrix.items():
+        found = "Shop" in labels(areas.PERSONAL, user)
+        own = shop_rights.visible_orders(user).exists()
+        assert found == (shop_catalog.products_for(user).exists() or own), name
+    assert "Shop" in labels(areas.PERSONAL, matrix["parent"])
+    assert "Shop" in labels(areas.PERSONAL, matrix["athletics_member"])
+    assert "Shop" not in labels(areas.PERSONAL, matrix["club_head"])
+
+
 def test_inactive_department_unreachable_through_menu(users, turnen, athletics, closed):
     """Deaktivierte Abteilungen haben keinen Bereich, auch nicht mit Amt dort; das Menü erreicht sie also nie. Ihre
     Seiten (z. B. Vorlagen und Abrechnungen aus der Zeit davor) erreicht die Vereinsleitung weiter über den Verein.
     Deshalb weicht ``menu`` hier bewusst von ``compliance.rights.can_manage_templates`` ab (Vereinsleitung darf
-    Vorlagen deaktivierter Abteilungen pflegen), ohne dass das sichtbar wird."""
+    Vorlagen deaktivierter Abteilungen pflegen), ohne dass das sichtbar wird; ebenso von
+    ``shop.rights.can_manage_orders`` (Vereinsleitung bearbeitet Bestellungen deaktivierter Abteilungen über den
+    Shop des Vereins mit Filter „Abteilung“)."""
     matrix = _matrix_users(users, turnen, athletics, closed)
     for name, user in matrix.items():
         assert all(area.department != closed for area in areas.areas_for(user)), name
@@ -349,6 +383,9 @@ def test_inactive_department_unreachable_through_menu(users, turnen, athletics, 
         found = {item.label for item in areas.menu(area, user)}
         assert found == _expected(user, closed) - {"Nachweise"}, name
     assert compliance_rights.can_manage_templates(matrix["club_head"], closed)
+    assert shop_rights.can_manage_orders(matrix["club_head"], closed)
+    assert not shop_rights.can_manage_shop(matrix["club_head"], closed)
+    assert not shop_rights.can_manage_orders(matrix["turnen_head"], closed)
 
 
 def test_menu_query_count_per_area(users, turnen, athletics):
