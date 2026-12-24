@@ -81,7 +81,7 @@ class TypeSelect(forms.Select):
 class EventForm(forms.ModelForm):
     """Veranstaltung ohne Termine. Der Veranstalter (``department``) steht beim Bearbeiten fest."""
 
-    layout = (("location", "location_url"),)
+    layout = (("location", "location_url"), ("host", "host_url"))
 
     class Meta:
         model = Event

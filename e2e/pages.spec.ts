@@ -99,6 +99,11 @@ async function eventAdminPages(page: Page): Promise<Entry[]> {
   const group = await pathOf(page.getByRole("link", { name: "Sprint und Mittelstrecke", exact: true }));
   await page.goto(`${occurrence}teilnehmer/eintragen/?suche=Ben`);
   const exception = await hrefOf(page.getByRole("link", { name: `${DEMO.athlete.name} eintragen` }));
+  // Veranstaltung eines externen Ausrichters und ihr Termin
+  await page.goto("/veranstaltungen/");
+  const external = await pathOf(page.getByRole("link", { name: "Kreismeisterschaft", exact: true }));
+  await page.goto(external);
+  const externalOccurrence = await pathOf(upcoming.locator('a[href^="/termine/"]'));
   return [
     { path: "/veranstaltungen/", heading: "Veranstaltungen" },
     { path: types, heading: "Arten" },
@@ -109,6 +114,8 @@ async function eventAdminPages(page: Page): Promise<Entry[]> {
     { path: func, heading: /„Trainer“$/ },
     { path: "/veranstaltungen/neu/", heading: "Veranstaltung anlegen" },
     { path: event, heading: "Lauftraining" },
+    { path: external, heading: "Kreismeisterschaft" },
+    { path: externalOccurrence, heading: "Kreismeisterschaft" },
     { path: `${event}bearbeiten/`, heading: "Veranstaltung „Lauftraining“" },
     { path: `${event}absagen/`, heading: /absagen/i },
     { path: `${event}export/`, heading: "Excel-Export" },

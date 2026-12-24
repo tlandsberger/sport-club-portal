@@ -154,6 +154,12 @@ test("Screenshots für die Hilfe", async ({ browser }) => {
     await nextTraining(page);
     await expect(page.getByRole("heading", { level: 1, name: "Lauftraining" })).toBeVisible();
   });
+  await shoot(browser, athlete, "termin-extern", async (page) => {
+    await page.goto("/termine/");
+    await page.goto(await hrefOf(page.getByRole("link", { name: "Kreismeisterschaft", exact: true })));
+    await expect(page.getByRole("heading", { level: 1, name: "Kreismeisterschaft" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "SV Nachbarstadt" })).toBeVisible();
+  });
   await shoot(browser, trainer, "tagesplan", async (page) => {
     await nextTraining(page);
     const day = await isoDate(page.getByRole("region", { name: "Termin", exact: true }));

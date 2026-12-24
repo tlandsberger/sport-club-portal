@@ -5,6 +5,9 @@ vergangene Termine.
 
 Für Gäste gibt es „Schnupperturnen“ (Turnen, „Gäste willkommen“, mit Anmeldelink und öffentlichem Anhang), dazu einen
 über den Anmeldelink angemeldeten und bestätigten Gast und den Datenschutzhinweis für Gäste am Verein.
+
+Für externe Ausrichter gibt es die „Kreismeisterschaft“ (Leichtathletik, Ausrichter „SV Nachbarstadt“) mit zwei
+Anmeldungen. Sie liegt drei Wochen voraus und damit hinter den drei „Nächsten Terminen“ der Demo-Personen.
 """
 
 from __future__ import annotations
@@ -37,6 +40,9 @@ TYPES = ("Training", "Kurs")
 CLUB_TYPES = ("Fest",)
 CLOSURE = "Trainingspause"
 
+EXTERNAL_EVENT = "Kreismeisterschaft"
+EXTERNAL_HOST = "SV Nachbarstadt"
+EXTERNAL_URL = "https://example.org/kreismeisterschaft"
 GUEST_EVENT = "Schnupperturnen"
 GUEST_EMAIL = "jonas.jung@gast.example"  # siehe e2e/helpers.ts
 GUEST_ATTACHMENT = "Infos zum Schnupperturnen"
@@ -118,6 +124,7 @@ def create(departments: dict[str, Department], persons: dict[str, Person]) -> No
         second = upcoming.order_by("starts_at").select_related("event__department")[1]
         registration.register(second, persons["Emil"], persons["Petra"].user, answers={})
     _club_event(types[None]["Fest"], persons, today)
+    _external_event(athletics, persons, today)
     _guest_event(turnen, types[turnen]["Kurs"], functions[turnen]["Trainer"], persons, today)
 
 
@@ -231,6 +238,31 @@ def _club_event(event_type: EventType, persons: dict[str, Person], today: date) 
     # Zwei Plätze: die dritte Anmeldung steht auf der Warteliste.
     for name in ("Vera", "Tom", "Lena"):
         _register(occurrence, persons[name], **{f"q{question.pk}": "Kuchen"})
+
+
+def _external_event(department: Department, persons: dict[str, Person], today: date) -> None:
+    """Einmaliger Termin eines externen Ausrichters mit Anmeldeschluss eine Woche vorher und zwei Anmeldungen."""
+    event = services.create_event(
+        {
+            "department": department,
+            "title": EXTERNAL_EVENT,
+            "location": "Sportpark Nachbarstadt",
+            "host": EXTERNAL_HOST,
+            "host_url": EXTERNAL_URL,
+        },
+        dates_mode="once",
+        once={
+            "date": today + timedelta(days=21),
+            "start_time": time(10, 0),
+            "end_time": time(16, 0),
+            "closes_hours_before": 7 * 24,
+        },
+        weekly=None,
+        by=persons["Lena"].user,
+    )
+    occurrence = _next(event)
+    for name in ("Anja", "Ben"):
+        _register(occurrence, persons[name])
 
 
 def _guest_event(

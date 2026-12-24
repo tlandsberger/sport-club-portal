@@ -96,6 +96,9 @@ class Event(models.Model):
     description = models.TextField("Beschreibung", blank=True)
     location = models.CharField("Ort", max_length=200, blank=True)
     location_url = models.URLField("Link zum Ort", blank=True)
+    # Externer Ausrichter; Veranstalter (mit Rechten und Sichtbarkeit) bleibt ``department``.
+    host = models.CharField("Ausrichter", max_length=200, blank=True, help_text="Leer, wenn ihr selbst ausrichtet.")
+    host_url = models.URLField("Link zur Veranstaltung", blank=True)
     capacity = models.PositiveIntegerField("Höchstzahl", null=True, blank=True, validators=[MinValueValidator(1)])
     trainers_count = models.BooleanField("Übungsleiter zählen zur Höchstzahl", default=False)
     target_mode = models.CharField("Zielgruppen gelten als", max_length=20, choices=TargetMode, default="required")
@@ -124,6 +127,10 @@ class Event(models.Model):
 
     def __str__(self) -> str:
         return self.title
+
+    @property
+    def is_external(self) -> bool:
+        return bool(self.host)
 
     def clean(self) -> None:
         if self.event_type and self.event_type.department_id != self.department_id:
