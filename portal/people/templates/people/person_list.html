@@ -8,10 +8,10 @@
 {% block more %}
 {% if can_import %}<li><a href="{% url 'people:import' %}"><i class="bi bi-upload" aria-hidden="true"></i> Importieren</a></li>{% endif %}
 {% for department in configurable %}
-<li><a href="{% url 'people:department_fields' department.pk %}"><i class="bi bi-ui-checks" aria-hidden="true"></i> Eigene Felder{% if multi_department %} ({{ department }}){% endif %}</a></li>
+<li><a href="{% url 'people:department_fields' department.pk %}{{ area_origin }}"><i class="bi bi-ui-checks" aria-hidden="true"></i> Eigene Felder{% if multi_department %} ({{ department }}){% endif %}</a></li>
 {% endfor %}
 {% endblock %}
-{% block intro %}{% if can_create %}Alle Personen des Vereins.{% elif manages_departments %}Personen deiner Abteilungen.{% else %}Du und die Personen, die du vertrittst.{% endif %}{% endblock %}
+{% block intro %}{% if can_create %}Alle Personen des Vereins.{% elif department_area %}Personen mit Bezug zur Abteilung.{% elif manages_departments %}Personen deiner Abteilungen.{% else %}Du und die Personen, die du vertrittst.{% endif %}{% endblock %}
 {% block page %}
 <form method="get" class="mb-6 flex flex-wrap items-end gap-3" role="search">
   <div class="fieldset min-w-56 flex-1">
@@ -25,7 +25,9 @@
       {% for value, label in role_choices %}<option value="{{ value }}"{% if value == role %} selected{% endif %}>{{ label }}</option>{% endfor %}
     </select>
   </div>
-  {% if departments %}
+  {% if department_filter %}
+  {% include "partials/department_filter_field.html" %}
+  {% elif departments %}
   <div class="fieldset">
     <label class="fieldset-legend text-sm" for="abteilung">Abteilung</label>
     <select class="select" id="abteilung" name="abteilung">
@@ -50,10 +52,11 @@
         <tbody>
         {% for row in rows %}
           <tr>
-            <td><a class="link link-hover font-semibold" href="{% url 'people:detail' row.person.pk %}">{{ row.person.last_name }}{% if row.person.last_name and row.person.first_name %}, {% endif %}{{ row.person.first_name }}</a>{% if row.note %} <span class="badge badge-ghost badge-sm h-auto whitespace-normal">{{ row.note }}</span>{% endif %}</td>
+            <td><a class="link link-hover font-semibold" href="{% url 'people:detail' row.person.pk %}{{ origin }}">{{ row.person.last_name }}{% if row.person.last_name and row.person.first_name %}, {% endif %}{{ row.person.first_name }}</a>{% if row.note %} <span class="badge badge-ghost badge-sm h-auto whitespace-normal">{{ row.note }}</span>{% endif %}</td>
             <td>{{ row.person.birth_date|date:"Y"|default:"–" }}</td>
             <td>{% for label in row.roles %}<span class="badge badge-soft badge-primary badge-sm h-auto whitespace-normal mr-1 my-0.5">{{ label }}</span>{% empty %}–{% endfor %}</td>
-            {% if departments %}<td>{{ row.departments|join:", "|default:"–" }}</td>{% endif %}
+            {% if department_filter %}<td>{% for item in row.departments %}<span class="badge badge-ghost badge-sm mr-1 my-0.5">{{ item }}</span>{% empty %}<span class="badge badge-ghost badge-sm">Verein</span>{% endfor %}</td>
+            {% elif departments %}<td>{{ row.departments|join:", "|default:"–" }}</td>{% endif %}
           </tr>
         {% endfor %}
         </tbody>

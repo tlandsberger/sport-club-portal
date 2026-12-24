@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% load navigation %}
+{% extends "base.html" %}
 {% block title %}Start{% endblock %}
 {% block content %}
 <header class="mb-6">
@@ -10,15 +10,12 @@
 {% include "notifications/_teaser.html" %}
 {% include "events/_next.html" %}
 
-{% menu "tiles" as groups %}
-{% for group in groups %}
-<section class="mb-6" {% if group.title %}aria-labelledby="h-kacheln-{{ forloop.counter }}"{% else %}aria-label="Für dich"{% endif %}>
-  {% if group.title %}<h2 class="mb-3 text-sm font-semibold text-base-content/70" id="h-kacheln-{{ forloop.counter }}">{{ group.title }}</h2>{% endif %}
+{# Die Startseite gehört zu „Ich“: Kacheln für dessen Menüpunkte. #}
+<section class="mb-6" aria-label="Für dich">
   <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-    {% for item in group.items %}
+    {% for item in area_menu %}{% if item.tile %}
     {% include "partials/tile.html" with url=item.url icon=item.icon title=item.label text=item.description %}
-    {% endfor %}
+    {% endif %}{% endfor %}
   </div>
 </section>
-{% endfor %}
 {% endblock %}

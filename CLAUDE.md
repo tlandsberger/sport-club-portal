@@ -183,6 +183,11 @@ Logo, Farben, Kontakt) stehen im Portal (Modell `Club`), nie im Code. `scripts/c
   „Weitere Aktionen“. Warnungen und Fehler als `alert alert-soft alert-error`, Status-Badges `badge-soft badge-error`
   bzw. `badge-ghost`; Hinweise und Badges nie in Gelb oder Gold. Bedien-Icons aus Bootstrap Icons. Keine Inline-Skripte
   oder -Styles (CSP); JavaScript als Datei unter `portal/static/js/`. Keine externen CDNs oder Schriften.
+  Navigation nach Bereichen (ADR 0020): „Ich“ (mit Familie), Abteilung (nur bei eigenem Amt), „Verein“. In der
+  Oberfläche kein Sammelbegriff („Bereich“, „Profil“, „Modus“); Hilfe und Doku sagen „Bereich“. Neue
+  Verwaltungsseiten tragen das Veranstalter-Segment (bzw. `assign_area`), nutzen `area_scoped`/`area_url` und melden
+  ihren Menüpunkt über `register_menu` in `<app>/menu.py`. Wer Rechte einer App ändert, zieht Menü und den
+  Paritätstest `test_menu_matches_app_rights` nach.
 - **Hilfe:** Ändert sich eine in der Hilfe beschriebene Seite oder ein Ablauf sichtbar, im selben PR das Kapitel in
   `portal/help/templates/help/chapters/` anpassen (Oberflächentexte wörtlich aus den Templates) und die Screenshots mit
   `npm run help:screenshots` neu erzeugen. Neue Bereiche bekommen ein Kapitel (`portal/help/chapters.py`).

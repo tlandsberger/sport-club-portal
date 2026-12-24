@@ -8,11 +8,14 @@ class BillingConfig(AppConfig):
 
     def ready(self) -> None:
         from portal.club import services as club_services
+        from portal.core import areas
         from portal.events import guests, locks, trainers
         from portal.events import services as event_services
         from portal.people import demo as demo_data
 
-        from . import demo, notices, rates, services
+        from . import demo, menu, notices, rates, services
+
+        areas.register_menu(menu.area_items)
 
         trainers.register_function_check(rates.function_check, rates.function_check_batch)
         locks.register_lock(services.lock_reason, services.lock_reasons)

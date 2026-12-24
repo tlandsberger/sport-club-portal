@@ -1,0 +1,6 @@
+<div class="fieldset">
+  <label class="fieldset-legend text-sm" for="abteilung">Abteilung</label>
+  <select class="select" id="abteilung" name="abteilung">
+    {% for choice in department_filter.choices %}<option value="{{ choice.value }}"{% if choice.selected %} selected{% endif %}>{{ choice.label }}</option>{% endfor %}
+  </select>
+</div>

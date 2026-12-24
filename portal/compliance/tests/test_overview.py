@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 import pytest
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
@@ -58,7 +60,8 @@ def test_overview_rights_and_counts(turnen, athletics):
     assert (counts.open, counts.pending, counts.expiring, counts.valid, counts.rejected) == (2, 1, 0, 0, 0)
 
     content = f.client_of(head).get(url(turnen)).content.decode()
-    for link in (f"{paper}?next={url(turnen)}", record, check):
+    origin = f"?bereich={turnen.pk}"
+    for link in (f"{paper}{origin}&amp;next={url(turnen)}", record + origin, check + origin):
         assert f'href="{link}"' in content
     assert "Auf Papier erfassen" in content and "Nachweis erfassen" in content
 
@@ -80,7 +83,7 @@ def test_overview_start_and_navigation(turnen):
     response = client.get(reverse("compliance_overview_start"))
     assert response.url == url(turnen)
     content = client.get(url(turnen)).content.decode()
-    assert f'href="{reverse("compliance_overview_start")}"' in content and "Übersicht Nachweise" in content
+    assert re.search(rf'href="{url(turnen)}" class="menu-active"', content) and "Übersicht Nachweise" in content
     other = f.client_of(user_of(f.member(turnen, birth=adult())))
     assert other.get(reverse("compliance_overview_start")).status_code == 404
 
@@ -122,13 +125,13 @@ def test_department_overview_includes_club_templates(turnen, athletics):
     assert found[club.pk].counts.open == 1
     client = f.client_of(head)
     content = client.get(url(turnen)).content.decode()
-    assert f'href="{record}"' in content and "Fremd" not in content
+    assert f'href="{record}?bereich={turnen.pk}"' in content and "Fremd" not in content
     assert reverse("compliance_proof", args=[club.pk, foreign.pk]) not in content
     assert client.get(record).status_code == 200
 
     admin = with_role(RoleKind.DEPARTMENT_ADMIN, turnen)
     content = f.client_of(admin).get(url(turnen)).content.decode()
-    assert "Vereinskurs" in content and f'href="{record}"' not in content
+    assert "Vereinskurs" in content and f'href="{record}' not in content
 
 
 def test_paper_page_leads_back_to_overview(turnen):
@@ -138,7 +141,7 @@ def test_paper_page_leads_back_to_overview(turnen):
     paper = reverse("compliance_declaration_paper", args=[made.pk, person.pk])
     back = url(turnen)
     link = f"{paper}?next={back}"
-    assert f'href="{link}"' in client.get(back).content.decode()
+    assert f'href="{paper}?bereich={turnen.pk}&amp;next={back}"' in client.get(back).content.decode()
 
     response = client.get(link)
     assert response.context["overview_url"] == back

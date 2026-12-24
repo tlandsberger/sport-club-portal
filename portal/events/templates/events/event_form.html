@@ -2,7 +2,7 @@
 {% load help static %}
 {% block title %}{% if is_new %}Veranstaltung anlegen{% else %}Veranstaltung „{{ title_before }}“{% endif %}{% endblock %}
 {% block width %}narrow{% endblock %}
-{% block back_url %}{% if is_new %}{% url 'event_list' %}{% else %}{% url 'event_detail' event.pk %}{% endif %}{% endblock %}
+{% block back_url %}{% if is_new %}{{ list_url }}{% else %}{% url 'event_detail' event.pk %}{{ area_origin }}{% endif %}{% endblock %}
 {% block back_label %}{% if is_new %}Veranstaltungen{% else %}{{ title_before }}{% endif %}{% endblock %}
 {% block heading %}{% if is_new %}Veranstaltung anlegen{% else %}Veranstaltung „{{ title_before }}“{% endif %}{% endblock %}
 {% block heading_extra %}{% help_link "veranstaltungen" %}{% endblock %}
@@ -50,7 +50,7 @@
     {% endif %}
     {% endif %}
     <div class="flex flex-wrap gap-2"><button type="submit" class="btn btn-primary">{% if is_new %}Anlegen{% else %}Speichern{% endif %}</button>
-      <a class="btn" href="{% if is_new %}{% url 'event_list' %}{% else %}{% url 'event_detail' event.pk %}{% endif %}">Abbrechen</a></div>
+      <a class="btn" href="{% if is_new %}{{ list_url }}{% else %}{% url 'event_detail' event.pk %}{{ area_origin }}{% endif %}">Abbrechen</a></div>
   </form>
 </div></div>
 {% endblock %}

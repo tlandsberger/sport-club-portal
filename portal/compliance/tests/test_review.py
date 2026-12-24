@@ -114,7 +114,7 @@ def test_four_eyes_needs_second_person(turnen):
     detail = client.get(reverse("compliance_proof_detail", args=[proof.pk])).content.decode()
     assert "1 von 2 Prüfungen" in detail and "Es braucht eine zweite Person." in detail
     assert 'id="accept-form"' not in detail
-    listed = client.get(reverse("compliance_review")).content.decode()
+    listed = client.get(reverse("compliance_review", args=[turnen.pk])).content.decode()
     assert "1 von 2 Prüfungen" in listed and "Es braucht eine zweite Person." in listed
 
     club_head = with_role(RoleKind.CLUB_HEAD, first="Vera")
@@ -208,16 +208,18 @@ def test_review_list_query_count(turnen, athletics):
 
 
 def test_review_list_page_and_navigation(turnen):
-    link = f'href="{reverse("compliance_review")}"'
+    link = f'href="{reverse("compliance_review", args=[turnen.pk])}"'
     head = with_role(RoleKind.DEPARTMENT_HEAD, turnen)
     client = f.client_of(head)
-    assert link not in client.get(reverse("home")).content.decode()
-    assert client.get(reverse("compliance_review")).status_code == 404
+    overview = reverse("compliance_overview", args=[turnen.pk])
+    assert link not in client.get(overview).content.decode()
+    assert client.get(reverse("compliance_review", args=[turnen.pk])).status_code == 404
+    assert client.get(reverse("compliance_review_start")).status_code == 404
     made = proof_template(turnen)
-    assert link in client.get(reverse("home")).content.decode()
-    assert "nichts zu prüfen" in client.get(reverse("compliance_review")).content.decode()
+    assert link in client.get(overview).content.decode()
+    assert "nichts zu prüfen" in client.get(reverse("compliance_review", args=[turnen.pk])).content.decode()
     proof = submitted(trainer(turnen), made)
-    content = client.get(reverse("compliance_review")).content.decode()
+    content = client.get(reverse("compliance_review", args=[turnen.pk])).content.decode()
     assert reverse("compliance_proof_detail", args=[proof.pk]) in content and "Prüfen" in content
     for kind, department in (
         (RoleKind.CLUB_ADMIN, None),
@@ -225,8 +227,10 @@ def test_review_list_page_and_navigation(turnen):
         (RoleKind.TRAINER, turnen),
     ):
         other = f.client_of(with_role(kind, department, first="Ada"))
-        assert link not in other.get(reverse("home")).content.decode()
-        assert other.get(reverse("compliance_review")).status_code == 404
+        page = overview if department else reverse("compliance_overview", args=["verein"])
+        assert link not in other.get(page).content.decode()
+        assert other.get(reverse("compliance_review_start")).status_code == 404
+        assert other.get(reverse("compliance_review", args=[turnen.pk]), follow=True).status_code == 404
 
 
 def test_accept_page(turnen):
@@ -237,7 +241,9 @@ def test_accept_page(turnen):
     detail = client.get(reverse("compliance_proof_detail", args=[proof.pk])).content.decode()
     assert 'id="accept-form"' in detail and "Begründung" in detail
     assert client.get(reverse("compliance_proof_accept", args=[proof.pk])).status_code == 405
-    assert client.post(reverse("compliance_proof_accept", args=[proof.pk])).url == reverse("compliance_review")
+    assert client.post(reverse("compliance_proof_accept", args=[proof.pk])).url == reverse(
+        "compliance_review", args=[turnen.pk]
+    )
     proof.refresh_from_db()
     assert proof.status == ProofStatus.ACCEPTED
 
@@ -320,15 +326,19 @@ def test_leader_scopes_query_count(turnen):
 
 
 def test_navigation_only_with_proof_in_own_area(turnen, athletics):
-    link = f'href="{reverse("compliance_review")}"'
+    def link(department):
+        return f'href="{reverse("compliance_review", args=[department.pk])}"'
+
     foreign = f.client_of(with_role(RoleKind.DEPARTMENT_HEAD, athletics, first="Olga"))
     head = f.client_of(with_role(RoleKind.DEPARTMENT_HEAD, turnen))
     proof_template(turnen)
-    assert link in head.get(reverse("home")).content.decode()
-    assert link not in foreign.get(reverse("home")).content.decode()
-    assert foreign.get(reverse("compliance_review")).status_code == 404
+    own = reverse("compliance_overview", args=[turnen.pk])
+    other = reverse("compliance_overview", args=[athletics.pk])
+    assert link(turnen) in head.get(own).content.decode()
+    assert link(athletics) not in foreign.get(other).content.decode()
+    assert foreign.get(reverse("compliance_review_start")).status_code == 404
     proof_template(name="Vereinskurs")
-    assert link in foreign.get(reverse("home")).content.decode()
+    assert link(athletics) in foreign.get(other).content.decode()
 
 
 def test_no_reject_after_own_first_review(turnen):
@@ -350,7 +360,8 @@ def test_review_menu_active_on_detail(turnen):
     proof = submitted(trainer(turnen), made)
     client = f.client_of(with_role(RoleKind.DEPARTMENT_HEAD, turnen))
     content = client.get(reverse("compliance_proof_detail", args=[proof.pk])).content.decode()
-    assert re.search(rf'href="{reverse("compliance_review")}"[^>]*aria-current="page"', content)
+    menu_item = reverse("compliance_overview", args=[turnen.pk])  # „Nachweise“ der Abteilung
+    assert re.search(rf'href="{menu_item}"[^>]*aria-current="page"', content)
 
 
 def test_first_reviewer_finishes_after_four_eyes_switched_off(turnen):
@@ -365,7 +376,7 @@ def test_first_reviewer_finishes_after_four_eyes_switched_off(turnen):
     Template.objects.filter(pk=made.pk).update(four_eyes=False)
     proof = Proof.objects.get(pk=proof.pk)
     client = f.client_of(head)
-    listed = client.get(reverse("compliance_review")).content.decode()
+    listed = client.get(reverse("compliance_review", args=[turnen.pk])).content.decode()
     assert "Du hast schon geprüft." not in listed
     detail = client.get(reverse("compliance_proof_detail", args=[proof.pk])).content.decode()
     assert 'id="accept-form"' in detail
@@ -377,8 +388,8 @@ def test_first_reviewer_finishes_after_four_eyes_switched_off(turnen):
     assert proof.status == ProofStatus.ACCEPTED and proof.reviews.count() == 1
 
 
-@pytest.mark.parametrize(("who", "label"), [("own", "Meine Nachweise"), ("reviewer", "Nachweise prüfen")])
-def test_proof_page_marks_one_menu_item(turnen, who, label):
+@pytest.mark.parametrize("who", ["own", "reviewer"])
+def test_proof_page_marks_one_menu_item(turnen, who):
     """Wer für die Person einreicht und prüft, sieht beide Menüpunkte; markiert ist genau einer."""
     made = proof_template(turnen)
     head = with_role(RoleKind.DEPARTMENT_HEAD, turnen)
@@ -386,5 +397,6 @@ def test_proof_page_marks_one_menu_item(turnen, who, label):
     RoleAssignment.objects.filter(person=head.person, kind=RoleKind.DEPARTMENT_HEAD).update(allows_self_approval=True)
     person = head.person if who == "own" else trainer(turnen)
     content = f.client_of(head).get(reverse("compliance_proof", args=[made.pk, person.pk])).content.decode()
-    current = re.findall(r'aria-current="page"[^>]*>(.*?)</a>', content, re.S)
-    assert len(current) == 1 and label in current[0]
+    current = re.findall(r'href="([^"]+)"[^>]*aria-current="page"', content)
+    expected = reverse("compliance_my_records") if who == "own" else reverse("compliance_overview", args=[turnen.pk])
+    assert current == [expected]

@@ -47,7 +47,7 @@ def test_home_lists_start_and_hides_technical_menu_for_normal_users(client) -> N
     user.save()
     assert reverse("admin:index") not in client.get(reverse("home")).content.decode()
     assign_role(user.person, RoleKind.CLUB_ADMIN, None, by=None)
-    assert reverse("admin:index") in client.get(reverse("home")).content.decode()
+    assert reverse("admin:index") in client.get(reverse("club_settings")).content.decode()
 
 
 def test_components_page_only_for_club_admins(client) -> None:

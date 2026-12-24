@@ -5,8 +5,7 @@ from __future__ import annotations
 from django.http import Http404
 
 from portal.club.models import Department
-
-CLUB_SCOPE = "verein"
+from portal.core.areas import CLUB_SCOPE as CLUB_SCOPE  # ``verein``, auch das Segment des Bereichs „Verein“
 
 
 def parse_scope(scope: str) -> Department | None:

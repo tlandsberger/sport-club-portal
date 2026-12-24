@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 from typing import Any
+from urllib.parse import quote
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -30,7 +31,7 @@ from portal.club.services import (
     mail_needs_setup,
     single_department,
 )
-from portal.core import audit, ordering
+from portal.core import areas, audit, ordering
 
 from . import csv_import, fields, rights, services
 from .forms import (
@@ -69,7 +70,15 @@ def _visible_person(request: HttpRequest, pk: int) -> Person:
     person = get_object_or_404(Person, pk=pk)
     if not rights.can_view_person(request.user, person):
         raise Http404
+    # Seiten der Person gehören zum Bereich, aus dem man kommt (``?bereich=``), sonst zum Verein bei Vereinsrecht
+    areas.assign_area(request, None)
     return person
+
+
+def _club_area(request: HttpRequest) -> bool:
+    """Vereinsaktionen (Mitgliedschaften, Rumpfdaten, Person löschen, Auskunft) zeigt die Personenseite nicht im Bereich
+    einer Abteilung, dort nur Abteilungsaktionen (Spec 5.4); die Rechte bleiben unverändert."""
+    return areas.current_area(request).kind != "department"
 
 
 def _require(allowed: bool) -> None:
@@ -82,8 +91,9 @@ def _form_errors(form: Any, error: Exception) -> None:
         form.add_error(None, message)
 
 
-def _detail(person: Person, anchor: str = "") -> HttpResponse:
-    return redirect(reverse("people:detail", args=[person.pk]) + anchor)
+def _detail(request: HttpRequest, person: Person, anchor: str = "") -> HttpResponse:
+    """Zurück zur Personenseite, im selben Bereich."""
+    return redirect(reverse("people:detail", args=[person.pk]) + areas.origin_query(request) + anchor)
 
 
 def _form_page(request: HttpRequest, template: str, person: Person | None, form: Any, **extra: Any) -> HttpResponse:
@@ -94,9 +104,55 @@ def _form_page(request: HttpRequest, template: str, person: Person | None, form:
 
 
 @login_required
-def person_list(request: HttpRequest) -> HttpResponse:
+def person_list_start(request: HttpRequest) -> HttpResponse:
+    """Alte Adresse ohne Bereich: Abteilungsfilter einer eigenen Abteilung → deren Bereich, sonst der Verein, sonst
+    die erste eigene Abteilung; weitere Parameter bleiben. Ohne Amt die Liste wie bisher (eigene und vertretene
+    Personen)."""
+    own = [area.scope for area in areas.request_areas(request) if area.scope is not None]
+    query = request.GET.copy()
+    wanted = query.get("abteilung", "")
+    if wanted and wanted != areas.CLUB_SCOPE and wanted in own:
+        scope = wanted
+    elif areas.CLUB_SCOPE in own:
+        scope = areas.CLUB_SCOPE
+    elif own:
+        scope = own[0]
+    else:
+        return _person_list(request)
+    if scope != areas.CLUB_SCOPE:
+        query.pop("abteilung", None)
+    return areas.keep_method_redirect(
+        request, areas.with_query(reverse("people:list", args=[scope]), query.urlencode())
+    )
+
+
+@login_required
+@areas.area_scoped(substitute=False)
+def person_list(request: HttpRequest, scope: str) -> HttpResponse:
+    """Personen eines Bereichs: im Verein alle (Filter „Abteilung“), in einer Abteilung die Personen mit Bezug zu ihr.
+    Ohne Recht auf den Bereich 404."""
+    _require(rights.person_of(request.user) is not None)
+    if scope == areas.CLUB_SCOPE:
+        if not rights.is_club_manager(request.user):
+            raise Http404
+        return _person_list(request, club=True)
+    department = (
+        rights.managed_departments(request.user)
+        .filter(pk=int(scope) if scope.isascii() and scope.isdigit() else 0)
+        .first()
+    )
+    if department is None:
+        raise Http404
+    return _person_list(request, department=department)
+
+
+def _person_list(request: HttpRequest, *, club: bool = False, department: Department | None = None) -> HttpResponse:
+    """Liste im Verein (``club``), in einer Abteilung (``department``) oder ohne Bereich (eigene, vertretene und – wie
+    bisher – die Personen verwalteter Abteilungen)."""
     _require(rights.person_of(request.user) is not None)
     persons: QuerySet[Person] = rights.visible_persons(request.user)
+    if department is not None:
+        persons = persons.filter(pk__in=rights.department_persons(department).values("pk"))
     # Angemeldete Filter (z. B. „Löschung vorgemerkt“) nur, wenn sie bei den sichtbaren Personen etwas finden
     extra_filters: list[dict[str, Any]] = []
     visible = persons
@@ -109,8 +165,8 @@ def person_list(request: HttpRequest) -> HttpResponse:
             persons = func(persons)
     query = request.GET.get("q", "").strip()
     role = request.GET.get("rolle", "")
-    multi = is_multi_department()
-    department = None
+    multi = is_multi_department() and department is None
+    selected = None
     if query:
         for word in query.split():
             persons = persons.filter(
@@ -120,9 +176,12 @@ def person_list(request: HttpRequest) -> HttpResponse:
                 | Q(club_membership__member_number__icontains=word)
             )
     # Abteilungsdaten (Zeiträume, Abteilungsrollen, Spalte, Filter) nur der verwalteten Abteilungen; Vereinsmanager
-    # sehen alle. Ein Filter auf eine Abteilung außerhalb wird ignoriert.
-    manager = rights.is_club_manager(request.user)
-    choices = active_departments() if manager else rights.managed_departments(request.user)
+    # sehen alle, im Bereich einer Abteilung nur diese. Ein Filter auf eine Abteilung außerhalb wird ignoriert.
+    manager = department is None and rights.is_club_manager(request.user)
+    if department is not None:
+        choices = Department.objects.filter(pk=department.pk)
+    else:
+        choices = active_departments() if manager else rights.managed_departments(request.user)
     scope = None if manager else set(choices.values_list("pk", flat=True))
     if role in RoleKind.values:
         roles = RoleAssignment.objects.filter(kind=role)
@@ -131,10 +190,19 @@ def person_list(request: HttpRequest) -> HttpResponse:
         persons = persons.filter(pk__in=roles.values("person_id"))
     elif role in MEMBER_FILTERS:
         persons = persons.filter(pk__in=services.active_members(clubwide=role == "club_member", departments=scope))
-    if multi and request.GET.get("abteilung", "").isdigit():
-        department = choices.filter(pk=request.GET["abteilung"]).first()
-        if department is not None:
-            persons = persons.filter(pk__in=rights.department_persons(department).values("pk"))
+    # Im Verein: Filter „Abteilung“ mit „Verein“ (Personen ohne Abteilung) und Etikett je Zeile (Spec 5.4)
+    department_filter = areas.department_filter(request, [None, *choices]) if club and multi else None
+    if department_filter is not None:
+        if department_filter.selected == areas.CLUB_SCOPE:
+            # „Verein“: ohne Mitgliedschaft in einer aktiven Abteilung (Ruling R9), deaktivierte zählen nicht
+            open_ids = [item.pk for item in choices]
+            persons = persons.exclude(pk__in=services.active_members(clubwide=False, departments=open_ids))
+        elif (selected := department_filter.department) is not None:
+            persons = persons.filter(pk__in=rights.department_persons(selected).values("pk"))
+    elif multi and (wanted := request.GET.get("abteilung", "")).isascii() and wanted.isdigit():
+        selected = choices.filter(pk=int(wanted)).first()
+        if selected is not None:
+            persons = persons.filter(pk__in=rights.department_persons(selected).values("pk"))
     persons = persons.distinct().order_by("last_name", "first_name", "pk")
     page = Paginator(persons, PERSONS_PER_PAGE).get_page(request.GET.get("seite"))
     shown = Person.objects.filter(pk__in=[p.pk for p in page.object_list]).order_by("last_name", "first_name", "pk")
@@ -145,6 +213,11 @@ def person_list(request: HttpRequest) -> HttpResponse:
     notes = services.person_notes([row["person"].pk for row in rows], user=request.user)
     for row in rows:
         row["note"] = (notes.get(row["person"].pk) or [""])[0]
+    configurable = rights.administered_departments(request.user)
+    if department is not None:
+        configurable = configurable.filter(pk=department.pk)
+    # Vereinsaktionen (Anlegen, Importieren) nur im Bereich „Verein“ (bzw. ohne Bereich wie bisher)
+    club_actions = department is None
     context = {
         "rows": rows,
         "page": page,
@@ -153,12 +226,15 @@ def person_list(request: HttpRequest) -> HttpResponse:
         "role": role,
         "role_choices": [*MEMBER_FILTERS.items(), *RoleKind.choices],
         "departments": list(choices) if multi else [],
-        "department": department,
-        "can_create": manager,
+        "department_filter": department_filter,
+        "department": selected or department,
+        "department_area": department,
+        "can_create": manager and club_actions,
         "manages_departments": managed,
-        "configurable": rights.administered_departments(request.user),
-        "can_import": rights.can_manage_memberships(request.user),
+        "configurable": configurable,
+        "can_import": rights.can_manage_memberships(request.user) and club_actions,
         "extra_filters": extra_filters,
+        "origin": areas.origin_query(request),
     }
     return render(request, "people/person_list.html", context)
 
@@ -322,8 +398,10 @@ def person_create(request: HttpRequest) -> HttpResponse:
         if not duplicates or request.POST.get("trotzdem"):
             person = services.create_person(data, request.user)  # type: ignore[arg-type]
             messages.success(request, f"{person} angelegt.")
-            return _detail(person)
-    return _form_page(request, "people/person_form.html", None, form, duplicates=duplicates)
+            return _detail(request, person)
+    return _form_page(
+        request, "people/person_form.html", None, form, duplicates=duplicates, list_url=_list_url(request)
+    )
 
 
 @login_required
@@ -357,6 +435,9 @@ def person_detail(request: HttpRequest, pk: int) -> HttpResponse:
         ).select_related("department")
     ]
     can_manage_access = rights.can_manage_access(user, person)
+    club_area = _club_area(request)
+    # Rückweg der Zugangsaktionen (``weiter``), im selben Bereich
+    detail_url = reverse("people:detail", args=[person.pk]) + areas.origin_query(request)
     target_user = accounts.user_of(person) if (manager or can_manage_access) else None
     context = {
         "person": person,
@@ -368,8 +449,8 @@ def person_detail(request: HttpRequest, pk: int) -> HttpResponse:
         "profiles": profiles,
         "representatives": representatives,
         "represented": person.representations.filter(represented__in=visible).select_related("represented"),
-        "can_edit": rights.can_edit_core_data(user, person),
-        "can_memberships": rights.can_manage_memberships(user),
+        "can_edit": rights.can_edit_core_data(user, person) and club_area,
+        "can_memberships": rights.can_manage_memberships(user) and club_area,
         "can_add_role": bool(rights.assignable_roles(user, person)),
         "can_link": rights.can_link_any_representative(user, person),
         "can_manage_access": can_manage_access,
@@ -380,7 +461,12 @@ def person_detail(request: HttpRequest, pk: int) -> HttpResponse:
         "invitation": accounts.open_invitation(person) if (manager or can_manage_access) else None,
         "changes": audit.entries(person_id=person.pk)[:10] if manager else None,
         "notes": services.person_notes([person.pk], detail=True, user=user).get(person.pk, []),
-        "person_actions": services.person_actions(request, person),
+        "person_actions": [
+            action for action in services.person_actions(request, person) if club_area or not action.club_only
+        ],
+        "list_url": _list_url(request),
+        "detail_url": detail_url,
+        "detail_url_encoded": quote(detail_url, safe="/"),
     }
     if can_manage_access and target_user is not None:
         context.update(
@@ -391,6 +477,12 @@ def person_detail(request: HttpRequest, pk: int) -> HttpResponse:
             }
         )
     return render(request, "people/person_detail.html", context)
+
+
+def _list_url(request: HttpRequest) -> str:
+    """Personenliste im aktuellen Bereich; ohne Bereich die Liste wie bisher."""
+    scope = areas.current_area(request).scope
+    return reverse("people:list", args=[scope]) if scope else reverse("people:list_start")
 
 
 @login_required
@@ -406,7 +498,7 @@ def person_edit(request: HttpRequest, pk: int) -> HttpResponse:
             fields=(*Person.CORE_FIELDS, *Person.CONTACT_FIELDS),
         )
         messages.success(request, "Gespeichert.")
-        return _detail(person)
+        return _detail(request, person)
     return _form_page(request, "people/person_form.html", person, form)
 
 
@@ -442,15 +534,15 @@ def club_membership(request: HttpRequest, pk: int) -> HttpResponse:
                     member_number=join.cleaned_data["member_number"],
                 )
                 messages.success(request, f"{person} ist jetzt Vereinsmitglied.")
-                return _detail(person, "#mitgliedschaft")
+                return _detail(request, person, "#mitgliedschaft")
             if action == "leave" and leave.is_valid():
                 services.leave_club(person, leave.cleaned_data["left_on"], by)  # type: ignore[arg-type]
                 messages.success(request, "Austritt eingetragen.")
-                return _detail(person, "#mitgliedschaft")
+                return _detail(request, person, "#mitgliedschaft")
             if action == "number" and number.is_valid():
                 services.set_member_number(person, number.cleaned_data["member_number"], by)  # type: ignore[arg-type]
                 messages.success(request, "Mitgliedsnummer gespeichert.")
-                return _detail(person, "#mitgliedschaft")
+                return _detail(request, person, "#mitgliedschaft")
         except services.MembershipError as error:
             if shown[action]:
                 _form_errors({"join": join, "leave": leave, "number": number}[action], error)
@@ -486,7 +578,7 @@ def department_join(request: HttpRequest, pk: int) -> HttpResponse:
             _form_errors(form, error)
         else:
             messages.success(request, f"{person} ist jetzt Mitglied in {department}.")
-            return _detail(person, "#mitgliedschaft")
+            return _detail(request, person, "#mitgliedschaft")
     return render(
         request,
         "people/membership_form.html",
@@ -507,7 +599,7 @@ def department_leave(request: HttpRequest, pk: int, mid: int) -> HttpResponse:
             _form_errors(form, error)
         else:
             messages.success(request, f"Austritt aus {membership.department} eingetragen.")
-            return _detail(person, "#mitgliedschaft")
+            return _detail(request, person, "#mitgliedschaft")
     return render(
         request,
         "people/membership_form.html",
@@ -538,7 +630,7 @@ def role_add(request: HttpRequest, pk: int) -> HttpResponse:
             _form_errors(form, error)
         else:
             messages.success(request, f"Rolle {role.get_kind_display()} vergeben.")
-            return _detail(person, "#rollen")
+            return _detail(request, person, "#rollen")
     return _form_page(request, "people/role_form.html", person, form)
 
 
@@ -550,7 +642,7 @@ def role_remove(request: HttpRequest, pk: int, rid: int) -> HttpResponse:
     _require(rights.can_remove_role(request.user, role))
     services.remove_role(role, request.user)  # type: ignore[arg-type]
     messages.success(request, f"Rolle {role.get_kind_display()} entzogen.")
-    return _detail(person, "#rollen")
+    return _detail(request, person, "#rollen")
 
 
 # Vertreter
@@ -573,7 +665,7 @@ def representation_add(request: HttpRequest, pk: int) -> HttpResponse:
             _form_errors(form, error)
         else:
             messages.success(request, f"{representative} vertritt jetzt {person}.")
-            return _detail(person, "#vertreter")
+            return _detail(request, person, "#vertreter")
     return _form_page(request, "people/representation_form.html", person, form)
 
 
@@ -589,7 +681,7 @@ def representation_remove(request: HttpRequest, pk: int, rep_pk: int) -> HttpRes
     _require(rights.can_link_representation(request.user, rep.representative, rep.represented))
     services.unlink_representative(rep, request.user)  # type: ignore[arg-type]
     messages.success(request, f"{rep.representative} vertritt {rep.represented} nicht mehr.")
-    return _detail(person, "#vertreter")
+    return _detail(request, person, "#vertreter")
 
 
 # Einladen
@@ -624,7 +716,7 @@ def invite(request: HttpRequest, pk: int) -> HttpResponse:
                 messages.warning(request, MAIL_NOT_SENT_WARNING)
             else:
                 messages.success(request, f"Einladung an {invitation.email} verschickt.")
-            return _detail(person, "#zugang")
+            return _detail(request, person, "#zugang")
     return _form_page(request, "people/invite_form.html", person, form)
 
 
@@ -646,7 +738,7 @@ def field_values(request: HttpRequest, pk: int, dept_pk: int) -> HttpResponse:
             _form_errors(form, error)
         else:
             messages.success(request, "Gespeichert.")
-            return _detail(person, f"#felder-{department.pk}")
+            return _detail(request, person, f"#felder-{department.pk}")
     return render(request, "people/field_values_form.html", {"person": person, "department": department, "form": form})
 
 
@@ -679,7 +771,7 @@ def department_fields_sort(request: HttpRequest, pk: int) -> HttpResponse:
         "position",
         "people:department_fields",
         queryset=department.fields.all(),
-        url_args=(department.pk,),
+        back_url=areas.keep_origin(request, reverse("people:department_fields", args=[department.pk])),
     )
 
 
@@ -691,8 +783,8 @@ def field_create(request: HttpRequest, pk: int) -> HttpResponse:
         field = fields.create_field(department, form.cleaned_data, request.user)  # type: ignore[arg-type]
         messages.success(request, f"Feld „{field.label}“ angelegt.")
         if field.type in (FieldType.CHOICE, FieldType.MULTI_CHOICE):
-            return redirect("people:field_options", department.pk, field.pk)
-        return redirect("people:department_fields", department.pk)
+            return redirect(areas.keep_origin(request, reverse("people:field_options", args=[department.pk, field.pk])))
+        return redirect(areas.keep_origin(request, reverse("people:department_fields", args=[department.pk])))
     return render(request, "people/field_form.html", {"department": department, "form": form, "field": None})
 
 
@@ -708,7 +800,7 @@ def field_edit(request: HttpRequest, pk: int, field_pk: int) -> HttpResponse:
     if request.method == "POST" and form.is_valid():
         fields.update_field(field, form.cleaned_data, request.user)  # type: ignore[arg-type]
         messages.success(request, f"Feld „{field.label}“ gespeichert.")
-        return redirect("people:department_fields", department.pk)
+        return redirect(areas.keep_origin(request, reverse("people:department_fields", args=[department.pk])))
     return render(request, "people/field_form.html", {"department": department, "form": form, "field": field})
 
 
@@ -718,7 +810,7 @@ def field_toggle(request: HttpRequest, pk: int, field_pk: int) -> HttpResponse:
     department, field = _field(request, pk, field_pk)
     fields.set_field_active(field, not field.is_active, request.user)  # type: ignore[arg-type]
     messages.success(request, f"Feld „{field.label}“ {'aktiviert' if field.is_active else 'deaktiviert'}.")
-    return redirect("people:department_fields", department.pk)
+    return redirect(areas.keep_origin(request, reverse("people:department_fields", args=[department.pk])))
 
 
 @login_required
@@ -732,7 +824,7 @@ def field_options(request: HttpRequest, pk: int, field_pk: int) -> HttpResponse:
             _form_errors(form, error)
         else:
             messages.success(request, f"Auswahlwert „{option.label}“ angelegt.")
-            return redirect("people:field_options", department.pk, field.pk)
+            return redirect(areas.keep_origin(request, reverse("people:field_options", args=[department.pk, field.pk])))
     confirm = request.GET.get("loeschen", "")
     return render(
         request,
@@ -742,7 +834,7 @@ def field_options(request: HttpRequest, pk: int, field_pk: int) -> HttpResponse:
             "field": field,
             "form": form,
             "options": field.options.all(),
-            "confirm": int(confirm) if confirm.isdigit() else None,
+            "confirm": int(confirm) if confirm.isascii() and confirm.isdigit() else None,
         },
     )
 
@@ -762,16 +854,19 @@ def option_rename(request: HttpRequest, pk: int, field_pk: int, option_pk: int) 
         messages.error(request, " ".join(error.messages))
     else:
         messages.success(request, "Auswahlwert umbenannt.")
-    return redirect(reverse("people:field_options", args=[department.pk, field_pk]) + f"#sort-{option.pk}")
+    return redirect(
+        areas.keep_origin(request, reverse("people:field_options", args=[department.pk, field_pk]))
+        + f"#sort-{option.pk}"
+    )
 
 
 @require_POST
 @login_required
 def option_delete(request: HttpRequest, pk: int, field_pk: int, option_pk: int) -> HttpResponse:
     department, option = _option(request, pk, field_pk, option_pk)
-    url = reverse("people:field_options", args=[department.pk, field_pk])
+    url = areas.keep_origin(request, reverse("people:field_options", args=[department.pk, field_pk]))
     if not request.POST.get("confirmed"):
-        return redirect(f"{url}?loeschen={option.pk}#sort-{option.pk}")
+        return redirect(f"{areas.with_query(url, f'loeschen={option.pk}')}#sort-{option.pk}")
     label = option.label
     fields.delete_option(option, request.user)  # type: ignore[arg-type]
     messages.success(request, f"Auswahlwert „{label}“ gelöscht.")
@@ -788,7 +883,7 @@ def field_options_sort(request: HttpRequest, pk: int, field_pk: int) -> HttpResp
         "position",
         "people:field_options",
         queryset=field.options.all(),
-        url_args=(department.pk, field.pk),
+        back_url=areas.keep_origin(request, reverse("people:field_options", args=[department.pk, field.pk])),
     )
 
 

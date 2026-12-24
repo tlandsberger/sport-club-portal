@@ -2,7 +2,7 @@
 {% load help %}
 {% block title %}{% if is_new %}Frage anlegen{% else %}Frage „{{ label }}“{% endif %}{% endblock %}
 {% block width %}narrow{% endblock %}
-{% block back_url %}{% url 'event_questions' event.pk %}{% endblock %}
+{% block back_url %}{% url 'event_questions' event.pk %}{{ area_origin }}{% endblock %}
 {% block back_label %}Angaben bei der Anmeldung{% endblock %}
 {% block heading %}{% if is_new %}Frage anlegen{% else %}Frage „{{ label }}“{% endif %}{% endblock %}
 {% block heading_extra %}{% help_link "veranstaltungen" %}{% endblock %}
@@ -12,7 +12,7 @@
   <form method="post" class="flex flex-col gap-4" novalidate>{% csrf_token %}
     {{ form }}
     <div class="flex flex-wrap gap-2"><button type="submit" class="btn btn-primary">{% if is_new %}Anlegen{% else %}Speichern{% endif %}</button>
-      <a class="btn" href="{% url 'event_questions' event.pk %}">Abbrechen</a></div>
+      <a class="btn" href="{% url 'event_questions' event.pk %}{{ area_origin }}">Abbrechen</a></div>
   </form>
 </div></div>
 {% endblock %}

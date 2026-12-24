@@ -76,12 +76,14 @@ def restore_my_data_sections(sections: Iterable[MyDataSection]) -> None:
 @dataclass(frozen=True)
 class PersonAction:
     """Eintrag im Menü „Weitere Aktionen“ der Personenseite; ``icon`` ist eine Bootstrap-Icons-Klasse (``bi-…``),
-    ``danger`` färbt den Eintrag wie andere Lösch-Einträge."""
+    ``danger`` färbt den Eintrag wie andere Lösch-Einträge, ``club_only``: Vereinsaktion, nicht im Bereich einer
+    Abteilung (Spec 5.4)."""
 
     label: str
     url: str
     icon: str = ""
     danger: bool = False
+    club_only: bool = False
 
 
 # ``func(person_ids, detail, user)`` → Hinweise je Person für den betrachtenden Benutzer: kurz für die Liste

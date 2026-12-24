@@ -101,16 +101,17 @@ def test_csv_only_approved_and_rights(turnen, athletics, users, client_for):
     assert sorted(row[0] for row in found) == ["Turnen", "Verein"]
 
     for name in ("turnen_head", "club_head"):
-        assert client_for(name).get(url).status_code == 200, name
-        assert url in client_for(name).get(claims_page).text, name
-        assert url in client_for(name).get(review_page).text, name
+        # Vereinsleiter ohne Amt in Turnen: über den Verein mit Filter
+        assert client_for(name).get(url, follow=True).status_code == 200, name
+        assert url in client_for(name).get(claims_page, follow=True).text, name
+        assert url in client_for(name).get(review_page, follow=True).text, name
     for name in ("trainer", "club_admin", "turnen_admin", "parent"):
         assert client_for(name).get(url).status_code == 404, name
         assert client_for(name).get(all_url).status_code == 404, name
     assert client_for("turnen_head").get(all_url).status_code == 404
     assert all_url not in client_for("turnen_head").get(review_page).text
     assert client_for("club_head").get(all_url).status_code == 200
-    assert all_url in client_for("club_head").get(review_page).text
+    assert all_url in client_for("club_head").get(review_page, follow=True).text
     club_url = reverse("billing_csv", args=["verein", "2026-11"])
     assert client_for("turnen_head").get(club_url).status_code == 404
     assert client_for("club_head").get(club_url).status_code == 200

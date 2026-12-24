@@ -1,5 +1,5 @@
-{% extends "people/_form_page.html" %}
+{% extends "people/_form_page.html" %}{% load navigation %}
 {% block title %}Eigene Felder{% endblock %}
-{% block heading %}Eigene Felder{% if multi_department %} – {{ department }}{% endif %}{% endblock %}
+{% block heading %}Eigene Felder{% if multi_department %}{% organizer_suffix department %}{% endif %}{% endblock %}
 {% block intro %}Für {{ person.display_name }}.{% endblock %}
 {% block form_body %}{% if form.fields %}{{ form }}{% else %}<p class="text-base-content/70">Die Abteilung hat noch keine eigenen Felder.</p>{% endif %}{% endblock %}

@@ -2,7 +2,7 @@
 {% comment %}Bestätigungsseite „Person löschen“: was verschwindet, Warnungen vor Aktivem, Sperre statt Knopf.{% endcomment %}
 {% block title %}Person löschen{% endblock %}
 {% block width %}narrow{% endblock %}
-{% block back_url %}{% url 'people:detail' person.pk %}{% endblock %}
+{% block back_url %}{% url 'people:detail' person.pk %}{{ area_origin }}{% endblock %}
 {% block back_label %}{{ person.display_name|default:"Person" }}{% endblock %}
 {% block heading %}{{ person.display_name|default:"Person" }} löschen{% endblock %}
 {% block intro %}{% if not blocked %}Die Person wird mit allem, was an ihr hängt, sofort gelöscht. Das lässt sich nicht rückgängig machen.{% endif %}{% endblock %}
@@ -38,11 +38,11 @@
     {% if error %}<div role="alert" class="alert alert-soft alert-error"><i class="bi bi-exclamation-triangle text-lg" aria-hidden="true"></i><span>{{ error }}</span></div>{% endif %}
     <label class="label gap-3 whitespace-normal text-base text-base-content"><input class="checkbox" type="checkbox" name="understood" value="1" required> Ich habe verstanden, dass das nicht rückgängig zu machen ist.</label>
     <div class="flex flex-wrap gap-2"><button type="submit" class="btn btn-error"><i class="bi bi-trash" aria-hidden="true"></i> Person löschen</button>
-      <a class="btn" href="{% url 'people:detail' person.pk %}">Abbrechen</a></div>
+      <a class="btn" href="{% url 'people:detail' person.pk %}{{ area_origin }}">Abbrechen</a></div>
   </form>
 </div></div>
 {% else %}
-<div><a class="btn" href="{% url 'people:detail' person.pk %}">Zurück zur Person</a></div>
+<div><a class="btn" href="{% url 'people:detail' person.pk %}{{ area_origin }}">Zurück zur Person</a></div>
 {% endif %}
 </div>
 {% endblock %}

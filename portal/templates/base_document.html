@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>{% block title %}Vereinsportal{% endblock %} – {{ club_brand.name }}</title>
+  <title>{% if current_area.label and not current_area.is_personal %}{{ current_area.label }} · {% endif %}{% block title %}Vereinsportal{% endblock %} – {{ club_brand.name }}</title>
   <meta name="description" content="Vereinsportal – {{ club_brand.name }}">
   <meta name="theme-color" content="{{ theme_color }}">
   <meta name="htmx-config" content='{"includeIndicatorStyles": false}'>

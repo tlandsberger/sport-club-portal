@@ -171,11 +171,11 @@ def _many_persons(count: int) -> None:
 def test_person_list_paginates_50_per_page(client_for):
     _many_persons(60)
     client = client_for("club_admin")
-    first = client.get(reverse("people:list"))
+    first = client.get(reverse("people:list", args=["verein"]))
     total = Person.objects.count()
     assert len(first.context["rows"]) == 50 and f"{total} Personen" in first.text
     assert "seite=2" in first.text
-    second = client.get(reverse("people:list"), {"seite": 2})
+    second = client.get(reverse("people:list", args=["verein"]), {"seite": 2})
     assert len(second.context["rows"]) == total - 50
     names = {row["person"].pk for row in first.context["rows"]} & {row["person"].pk for row in second.context["rows"]}
     assert not names
@@ -183,14 +183,14 @@ def test_person_list_paginates_50_per_page(client_for):
 
 def test_person_list_pagination_keeps_filters(client_for):
     _many_persons(60)
-    text = client_for("club_admin").get(reverse("people:list"), {"q": "Nachname", "rolle": ""}).text
+    text = client_for("club_admin").get(reverse("people:list", args=["verein"]), {"q": "Nachname", "rolle": ""}).text
     assert "?q=Nachname&amp;rolle=&amp;seite=2" in text
 
 
 def test_person_list_shows_all_departments_of_represented_person(client_for, users, child, athletics):
     """Wie auf der Detailseite: Bei eigenen und vertretenen Personen alle Abteilungen, auch fremde."""
     join_department(child, athletics, date(2021, 1, 1), by=None)
-    rows = client_for("parent").get(reverse("people:list")).context["rows"]
+    rows = client_for("parent").get(reverse("people:list_start")).context["rows"]
     row = next(row for row in rows if row["person"] == child)
     assert {d.name for d in row["departments"]} == {"Turnen", "Leichtathletik"}
     assert Representation.objects.filter(represented=child).exists()
@@ -198,6 +198,6 @@ def test_person_list_shows_all_departments_of_represented_person(client_for, use
 
 def test_person_list_restricts_departments_for_managed_persons(client_for, users, child, athletics):
     join_department(child, athletics, date(2021, 1, 1), by=None)
-    rows = client_for("turnen_head").get(reverse("people:list")).context["rows"]
+    rows = client_for("turnen_head").get(reverse("people:list_start"), follow=True).context["rows"]
     row = next(row for row in rows if row["person"] == child)
     assert [d.name for d in row["departments"]] == ["Turnen"]

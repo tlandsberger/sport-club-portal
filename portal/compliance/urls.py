@@ -16,7 +16,9 @@ urlpatterns = [
         name="compliance_declaration_delete",
     ),
     path("nachweise/nachweis/<int:template_pk>/<int:person_pk>/", views.proof, name="compliance_proof"),
-    path("nachweise/pruefen/", views.review_list, name="compliance_review"),
+    # Alte Adresse ohne Bereich: leitet in den Bereich weiter.
+    path("nachweise/pruefen/", views.review_start, name="compliance_review_start"),
+    path("nachweise/pruefen/<str:scope>/", views.review_list, name="compliance_review"),
     path("nachweise/eintrag/<int:pk>/", views.proof_detail, name="compliance_proof_detail"),
     path("nachweise/eintrag/<int:pk>/datei/", views.proof_file, name="compliance_proof_file"),
     path("nachweise/eintrag/<int:pk>/annehmen/", views.proof_accept, name="compliance_proof_accept"),

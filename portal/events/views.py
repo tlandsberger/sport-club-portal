@@ -29,7 +29,7 @@ from django.views.decorators.http import require_GET, require_POST, require_safe
 from portal.accounts.permissions import rights_required
 from portal.club import branding as club_branding
 from portal.club.models import Club, Department
-from portal.core import ordering
+from portal.core import areas, ordering
 from portal.core.middleware import client_ip
 from portal.people import fields as people_fields
 from portal.people import rights
@@ -150,7 +150,22 @@ def _organizer(request: HttpRequest, scope: str) -> Department | None:
     return department
 
 
+def _club_department_filter(
+    request: HttpRequest, scope: str, *, configure: bool = False
+) -> areas.DepartmentFilter | None:
+    """Filter „Abteilung“ für Seiten je Veranstalter im Verein: Veranstalter, deren Veranstaltungen der Benutzer
+    verwaltet bzw. (``configure``) deren Kataloge er pflegt."""
+    if areas.current_area(request).kind != "club":
+        return None
+    available = rights.event_organizers(request.user)
+    if configure:
+        offices = areas.request_viewer(request).offices
+        available = [item for item in available if offices.administers(item)]
+    return areas.department_filter(request, available, current=scope)
+
+
 @login_required
+@areas.area_scoped
 def catalog_list(request: HttpRequest, scope: str, *, catalog: Catalog) -> HttpResponse:
     department = _organizer(request, scope)
     entries = catalog.model._default_manager.filter(department=department)
@@ -161,8 +176,8 @@ def catalog_list(request: HttpRequest, scope: str, *, catalog: Catalog) -> HttpR
         rows.append(
             (
                 entry,
-                reverse(catalog.edit_url, args=[scope, entry.pk]),
-                reverse(catalog.delete_url, args=[scope, entry.pk]),
+                areas.area_url(request, catalog.edit_url, scope, entry.pk),
+                areas.area_url(request, catalog.delete_url, scope, entry.pk),
                 blocked,
             )
         )
@@ -174,16 +189,18 @@ def catalog_list(request: HttpRequest, scope: str, *, catalog: Catalog) -> HttpR
             "catalog": catalog,
             "department": department,
             "rows": rows,
-            "list_url": reverse(catalog.list_url, args=[scope]),
-            "create_url": reverse(catalog.create_url, args=[scope]),
-            "sort_url": reverse(catalog.sort_url, args=[scope]),
-            "confirm": int(confirm) if confirm.isdigit() else None,
+            "list_url": areas.area_url(request, catalog.list_url, scope),
+            "create_url": areas.area_url(request, catalog.create_url, scope),
+            "sort_url": areas.area_url(request, catalog.sort_url, scope),
+            "confirm": int(confirm) if confirm.isascii() and confirm.isdigit() else None,
             "without_access": trainers.trainers_without_access(department) if catalog is FUNCTIONS else [],
+            "department_filter": _club_department_filter(request, scope, configure=True),
         },
     )
 
 
 @login_required
+@areas.area_scoped
 def catalog_form(request: HttpRequest, scope: str, pk: int | None = None, *, catalog: Catalog) -> HttpResponse:
     department = _organizer(request, scope)
     if pk is None:
@@ -196,7 +213,7 @@ def catalog_form(request: HttpRequest, scope: str, pk: int | None = None, *, cat
     if request.method == "POST" and form.is_valid():
         saved = services.save_entry(form, before, actor=request.user)
         messages.success(request, f"{catalog.singular} „{saved}“ gespeichert.")
-        return redirect(catalog.list_url, scope)
+        return redirect(areas.area_url(request, catalog.list_url, scope))
     return render(
         request,
         "events/catalog_form.html",
@@ -206,19 +223,20 @@ def catalog_form(request: HttpRequest, scope: str, pk: int | None = None, *, cat
             "form": form,
             "is_new": pk is None,
             "name": before.get("name", ""),
-            "list_url": reverse(catalog.list_url, args=[scope]),
+            "list_url": areas.area_url(request, catalog.list_url, scope),
         },
     )
 
 
 @require_POST
 @login_required
+@areas.area_scoped
 def catalog_delete(request: HttpRequest, scope: str, pk: int, *, catalog: Catalog) -> HttpResponse:
     department = _organizer(request, scope)
     entry = get_object_or_404(catalog.model, pk=pk, department=department)
-    list_url = reverse(catalog.list_url, args=[scope])
+    list_url = areas.area_url(request, catalog.list_url, scope)
     if "confirmed" not in request.POST:  # ohne JavaScript: erst die Rückfrage zeigen
-        return redirect(f"{list_url}?loeschen={entry.pk}#sort-{entry.pk}")
+        return redirect(f"{areas.with_query(list_url, f'loeschen={entry.pk}')}#sort-{entry.pk}")
     name = str(entry)
     try:
         services.delete_entry(entry, actor=request.user)
@@ -231,6 +249,7 @@ def catalog_delete(request: HttpRequest, scope: str, pk: int, *, catalog: Catalo
 
 @require_POST
 @login_required
+@areas.area_scoped
 def catalog_sort(request: HttpRequest, scope: str, *, catalog: Catalog) -> HttpResponse:
     department = _organizer(request, scope)
     return ordering.handle(
@@ -239,7 +258,7 @@ def catalog_sort(request: HttpRequest, scope: str, *, catalog: Catalog) -> HttpR
         "position",
         catalog.list_url,
         queryset=catalog.model._default_manager.filter(department=department),
-        url_args=(scope,),
+        back_url=areas.area_url(request, catalog.list_url, scope),
     )
 
 
@@ -264,13 +283,15 @@ def _closure_page(
             "scope": scope,
             "entries": entries,
             "form": form,
-            "list_url": reverse("closure_list", args=[scope]),
+            "list_url": areas.area_url(request, "closure_list", scope),
             "confirm": request.GET.get("loeschen", ""),
+            "department_filter": _club_department_filter(request, scope),
         },
     )
 
 
 @login_required
+@areas.area_scoped
 def closure_list(request: HttpRequest, scope: str) -> HttpResponse:
     department = _closure_organizer(request, scope)
     form = ClosurePeriodForm(request.POST or None)
@@ -280,7 +301,7 @@ def closure_list(request: HttpRequest, scope: str) -> HttpResponse:
             department, data["closure_name"], data["name"], data["first"], data["last"], request.user
         )
         messages.success(request, f"Zeitraum „{period.name}“ angelegt.")
-        return redirect("closure_list", scope)
+        return redirect(areas.area_url(request, "closure_list", scope))
     return _closure_page(request, scope, department, form)
 
 
@@ -299,6 +320,7 @@ def _stored_rows(request: HttpRequest, scope: str) -> list[closures.Row]:
 
 
 @login_required
+@areas.area_scoped
 def closure_import(request: HttpRequest, scope: str) -> HttpResponse:
     department = _closure_organizer(request, scope)
     step = request.POST.get("step", "")
@@ -313,18 +335,18 @@ def closure_import(request: HttpRequest, scope: str) -> HttpResponse:
                     [row.name, row.first.isoformat(), row.last.isoformat(), row.uid, row.recurring] for row in form.rows
                 ],
             }
-            return redirect("closure_import", scope)
+            return redirect(areas.area_url(request, "closure_import", scope))
         rows = []
     elif step == "apply":
         if not rows:
-            return redirect("closure_import", scope)
+            return redirect(areas.area_url(request, "closure_import", scope))
         count = closures.import_rows(department, rows, request.user)
         del request.session[CLOSURE_SESSION_KEY]
         messages.success(request, f"{count} {'Zeitraum' if count == 1 else 'Zeiträume'} übernommen.")
-        return redirect("closure_list", scope)
+        return redirect(areas.area_url(request, "closure_list", scope))
     elif step == "reset":
         request.session.pop(CLOSURE_SESSION_KEY, None)
-        return redirect("closure_import", scope)
+        return redirect(areas.area_url(request, "closure_import", scope))
     return render(
         request,
         "events/closure_import.html",
@@ -339,14 +361,15 @@ def closure_import(request: HttpRequest, scope: str) -> HttpResponse:
 
 @require_POST
 @login_required
+@areas.area_scoped
 def closure_period_delete(request: HttpRequest, scope: str, pk: int) -> HttpResponse:
     department = _closure_organizer(request, scope)
     period = get_object_or_404(
         ClosurePeriod.objects.select_related("closure__department"), pk=pk, closure__department=department
     )
-    list_url = reverse("closure_list", args=[scope])
+    list_url = areas.area_url(request, "closure_list", scope)
     if "confirmed" not in request.POST:  # ohne JavaScript: erst die Rückfrage zeigen
-        return redirect(f"{list_url}?loeschen=z{period.pk}")
+        return redirect(areas.with_query(list_url, f"loeschen=z{period.pk}"))
     closures.delete_periods([period], request.user)
     messages.success(request, f"Zeitraum „{period.name}“ gelöscht.")
     return redirect(list_url)
@@ -354,12 +377,13 @@ def closure_period_delete(request: HttpRequest, scope: str, pk: int) -> HttpResp
 
 @require_POST
 @login_required
+@areas.area_scoped
 def closure_delete(request: HttpRequest, scope: str, pk: int) -> HttpResponse:
     department = _closure_organizer(request, scope)
     closure = get_object_or_404(Closure.objects.select_related("department"), pk=pk, department=department)
-    list_url = reverse("closure_list", args=[scope])
+    list_url = areas.area_url(request, "closure_list", scope)
     if "confirmed" not in request.POST:
-        return redirect(f"{list_url}?loeschen=e{closure.pk}")
+        return redirect(areas.with_query(list_url, f"loeschen=e{closure.pk}"))
     name = closure.name
     closures.delete_closure(closure, request.user)
     messages.success(request, f"Eintrag „{name}“ gelöscht.")
@@ -382,15 +406,25 @@ def _require(request: HttpRequest, department: Department | None) -> None:
 
 
 def _event(request: HttpRequest, pk: int) -> Event:
+    """Veranstaltung, die der Benutzer verwaltet; die Seite gehört zum Bereich ihres Veranstalters."""
     event = get_object_or_404(Event.objects.select_related("department", "event_type"), pk=pk)
     _require(request, event.department)
+    areas.assign_area(request, event.department, strict=True)
     return event
 
 
 def _occurrence(request: HttpRequest, pk: int) -> Occurrence:
     occurrence = get_object_or_404(Occurrence.objects.select_related("event__department"), pk=pk)
     _require(request, occurrence.event.department)
+    areas.assign_area(request, occurrence.event.department)
     return occurrence
+
+
+def _assign_if_managed(request: HttpRequest, occurrence: Occurrence) -> None:
+    """Seiten am Termin, die auch Übungsleiter nutzen: im Bereich des Veranstalters nur für dessen Verwaltung, sonst
+    „Ich“ (bzw. die Herkunft, ``?bereich=``)."""
+    if rights.can_manage_events(request.user, occurrence.event.department):
+        areas.assign_area(request, occurrence.event.department)
 
 
 def _warn_kept(request: HttpRequest, kept: list[Occurrence]) -> None:
@@ -406,60 +440,101 @@ def _warn_kept(request: HttpRequest, kept: list[Occurrence]) -> None:
     )
 
 
+def _start_url(request: HttpRequest, name: str) -> str:
+    """Alte Adresse ohne Bereich: Filter ``veranstalter`` → dessen Segment (Ungültiges → 404), sonst der aktuelle bzw.
+    erste Bereich, in dem der Benutzer Veranstaltungen verwaltet; weitere Parameter bleiben."""
+    query = request.GET.copy()
+    wanted = query.pop("veranstalter", [""])[-1]
+    if wanted:
+        scope = areas.check_scope(wanted)
+    else:
+        scope = areas.first_scope(request, rights.event_organizers(request.user)) or organizers.CLUB_SCOPE
+    return areas.with_query(reverse(name, args=[scope]), query.urlencode())
+
+
 @rights_required(_manages_any)
-def event_list(request: HttpRequest) -> HttpResponse:
+def event_list_start(request: HttpRequest) -> HttpResponse:
+    return areas.keep_method_redirect(request, _start_url(request, "event_list"))
+
+
+@rights_required(_manages_any)
+def event_create_start(request: HttpRequest) -> HttpResponse:
+    return areas.keep_method_redirect(request, _start_url(request, "event_create"))
+
+
+def _club_choice(request: HttpRequest, scope: str) -> tuple[str, Department | None]:
+    """Gewählter Veranstalter auf Seiten des Vereins: Filter ``abteilung`` (auch aus der Weiterleitung) oder
+    ``veranstalter=verein``; ("", None) ohne Filter. Nur Veranstalter, die der Benutzer verwaltet."""
+    chosen = areas.club_filter(request, scope)
+    selected = str(chosen.pk) if chosen is not None else request.GET.get("veranstalter", "")
+    if not selected:
+        return "", None
+    department = organizers.parse_scope(selected)
+    _require(request, department)
+    return selected, department
+
+
+@rights_required(_manages_any)
+@areas.area_scoped(substitute=False)
+def event_list(request: HttpRequest, scope: str) -> HttpResponse:
+    """Veranstaltungen eines Bereichs: in einer Abteilung ihre, im Verein die des Vereins und aller Abteilungen, die der
+    Benutzer verwaltet, mit Filter „Abteilung“ und Etikett je Zeile (Spec 5.4). Feste Zahl Abfragen."""
+    department = organizers.parse_scope(scope)
+    _require(request, department)
     schedules.ensure_generated()
-    available = rights.event_organizers(request.user)
-    shown = available
-    selected = request.GET.get("veranstalter", "")
-    if selected:
-        department = organizers.parse_scope(selected)
-        _require(request, department)
-        shown = [department]
+    department_filter = None
+    if scope == organizers.CLUB_SCOPE:
+        department_filter = areas.department_filter(request, rights.event_organizers(request.user))
+    shown = list(department_filter.shown) if department_filter is not None else [department]
     wanted = Q(department__in=[item for item in shown if item is not None])
     if None in shown:
         wanted |= Q(department__isnull=True)
     upcoming = Q(occurrences__cancelled_at__isnull=True, occurrences__ends_at__gt=timezone.now())
     events = list(
         Event.objects.filter(wanted)
-        .select_related("event_type")
+        .select_related("event_type", "department")
         .annotate(next_start=Min("occurrences__starts_at", filter=upcoming))
         .order_by("title", "pk")
     )
-    sections = [
-        (
-            department,
-            organizers.scope_of(department),
-            [event for event in events if event.department_id == (department.pk if department else None)],
-        )
-        for department in shown
-    ]
+    # Anlegen und die Seiten je Veranstalter („Weitere Aktionen“) für den gewählten Veranstalter, sonst den Verein
+    target = department_filter.department if department_filter is not None else department
+    create_url = areas.area_url(request, "event_create", target)
+    offices = areas.request_viewer(request).offices
     return render(
         request,
         "events/event_list.html",
         {
-            "sections": sections,
-            "selected": selected,
-            "filters": [(item, organizers.scope_of(item)) for item in available] if len(available) > 1 else [],
-            "manageable": [(item, organizers.scope_of(item)) for item in available],
-            "configurable": [
-                (item, organizers.scope_of(item))
-                for item in available
-                if rights.can_configure_events(request.user, item)
-            ],
+            "scope": scope,
+            "department": department,
+            "events": events,
+            "department_filter": department_filter,
+            "create_url": create_url,
+            "target": target,
+            "can_configure": offices.administers(target),
         },
     )
 
 
 @rights_required(_manages_any)
-def event_create(request: HttpRequest) -> HttpResponse:
-    available = rights.event_organizers(request.user)
-    scope = request.POST.get("organizer") or request.GET.get("veranstalter") or ""
-    department = available[0]
-    if scope:
-        department = organizers.parse_scope(scope)
-        _require(request, department)
-    form = EventCreateForm(request.POST or None, organizers_available=available, department=department)
+@areas.area_scoped(substitute=False)
+def event_create(request: HttpRequest, scope: str) -> HttpResponse:
+    """Veranstaltung anlegen: in einer Abteilung für sie; im Verein für den Verein, außer die Abteilung wird im
+    Formular gewählt (vorgewählt mit dem Filter ``abteilung``)."""
+    department = organizers.parse_scope(scope)
+    _require(request, department)
+    if scope == organizers.CLUB_SCOPE:
+        offered = rights.event_organizers(request.user)
+        posted = request.POST.get("organizer", "")
+        if posted:
+            department = organizers.parse_scope(posted)
+            _require(request, department)
+        else:
+            department = _club_choice(request, scope)[1]
+        list_url = areas.area_url(request, "event_list", department)
+    else:
+        offered = [department]
+        list_url = reverse("event_list", args=[scope])
+    form = EventCreateForm(request.POST or None, organizers_available=offered, department=department)
     if request.method == "POST" and form.is_valid():
         mode, once, weekly = form.dates()
         try:
@@ -475,8 +550,23 @@ def event_create(request: HttpRequest) -> HttpResponse:
             form.add_error(None, problem)
         else:
             messages.success(request, f"Veranstaltung „{event}“ angelegt.")
-            return redirect("event_detail", event.pk)
-    return render(request, "events/event_form.html", {"form": form, "is_new": True})
+            # Im Verein angelegt bleibt sie im Verein, auch wenn der Benutzer in ihrer Abteilung ein Amt hat.
+            club = areas.current_area(request).kind == "club"
+            return redirect(reverse("event_detail", args=[event.pk]) + (areas.origin_query(request) if club else ""))
+    return render(request, "events/event_form.html", {"form": form, "is_new": True, "list_url": list_url})
+
+
+def _detail_url(request: HttpRequest, pk: int) -> str:
+    """Veranstaltung mit der Herkunft der Anfrage (``areas.keep_origin``): Zurück-Links und Weiterleitungen der Seiten
+    einer Veranstaltung bleiben im Bereich, aus dem man kommt."""
+    return areas.keep_origin(request, reverse("event_detail", args=[pk]))
+
+
+def _list_url(request: HttpRequest, department: Department | None) -> str:
+    """Veranstaltungsliste im aktuellen Bereich (Zurück-Links); deaktivierte Abteilungen ohne Filter."""
+    if department is not None and not department.is_active:
+        return reverse("event_list", args=[organizers.CLUB_SCOPE])
+    return areas.area_url(request, "event_list", department)
 
 
 @login_required
@@ -487,6 +577,7 @@ def event_detail(request: HttpRequest, pk: int) -> HttpResponse:
     inactive = event.department is not None and not event.department.is_active
     if not can_manage and not (inactive and rights.is_club_manager(request.user)):
         _require(request, event.department)
+    areas.assign_area(request, event.department, strict=True)
     schedules.ensure_generated()
     occurrences = event.occurrences.select_related("event")
     now = timezone.now()
@@ -510,10 +601,11 @@ def event_detail(request: HttpRequest, pk: int) -> HttpResponse:
             "upcoming": upcoming,
             "past": occurrences.filter(ends_at__lte=now).order_by("-starts_at")[:PAST_SHOWN],
             "confirm_event": confirm == "veranstaltung",
-            "confirm": int(confirm) if confirm.isdigit() else None,
+            "confirm": int(confirm) if confirm.isascii() and confirm.isdigit() else None,
             "quick": _quick_access(event, "event_qr") if can_manage and occurrences.exists() else None,
             "attachments": _attachment_items(event.attachments.all(), "attachment_download", event.pk),
             "confirm_attachment": confirm,
+            "list_url": _list_url(request, event.department),
         },
     )
 
@@ -527,7 +619,7 @@ def event_edit(request: HttpRequest, pk: int) -> HttpResponse:
     if request.method == "POST" and form.is_valid():
         services.update_event(event, before, by=request.user)
         messages.success(request, f"Veranstaltung „{event}“ gespeichert.")
-        return redirect("event_detail", event.pk)
+        return redirect(_detail_url(request, event.pk))
     return render(
         request, "events/event_form.html", {"form": form, "is_new": False, "event": event, "title_before": title}
     )
@@ -537,15 +629,15 @@ def event_edit(request: HttpRequest, pk: int) -> HttpResponse:
 def event_delete(request: HttpRequest, pk: int) -> HttpResponse:
     event = _event(request, pk)
     if request.method != "POST" or "confirmed" not in request.POST:  # ohne JavaScript: erst die Rückfrage zeigen
-        return redirect(f"{reverse('event_detail', args=[event.pk])}?loeschen=veranstaltung")
+        return redirect(areas.with_query(_detail_url(request, event.pk), "loeschen=veranstaltung"))
     title = event.title
     try:
         services.delete_event(event, request.user)
     except ValidationError as error:
         messages.error(request, " ".join(error.messages))
-        return redirect("event_detail", event.pk)
+        return redirect(_detail_url(request, event.pk))
     messages.success(request, f"Veranstaltung „{title}“ gelöscht.")
-    return redirect("event_list")
+    return redirect(_list_url(request, event.department))
 
 
 @login_required
@@ -564,7 +656,7 @@ def schedule_form(request: HttpRequest, pk: int, schedule_pk: int | None = None)
         kept = services.save_schedule(schedule, before, by=request.user, closures=chosen)
         messages.success(request, "Zeitplan gespeichert.")
         _warn_kept(request, kept)
-        return redirect("event_detail", event.pk)
+        return redirect(_detail_url(request, event.pk))
     return render(request, "events/schedule_form.html", {"form": form, "event": event, "is_new": schedule_pk is None})
 
 
@@ -572,9 +664,9 @@ def schedule_form(request: HttpRequest, pk: int, schedule_pk: int | None = None)
 def schedule_delete(request: HttpRequest, pk: int, schedule_pk: int) -> HttpResponse:
     event = _event(request, pk)
     schedule = get_object_or_404(Schedule, pk=schedule_pk, event=event)
-    detail = reverse("event_detail", args=[event.pk])
+    detail = _detail_url(request, event.pk)
     if request.method != "POST" or "confirmed" not in request.POST:
-        return redirect(f"{detail}?loeschen={schedule.pk}")
+        return redirect(areas.with_query(detail, f"loeschen={schedule.pk}"))
     schedule.event = event
     kept = services.delete_schedule(schedule, request.user)
     messages.success(request, "Zeitplan gelöscht.")
@@ -587,6 +679,7 @@ def _lead_occurrence(request: HttpRequest, pk: int) -> Occurrence:
     dieses Recht → 403, sonst wie bei der Verwaltung 403 (Verein) bzw. 404."""
     occurrence = get_object_or_404(Occurrence.objects.select_related("event__department"), pk=pk)
     if participants.can_lead(request.user, occurrence):
+        _assign_if_managed(request, occurrence)
         return occurrence
     if visibility.can_view_occurrence(request.user, occurrence):
         raise PermissionDenied
@@ -597,8 +690,8 @@ def _lead_occurrence(request: HttpRequest, pk: int) -> Occurrence:
 def _after_lead(request: HttpRequest, occurrence: Occurrence) -> str:
     """Zurück zur Veranstaltung, wer sie verwaltet; sonst zur Termin-Seite."""
     if rights.can_manage_events(request.user, occurrence.event.department):
-        return reverse("event_detail", args=[occurrence.event_id])
-    return reverse("occurrence_detail", args=[occurrence.pk])
+        return _detail_url(request, occurrence.event_id)
+    return areas.keep_origin(request, reverse("occurrence_detail", args=[occurrence.pk]))
 
 
 def _back_label(request: HttpRequest, occurrence: Occurrence) -> str:
@@ -614,8 +707,10 @@ def occurrence_create(request: HttpRequest, pk: int) -> HttpResponse:
         if visibility.visible_events(request.user).filter(pk=event.pk).exists():
             raise PermissionDenied
         _require(request, event.department)
+    if manages:
+        areas.assign_area(request, event.department)
     form = OccurrenceForm(request.POST or None)
-    back = reverse("event_detail", args=[event.pk]) if manages else reverse("agenda")
+    back = _detail_url(request, event.pk) if manages else reverse("agenda")
     if request.method == "POST" and form.is_valid():
         added = services.add_occurrence(event, form.values(), request.user)
         messages.success(request, "Termin angelegt.")
@@ -710,7 +805,7 @@ def event_cancel_range(request: HttpRequest, pk: int) -> HttpResponse:
         data = form.cleaned_data
         count = services.cancel_range(event, data["first"], data["last"], request.user, reason=data["reason"])
         messages.success(request, f"{count} {'Termin' if count == 1 else 'Termine'} abgesagt.")
-        return redirect("event_detail", event.pk)
+        return redirect(_detail_url(request, event.pk))
     return render(
         request,
         "events/cancel_form.html",
@@ -719,7 +814,7 @@ def event_cancel_range(request: HttpRequest, pk: int) -> HttpResponse:
             "event": event,
             "occurrence": None,
             "heading": "Zeitraum absagen",
-            "back_url": reverse("event_detail", args=[event.pk]),
+            "back_url": _detail_url(request, event.pk),
         },
     )
 
@@ -774,7 +869,7 @@ def _delete_group(request: HttpRequest, group: Criteria, back_url: str, kind: st
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
     if "confirmed" not in request.POST:  # ohne JavaScript: erst die Rückfrage zeigen
-        return redirect(f"{back_url}?loeschen=zielgruppe-{group.pk}")
+        return redirect(areas.with_query(back_url, f"loeschen=zielgruppe-{group.pk}"))
     services.delete_target_group(group, by=request.user)
     messages.success(request, f"{kind} gelöscht.")
     return redirect(back_url)
@@ -794,7 +889,7 @@ def target_group_form(request: HttpRequest, pk: int, group_pk: int | None = None
     return _criteria_page(
         request,
         group,
-        back_url=reverse("event_detail", args=[event.pk]),
+        back_url=_detail_url(request, event.pk),
         back_label=event.title,
         heading="Zielgruppe anlegen" if group_pk is None else f"Zielgruppe „{group}“",
         intro="Innerhalb einer Zielgruppe gelten alle Kriterien zusammen, zwischen Zielgruppen genügt eine.",
@@ -804,7 +899,7 @@ def target_group_form(request: HttpRequest, pk: int, group_pk: int | None = None
 @login_required
 def target_group_delete(request: HttpRequest, pk: int, group_pk: int) -> HttpResponse:
     group = _event_group(request, pk, group_pk)
-    return _delete_group(request, group, reverse("event_detail", args=[pk]), "Zielgruppe")
+    return _delete_group(request, group, _detail_url(request, pk), "Zielgruppe")
 
 
 @login_required
@@ -817,7 +912,7 @@ def target_group_save_template(request: HttpRequest, pk: int, group_pk: int) -> 
     if request.method == "POST" and form.is_valid():
         template = services.save_as_template(group, form.cleaned_data["name"], by=request.user)
         messages.success(request, f"Vorlage „{template}“ gespeichert.")
-        return redirect("event_detail", pk)
+        return redirect(_detail_url(request, pk))
     return render(
         request, "events/target_group_save_template.html", {"form": form, "event": group.event, "group": group}
     )
@@ -829,12 +924,12 @@ def target_group_apply_template(request: HttpRequest, pk: int) -> HttpResponse:
     """„Aus Vorlage übernehmen“: kopiert eine Vorlage desselben Veranstalters."""
     event = _event(request, pk)
     template_pk = request.POST.get("template", "")
-    if not template_pk.isdigit():
+    if not (template_pk.isascii() and template_pk.isdigit()):
         raise Http404
     template = get_object_or_404(TargetGroupTemplate, pk=int(template_pk), department=event.department)
     services.apply_template(event, template, by=request.user)
     messages.success(request, f"Zielgruppe aus der Vorlage „{template}“ übernommen.")
-    return redirect("event_detail", event.pk)
+    return redirect(_detail_url(request, event.pk))
 
 
 @login_required
@@ -863,7 +958,7 @@ def occurrence_target_groups_customize(request: HttpRequest, pk: int) -> HttpRes
     occurrence = _occurrence(request, pk)
     services.customize_target_groups(occurrence, by=request.user)
     messages.success(request, "Der Termin hat jetzt eigene Zielgruppen.")
-    return redirect("occurrence_target_groups", occurrence.pk)
+    return redirect(areas.keep_origin(request, reverse("occurrence_target_groups", args=[occurrence.pk])))
 
 
 @require_POST
@@ -872,7 +967,7 @@ def occurrence_target_groups_reset(request: HttpRequest, pk: int) -> HttpRespons
     occurrence = _occurrence(request, pk)
     services.reset_target_groups(occurrence, by=request.user)
     messages.success(request, "Der Termin übernimmt wieder die Zielgruppen der Veranstaltung.")
-    return redirect("occurrence_target_groups", occurrence.pk)
+    return redirect(areas.keep_origin(request, reverse("occurrence_target_groups", args=[occurrence.pk])))
 
 
 def _custom_occurrence(request: HttpRequest, pk: int) -> Occurrence:
@@ -893,7 +988,7 @@ def occurrence_target_group_form(request: HttpRequest, pk: int, group_pk: int | 
     return _criteria_page(
         request,
         group,
-        back_url=reverse("occurrence_target_groups", args=[occurrence.pk]),
+        back_url=areas.keep_origin(request, reverse("occurrence_target_groups", args=[occurrence.pk])),
         back_label="Zielgruppen des Termins",
         heading="Zielgruppe anlegen" if group_pk is None else f"Zielgruppe „{group}“",
         intro=f"Gilt nur für den Termin am {timezone.localtime(occurrence.starts_at):%d.%m.%Y, %H:%M}.",
@@ -905,10 +1000,16 @@ def occurrence_target_group_delete(request: HttpRequest, pk: int, group_pk: int)
     occurrence = _custom_occurrence(request, pk)
     group = get_object_or_404(OccurrenceTargetGroup, pk=group_pk, occurrence=occurrence)
     group.occurrence = occurrence
-    return _delete_group(request, group, reverse("occurrence_target_groups", args=[occurrence.pk]), "Zielgruppe")
+    return _delete_group(
+        request,
+        group,
+        areas.keep_origin(request, reverse("occurrence_target_groups", args=[occurrence.pk])),
+        "Zielgruppe",
+    )
 
 
 @login_required
+@areas.area_scoped
 def target_group_templates(request: HttpRequest, scope: str) -> HttpResponse:
     department = _organizer(request, scope)
     confirm = request.GET.get("loeschen", "")
@@ -922,11 +1023,13 @@ def target_group_templates(request: HttpRequest, scope: str) -> HttpResponse:
                 TargetGroupTemplate.objects.filter(department=department).prefetch_related("departments")
             ),
             "confirm_group": confirm,
+            "department_filter": _club_department_filter(request, scope, configure=True),
         },
     )
 
 
 @login_required
+@areas.area_scoped
 def target_group_template_form(request: HttpRequest, scope: str, pk: int | None = None) -> HttpResponse:
     department = _organizer(request, scope)
     if pk is None:
@@ -936,7 +1039,7 @@ def target_group_template_form(request: HttpRequest, scope: str, pk: int | None 
     return _criteria_page(
         request,
         template,
-        back_url=reverse("target_group_templates", args=[scope]),
+        back_url=areas.area_url(request, "target_group_templates", scope),
         back_label="Zielgruppen-Vorlagen",
         heading="Vorlage anlegen" if pk is None else f"Vorlage „{template}“",
         intro="Veranstaltungen übernehmen eine Kopie der Kriterien; spätere Änderungen der Vorlage wirken dort nicht.",
@@ -944,10 +1047,11 @@ def target_group_template_form(request: HttpRequest, scope: str, pk: int | None 
 
 
 @login_required
+@areas.area_scoped
 def target_group_template_delete(request: HttpRequest, scope: str, pk: int) -> HttpResponse:
     department = _organizer(request, scope)
     template = get_object_or_404(TargetGroupTemplate, pk=pk, department=department)
-    return _delete_group(request, template, reverse("target_group_templates", args=[scope]), "Vorlage")
+    return _delete_group(request, template, areas.area_url(request, "target_group_templates", scope), "Vorlage")
 
 
 # Termine für alle: Seite „Termine“, Termin-Seite, Favoriten
@@ -1058,14 +1162,23 @@ def occurrence_detail(request: HttpRequest, pk: int) -> HttpResponse:
     occurrence = get_visible_occurrence(request, pk)
     event = occurrence.event
     can_lead = participants.can_lead(request.user, occurrence)
+    can_manage = rights.can_manage_events(request.user, event.department)
+    # Die Termin-Seite öffnet sich im Bereich, aus dem man kommt (``?bereich=``, Spec 5.6); zurück geht es dorthin.
+    from_area = not areas.current_area(request).is_personal
+    if from_area and can_manage:
+        back_url, back_label = reverse("event_detail", args=[event.pk]) + areas.origin_query(request), event.title
+    else:
+        back_url, back_label = reverse("agenda"), "Termine"
     return render(
         request,
         "events/occurrence_detail.html",
         {
             "occurrence": occurrence,
             "event": event,
+            "back_url": back_url,
+            "back_label": back_label,
             "rows": agenda_service.occurrence_rows(request.user, occurrence),
-            "can_manage": rights.can_manage_events(request.user, event.department),
+            "can_manage": can_manage,
             "can_lead": can_lead,
             "quick": _quick_access(occurrence, "occurrence_qr") if can_lead else None,
             "attachments": _attachment_items(event.attachments.all(), "attachment_download", event.pk),
@@ -1108,7 +1221,7 @@ def _next(request: HttpRequest, occurrence: Occurrence) -> str:
     """Sicheres Rücksprungziel aus ``next``, sonst die Termin-Seite."""
     target = request.POST.get("next") or request.GET.get("next") or ""
     if not url_has_allowed_host_and_scheme(target, {request.get_host()}, require_https=request.is_secure()):
-        return reverse("occurrence_detail", args=[occurrence.pk])
+        return areas.keep_origin(request, reverse("occurrence_detail", args=[occurrence.pk]))
     return target
 
 
@@ -1263,7 +1376,7 @@ def occurrence_participant_add(request: HttpRequest, pk: int) -> HttpResponse:
                 form.add_error(None, problem)
             else:
                 messages.success(request, f"{found.person} ist als Ausnahme eingetragen.")
-                return redirect("occurrence_participants", occurrence.pk)
+                return redirect(areas.keep_origin(request, reverse("occurrence_participants", args=[occurrence.pk])))
     return render(
         request,
         "events/participant_add.html",
@@ -1301,7 +1414,7 @@ def occurrence_guest_add(request: HttpRequest, pk: int) -> HttpResponse:
             form.add_error(None, problem)
         else:
             messages.success(request, f"{found.person} ist als Gast eingetragen.")
-            return redirect("occurrence_participants", occurrence.pk)
+            return redirect(areas.keep_origin(request, reverse("occurrence_participants", args=[occurrence.pk])))
     return render(
         request,
         "events/guest_form.html",
@@ -1335,7 +1448,7 @@ def occurrence_guest_edit(request: HttpRequest, pk: int, person_pk: int) -> Http
             form.add_error(None, problem)
         else:
             messages.success(request, f"Daten von {person} gespeichert.")
-            return redirect("occurrence_participants", occurrence.pk)
+            return redirect(areas.keep_origin(request, reverse("occurrence_participants", args=[occurrence.pk])))
     return render(
         request,
         "events/guest_form.html",
@@ -1503,7 +1616,7 @@ def schedule_trainers(request: HttpRequest, pk: int, schedule_pk: int) -> HttpRe
     event = _event(request, pk)
     schedule = get_object_or_404(Schedule, pk=schedule_pk, event=event)
     schedule.event = event
-    url = reverse("schedule_trainers", args=[event.pk, schedule.pk])
+    url = areas.keep_origin(request, reverse("schedule_trainers", args=[event.pk, schedule.pk]))
     if request.method == "POST":
         remove = _int(request.POST.get("remove", ""))
         try:
@@ -1586,7 +1699,7 @@ def event_questions(request: HttpRequest, pk: int) -> HttpResponse:
                 fields_form.add_error(None, error)
             else:
                 messages.success(request, "Abgefragte Abteilungsfelder gespeichert.")
-                return redirect("event_questions", event.pk)
+                return redirect(areas.keep_origin(request, reverse("event_questions", args=[event.pk])))
     confirm = request.GET.get("loeschen", "")
     return render(
         request,
@@ -1596,7 +1709,7 @@ def event_questions(request: HttpRequest, pk: int) -> HttpResponse:
             "fields_form": fields_form,
             "has_fields": fields_form is not None and fields_form.fields["selected"].queryset.exists(),  # type: ignore[attr-defined]
             "questions": event.questions.all(),
-            "confirm": int(confirm) if confirm.isdigit() else None,
+            "confirm": int(confirm) if confirm.isascii() and confirm.isdigit() else None,
         },
     )
 
@@ -1616,7 +1729,7 @@ def event_question_form(request: HttpRequest, pk: int, question_pk: int | None =
     if request.method == "POST" and form.is_valid():
         services.save_question(question, before, by=request.user)
         messages.success(request, f"Frage „{question}“ gespeichert.")
-        return redirect("event_questions", event.pk)
+        return redirect(areas.keep_origin(request, reverse("event_questions", args=[event.pk])))
     return render(
         request,
         "events/question_form.html",
@@ -1629,9 +1742,9 @@ def event_question_form(request: HttpRequest, pk: int, question_pk: int | None =
 def event_question_delete(request: HttpRequest, pk: int, question_pk: int) -> HttpResponse:
     event = _event(request, pk)
     question = get_object_or_404(EventQuestion, pk=question_pk, event=event)
-    list_url = reverse("event_questions", args=[event.pk])
+    list_url = areas.keep_origin(request, reverse("event_questions", args=[event.pk]))
     if "confirmed" not in request.POST:  # ohne JavaScript: erst die Rückfrage zeigen
-        return redirect(f"{list_url}?loeschen={question.pk}#sort-{question.pk}")
+        return redirect(f"{areas.with_query(list_url, f'loeschen={question.pk}')}#sort-{question.pk}")
     question.event = event
     label = str(question)
     services.delete_question(question, by=request.user)
@@ -1643,8 +1756,9 @@ def event_question_delete(request: HttpRequest, pk: int, question_pk: int) -> Ht
 @login_required
 def event_question_sort(request: HttpRequest, pk: int) -> HttpResponse:
     event = _event(request, pk)
+    back = areas.keep_origin(request, reverse("event_questions", args=[event.pk]))
     return ordering.handle(
-        request, EventQuestion, "position", "event_questions", queryset=event.questions.all(), url_args=(event.pk,)
+        request, EventQuestion, "position", "event_questions", queryset=event.questions.all(), back_url=back
     )
 
 
@@ -1836,7 +1950,7 @@ def event_guest_link(request: HttpRequest, pk: int) -> HttpResponse:
     event = _event(request, pk)
     guests.renew_signup_link(event, request.user)
     messages.success(request, "Neuer Anmeldelink erzeugt. Der bisherige Link gilt nicht mehr.")
-    return redirect("event_detail", event.pk)
+    return redirect(_detail_url(request, event.pk))
 
 
 # Anhänge
@@ -1881,7 +1995,7 @@ def attachment_create(request: HttpRequest, pk: int) -> HttpResponse:
             form.add_error("file", problem)
         else:
             messages.success(request, f"Anhang „{attachment}“ hochgeladen.")
-            return redirect("event_detail", event.pk)
+            return redirect(_detail_url(request, event.pk))
     return render(request, "events/attachment_form.html", {"form": form, "event": event})
 
 
@@ -1902,15 +2016,15 @@ def attachment_public(request: HttpRequest, pk: int, attachment_pk: int) -> Http
     attachments.set_public(attachment, public, request.user)
     state = "jetzt" if public else "nicht mehr"
     messages.success(request, f"Anhang „{attachment}“ ist {state} für Gäste sichtbar.")
-    return redirect("event_detail", pk)
+    return redirect(_detail_url(request, pk))
 
 
 @login_required
 def attachment_delete(request: HttpRequest, pk: int, attachment_pk: int) -> HttpResponse:
     attachment = _managed_attachment(request, pk, attachment_pk)
-    detail = reverse("event_detail", args=[pk])
+    detail = _detail_url(request, pk)
     if request.method != "POST" or "confirmed" not in request.POST:  # ohne JavaScript: erst die Rückfrage zeigen
-        return redirect(f"{detail}?loeschen=anhang-{attachment.pk}")
+        return redirect(areas.with_query(detail, f"loeschen=anhang-{attachment.pk}"))
     title = attachment.title
     attachments.delete(attachment, request.user)
     messages.success(request, f"Anhang „{title}“ gelöscht.")

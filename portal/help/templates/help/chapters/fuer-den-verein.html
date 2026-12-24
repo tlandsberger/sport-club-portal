@@ -1,0 +1,31 @@
+{% load help %}
+<p>Vereinsleiter und Vereinsadministratoren haben den <strong>Bereich</strong> <strong>Verein</strong>. Dort arbeitest du für den Verein und für alle Abteilungen.</p>
+
+<h2 id="menue">Was im Menü steht</h2>
+<p>Du siehst nur die Punkte, für die du ein Recht hast.</p>
+<div class="overflow-x-auto">
+<table class="table table-sm">
+  <thead class="text-base-content/70"><tr><th scope="col">Menüpunkt</th><th scope="col">Wer</th><th scope="col">Dort findest du</th></tr></thead>
+  <tbody>
+    <tr><td><strong>Personen</strong></td><td>Vereinsleiter und Vereinsadministratoren</td><td><a href="{% url 'help_chapter' 'personen' %}">Alle Personen, Mitgliedschaften, CSV-Import, Auskunft, Person löschen</a></td></tr>
+    <tr><td><strong>Veranstaltungen</strong></td><td>Vereinsleiter und Vereinsadministratoren</td><td><a href="{% url 'help_chapter' 'veranstaltungen' %}">Veranstaltungen von Verein und Abteilungen</a></td></tr>
+    <tr><td><strong>Abrechnungen</strong></td><td>Vereinsleiter</td><td><a href="{% url 'help_chapter' 'abrechnung' %}#pruefen">Prüfen und freigeben</a>; unter „Weitere Aktionen“ die <a href="{% url 'help_chapter' 'abrechnung' %}#saetze">Stundensätze</a></td></tr>
+    <tr><td><strong>Nachweise</strong></td><td>Vereinsleiter und Vereinsadministratoren</td><td><a href="{% url 'help_chapter' 'nachweise' %}#uebersicht">Übersicht Nachweise</a>; unter „Weitere Aktionen“ <a href="{% url 'help_chapter' 'nachweise' %}#vorlagen">Vorlagen</a> und, für Leiter, <a href="{% url 'help_chapter' 'nachweise' %}#pruefen">Nachweise prüfen</a></td></tr>
+    <tr><td><strong>Abteilungen</strong></td><td>Vereinsleiter und Vereinsadministratoren</td><td><a href="{% url 'help_chapter' 'verein' %}#abteilungen">Anlegen und sortieren</a></td></tr>
+    <tr><td><strong>Einstellungen</strong></td><td>Vereinsleiter und Vereinsadministratoren</td><td><a href="{% url 'help_chapter' 'verein' %}">Verein einrichten</a></td></tr>
+    <tr><td><strong>Technik</strong> (<strong>Bausteine</strong>, <strong>Technische Verwaltung</strong>)</td><td>Vereinsadministratoren</td><td>Muster der Oberfläche und die Daten in Rohform</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h2 id="filter">Filter „Abteilung“</h2>
+<p><strong>Personen</strong>, <strong>Veranstaltungen</strong>, <strong>Abrechnungen</strong>, <strong>Nachweise</strong> und <strong>Nachweise prüfen</strong> zeigen zuerst alles. Mit dem Filter <strong>Abteilung</strong> wählst du <strong>Alle</strong>, <strong>Verein</strong> oder eine Abteilung und tippst auf <strong>Anzeigen</strong>.</p>
+<p>Seiten, die immer zu genau einem Veranstalter gehören, haben kein <strong>Alle</strong>. Das sind zum Beispiel <strong>Stundensätze</strong>, die Prüfansicht, <strong>Vorlagen</strong>, <strong>Arten</strong>, <strong>Funktionen</strong> und <strong>Ferien und Feiertage</strong>. Sie zeigen zuerst den Verein, wenn du nicht aus einer gefilterten Liste kommst.</p>
+<p>Gibt es nur eine Abteilung, blendet die Personenliste den Filter aus.</p>
+{% screenshot 'verein-personen-filter' 'Die Personenliste im Bereich „Verein“, gefiltert auf eine Abteilung.' %}
+
+<h2 id="anlegen">Neu anlegen</h2>
+<p>Was du im Verein neu anlegst, gilt für den Verein. Soll es für eine Abteilung sein, wähle sie ausdrücklich: im Formular oder vorher mit dem Filter.</p>
+
+<h2 id="beide">Verein und Abteilung</h2>
+<p>Bist du zugleich Abteilungsleiter oder Abteilungsadministrator, erreichst du die Seiten deiner Abteilung über beide Bereiche. Im Bereich der Abteilung stehen nur Abteilungsaktionen, siehe <a href="{% url 'help_chapter' 'fuer-abteilungen' %}">Für Abteilungen</a>.</p>

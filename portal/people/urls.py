@@ -5,7 +5,9 @@ from . import views
 app_name = "people"
 
 urlpatterns = [
-    path("personen/", views.person_list, name="list"),
+    # Alte Adresse ohne Bereich: leitet in den Bereich weiter (ohne Amt: die Liste wie bisher).
+    path("personen/", views.person_list_start, name="list_start"),
+    path("personen/bereich/<str:scope>/", views.person_list, name="list"),
     path("personen/neu/", views.person_create, name="create"),
     path("personen/import/", views.import_csv, name="import"),
     path("personen/<int:pk>/", views.person_detail, name="detail"),

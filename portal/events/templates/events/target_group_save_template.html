@@ -2,7 +2,7 @@
 {% load help %}
 {% block title %}Als Vorlage speichern{% endblock %}
 {% block width %}narrow{% endblock %}
-{% block back_url %}{% url 'event_detail' event.pk %}{% endblock %}
+{% block back_url %}{% url 'event_detail' event.pk %}{{ area_origin }}{% endblock %}
 {% block back_label %}{{ event.title }}{% endblock %}
 {% block heading %}Als Vorlage speichern{% endblock %}
 {% block heading_extra %}{% help_link "veranstaltungen" %}{% endblock %}
@@ -12,7 +12,7 @@
   <form method="post" class="flex flex-col gap-4" novalidate>{% csrf_token %}
     {{ form }}
     <div class="flex flex-wrap gap-2"><button type="submit" class="btn btn-primary">Speichern</button>
-      <a class="btn" href="{% url 'event_detail' event.pk %}">Abbrechen</a></div>
+      <a class="btn" href="{% url 'event_detail' event.pk %}{{ area_origin }}">Abbrechen</a></div>
   </form>
 </div></div>
 {% endblock %}

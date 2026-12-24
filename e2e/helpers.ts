@@ -143,9 +143,11 @@ export async function setPassword(page: Page, password: string) {
   await page.getByRole("button", { name: "Passwort setzen" }).click();
 }
 
-export async function expectNoA11yViolations(page: Page) {
-  // Erst wenn eingeblendete Dialoge und Menüs fertig animiert sind – sonst misst axe halbtransparenten Text.
-  // Endlose und an das Scrollen gebundene Animationen (DaisyUI) laufen immer und zählen nicht.
+/**
+ * Wartet, bis eingeblendete Dialoge, Menüs und aufgeklappte Abschnitte fertig animiert sind. Endlose und an das
+ * Scrollen gebundene Animationen (DaisyUI) laufen immer und zählen nicht – auf deren `finished` zu warten, hinge ewig.
+ */
+export async function waitForAnimations(page: Page) {
   await page.waitForFunction(() =>
     document
       .getAnimations()
@@ -156,6 +158,11 @@ export async function expectNoA11yViolations(page: Page) {
           a.effect?.getTiming().iterations === Infinity,
       ),
   );
+}
+
+export async function expectNoA11yViolations(page: Page) {
+  // Erst nach den Animationen – sonst misst axe halbtransparenten Text.
+  await waitForAnimations(page);
   const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
   expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(", ")}`)).toEqual([]);
 }
@@ -179,7 +186,8 @@ export async function personPath(page: Page, name: string): Promise<string> {
   const [first, last] = name.split(" ");
   const href = await page.getByRole("link", { name: `${last}, ${first}`, exact: true }).getAttribute("href");
   if (!href) throw new Error(`Person ${name} nicht gefunden`);
-  return href;
+  // Ohne Herkunft (``?bereich=``): Pfade wie „/personen/<id>/bearbeiten/“ lassen sich daran anhängen
+  return href.split("?")[0];
 }
 
 /** Primärschlüssel einer Abteilung (aus dem Abteilungsfilter der Personenliste). */

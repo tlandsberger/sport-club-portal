@@ -78,7 +78,8 @@ def test_manage_pages(client_for, turnen, athletics, user, scope, status):
         reverse("compliance_version_new", args=[template.pk]),
         reverse("compliance_version", args=[template.pk, version.number]),
     ):
-        assert client.get(url).status_code == status, url
+        # Vereinsleitung ohne Amt in der Abteilung: Seite im Verein mit Filter, Status wie bisher
+        assert client.get(url, follow=True).status_code == status, url
 
 
 def test_inactive_department_only_club(users, client_for, turnen):
@@ -89,7 +90,7 @@ def test_inactive_department_only_club(users, client_for, turnen):
     assert rights.can_manage_templates(users["club_admin"], turnen)
     url = reverse("compliance_templates", args=[turnen.pk])
     assert client_for("turnen_head").get(url).status_code == 404
-    assert client_for("club_head").get(url).status_code == 200
+    assert client_for("club_head").get(url, follow=True).status_code == 200
     assert client_for("club_head").get(reverse("compliance_template", args=[template.pk])).status_code == 200
     assert turnen in rights.template_organizers(users["club_head"])
 
@@ -127,10 +128,12 @@ def test_form_shows_rule_errors(client_for):
     assert not Template.objects.exists()
 
 
-def test_navigation(client_for):
-    link = reverse("compliance_start")
-    assert f'href="{link}"' in client_for("turnen_admin").get("/").content.decode()
-    assert f'href="{link}"' not in client_for("trainer").get("/").content.decode()
+def test_navigation(client_for, turnen):
+    overview = reverse("compliance_overview", args=[turnen.pk])
+    link = reverse("compliance_templates", args=[turnen.pk])
+    assert f'href="{link}"' in client_for("turnen_admin").get(overview).content.decode()
+    assert client_for("trainer").get(overview).status_code == 403
+    assert "/vorlagen/" not in client_for("trainer").get("/").content.decode()
 
 
 def test_version_numbers_continue(turnen):

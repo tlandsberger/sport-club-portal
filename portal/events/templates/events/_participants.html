@@ -41,7 +41,7 @@
         {% if entry.guest_editable %}<a class="btn btn-ghost btn-sm" href="{% url 'occurrence_guest_edit' occurrence.pk entry.person.pk %}" aria-label="Daten von {{ entry.name }} ändern">Daten ändern</a>{% endif %}
         {% if not entry.function %}
         <form method="post" action="{% url 'occurrence_unregister' occurrence.pk entry.person.pk %}">{% csrf_token %}
-          <input type="hidden" name="next" value="{% url 'occurrence_participants' occurrence.pk %}">
+          <input type="hidden" name="next" value="{% url 'occurrence_participants' occurrence.pk %}{{ area_origin }}">
           <button type="submit" class="btn btn-ghost btn-sm" aria-label="{{ entry.name }} abmelden">Abmelden</button>
         </form>
         {% endif %}

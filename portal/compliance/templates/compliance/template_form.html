@@ -1,12 +1,12 @@
 {% extends "layouts/page.html" %}
-{% load static events page %}
+{% load static events navigation page %}
 {% block title %}{% if template %}Vorlage „{{ template.name }}“{% else %}Vorlage anlegen{% endif %}{% endblock %}
 {% block width %}narrow{% endblock %}
 {% block back_url %}{{ list_url }}{% endblock %}
 {% block back_label %}Vorlagen{% endblock %}
 {% block heading %}{% if template %}Vorlage „{{ template.name }}“{% else %}Vorlage anlegen{% endif %}{% endblock %}
 {% block intro %}Für {{ department|organizer_name }}{% if template %} · {{ template.get_kind_display }}. {% if audience_labels %}Gefragt werden: {{ audience_labels }}.{% else %}Gefragt werden die Übungsleiter.{% endif %}{% else %}. Erklärungen und Nachweise fragen die Übungsleiter; bei Einwilligungen wählst du die Zielgruppe.{% endif %}{% endblock %}
-{% block primary %}{% if template %}<a class="btn btn-primary" href="{% url 'compliance_version_new' template.pk %}"><i class="bi bi-plus-lg" aria-hidden="true"></i> Neue Version</a>{% endif %}{% endblock %}
+{% block primary %}{% if template %}<a class="btn btn-primary" href="{% url 'compliance_version_new' template.pk %}{{ area_origin }}"><i class="bi bi-plus-lg" aria-hidden="true"></i> Neue Version</a>{% endif %}{% endblock %}
 {% block page %}
 <div class="flex flex-col gap-6">
   {% if template %}
@@ -18,11 +18,11 @@
       <li class="list-row items-center px-0">
         <div class="list-col-grow">
           {% if answered %}<span class="font-semibold">Version {{ version.number }}</span> <span class="badge badge-ghost badge-sm">beantwortet</span>
-          {% else %}<a class="link link-hover font-semibold" href="{% url 'compliance_version' template.pk version.number %}">Version {{ version.number }}</a>{% endif %}
+          {% else %}<a class="link link-hover font-semibold" href="{% url 'compliance_version' template.pk version.number %}{{ area_origin }}">Version {{ version.number }}</a>{% endif %}
           <div class="text-sm text-base-content/70">{{ version.created_at|date:"d.m.Y" }}{% if version.content_changed %} · Inhalt geändert{% endif %}</div>
           <p class="line-clamp-3 whitespace-pre-line text-sm">{{ version.text }}</p>
         </div>
-        {% capture as delete_title %}Version {{ version.number }} löschen?{% endcapture %}{% capture as delete_label %}Version {{ version.number }} löschen{% endcapture %}{% url 'compliance_version_delete' template.pk version.number as delete_url %}
+        {% capture as delete_title %}Version {{ version.number }} löschen?{% endcapture %}{% capture as delete_label %}Version {{ version.number }} löschen{% endcapture %}{% origin_url 'compliance_version_delete' template.pk version.number as delete_url %}
         {% if answered %}{% include "partials/row_delete.html" with pk=version.pk blocked="Schon beantwortet, nicht löschbar." delete_label=delete_label %}{% else %}{% include "partials/row_delete.html" with pk=version.pk delete_title=delete_title delete_label=delete_label url=delete_url list_url=url confirm=confirm blocked="" %}{% endif %}
       </li>
       {% endfor %}

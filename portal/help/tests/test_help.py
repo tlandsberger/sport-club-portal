@@ -13,7 +13,17 @@ from portal.help import chapters
 
 pytestmark = pytest.mark.django_db
 HELP_DIR = Path(chapters.__file__).parent
-ADMIN_CHAPTERS = {"personen", "veranstaltungen", "abteilungen", "verein", "uebungsleiter", "abrechnung", "nachweise"}
+ADMIN_CHAPTERS = {
+    "fuer-abteilungen",
+    "fuer-den-verein",
+    "personen",
+    "veranstaltungen",
+    "abteilungen",
+    "verein",
+    "uebungsleiter",
+    "abrechnung",
+    "nachweise",
+}
 
 
 def slugs(user) -> set[str]:
@@ -22,13 +32,13 @@ def slugs(user) -> set[str]:
 
 def test_chapters_by_role(users):
     everyone = {"erste-schritte", "zugang", "meine-daten", "datenschutz", "benachrichtigungen", "termine", "fragen"}
-    leader = {"personen", "veranstaltungen", "uebungsleiter", "abrechnung", "nachweise"}
+    leader = {"fuer-abteilungen", "personen", "veranstaltungen", "uebungsleiter", "abrechnung", "nachweise"}
     assert slugs(users["parent"]) == everyone
     assert slugs(users["trainer"]) == everyone | {"uebungsleiter", "abrechnung", "nachweise"}
     assert slugs(users["athletics_member"]) == everyone
     assert slugs(users["turnen_head"]) == everyone | leader
     assert slugs(users["turnen_admin"]) == everyone | leader | {"abteilungen"}
-    assert slugs(users["club_head"]) == everyone | leader | {"verein"}
+    assert slugs(users["club_head"]) == everyone | leader | {"fuer-den-verein", "verein"}
     assert slugs(users["club_admin"]) == everyone | ADMIN_CHAPTERS
 
 
@@ -79,7 +89,7 @@ def test_sidebar_links_to_help(client_for):
 
 
 def test_help_link_only_for_visible_chapter(client_for):
-    page = client_for("club_admin").get(reverse("people:list")).content.decode()
+    page = client_for("club_admin").get(reverse("people:list", args=["verein"])).content.decode()
     assert 'aria-label="Hilfe: Personen verwalten"' in page
     own = client_for("parent").get(reverse("people:my_data")).content.decode()
     assert 'aria-label="Hilfe: Meine Daten"' in own

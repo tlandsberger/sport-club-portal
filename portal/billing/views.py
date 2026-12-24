@@ -4,7 +4,9 @@ Abrechnung (Spec 5.3, 5.5). Rechte über ``rights``,
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import date
+from typing import Any
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -17,6 +19,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
 from portal.club.models import Department
+from portal.core import areas
 from portal.events import organizers, trainers
 from portal.people import rights as people_rights
 from portal.people.models import Person
@@ -46,17 +49,27 @@ def _int(value: str) -> int | None:
 
 @login_required
 def rates_start(request: HttpRequest) -> HttpResponse:
-    """Menüpunkt „Stundensätze“: zum ersten Veranstalter, dessen Sätze der Benutzer pflegt."""
+    """Alte Adresse ohne Veranstalter: zum aktuellen bzw. ersten Bereich, dessen Sätze der Benutzer pflegt."""
     available = rights.rate_organizers(request.user)
     if not available:
         raise Http404
-    return redirect("billing_rates", organizers.scope_of(available[0]))
+    return redirect("billing_rates", areas.first_scope(request, available))
+
+
+def _organizer_filter(
+    request: HttpRequest, scope: str, available: Callable[[Any], list[Department | None]]
+) -> areas.DepartmentFilter | None:
+    """Filter „Abteilung“ für Seiten je Veranstalter im Verein (``available(user)``: Veranstalter mit Recht)."""
+    if areas.current_area(request).kind != "club":
+        return None
+    return areas.department_filter(request, available(request.user), current=scope)
 
 
 @login_required
+@areas.area_scoped
 def rates_page(request: HttpRequest, scope: str) -> HttpResponse:
     department = _organizer(request, scope)
-    url = reverse("billing_rates", args=[scope])
+    url = areas.area_url(request, "billing_rates", scope)
     rows = rates.overview(request.user, department)
     editable = [row.person for row in rows if row.can_edit]
     functions = [item for item in rates.billable_functions(department) if item.is_active and item.is_billable]
@@ -80,7 +93,6 @@ def rates_page(request: HttpRequest, scope: str) -> HttpResponse:
         selected = _int(request.GET.get("person", ""))
         form = RateForm(initial={"person": selected}, persons=editable, functions=functions)
     confirm = _int(request.GET.get("loeschen", ""))
-    available = rights.rate_organizers(request.user)
     return render(
         request,
         "billing/rates.html",
@@ -93,22 +105,23 @@ def rates_page(request: HttpRequest, scope: str) -> HttpResponse:
             "has_functions": bool(functions),
             "can_add": bool(editable and functions),
             "confirm": confirm,
-            "organizers": [(item, organizers.scope_of(item)) for item in available] if len(available) > 1 else [],
+            "department_filter": _organizer_filter(request, scope, rights.rate_organizers),
         },
     )
 
 
 @login_required
 @require_POST
+@areas.area_scoped
 def rate_delete(request: HttpRequest, scope: str, pk: int) -> HttpResponse:
     """Satz löschen; ohne Bestätigung (ohne JavaScript) zurück zur Seite mit offener Rückfrage."""
     department = _organizer(request, scope)
     rate = get_object_or_404(
         HourlyRate.objects.select_related("person", "function__department"), pk=pk, function__department=department
     )
-    url = reverse("billing_rates", args=[scope])
+    url = areas.area_url(request, "billing_rates", scope)
     if not request.POST.get("confirmed"):
-        return redirect(f"{url}?loeschen={rate.pk}")
+        return redirect(areas.with_query(url, f"loeschen={rate.pk}"))
     try:
         rates.delete_rate(rate, request.user)
     except rates.BillingError as problem:
@@ -229,31 +242,42 @@ def _review_organizer(request: HttpRequest, scope: str) -> Department | None:
 
 @login_required
 def claims_start(request: HttpRequest) -> HttpResponse:
-    """Menüpunkt „Abrechnungen“: zum ersten Veranstalter, dessen Abrechnungen der Benutzer prüft."""
+    """Alte Adresse ohne Veranstalter: zum aktuellen bzw. ersten Bereich, dessen Abrechnungen der Benutzer prüft."""
     available = rights.review_organizers(request.user)
     if not available:
         raise Http404
-    return redirect("billing_claims", organizers.scope_of(available[0]))
+    return redirect("billing_claims", areas.first_scope(request, available))
 
 
 @login_required
+@areas.area_scoped(substitute=False)
 def claims_page(request: HttpRequest, scope: str) -> HttpResponse:
-    """„Abrechnungen“ eines Veranstalters: Monate mit Zahl eingereicht, freigegeben, zurückgegeben und offen."""
+    """„Abrechnungen“: Monate mit Zahl eingereicht, freigegeben, zurückgegeben und offen – in einer Abteilung ihre, im
+    Verein die des Vereins und aller Abteilungen, deren Abrechnungen der Benutzer prüft, mit Filter „Abteilung“ und
+    Etikett je Zeile (Spec 5.4)."""
     department = _review_organizer(request, scope)
-    available = rights.review_organizers(request.user)
+    department_filter = None
+    if scope == organizers.CLUB_SCOPE:
+        department_filter = areas.department_filter(request, rights.review_organizers(request.user))
+    shown = list(department_filter.shown) if department_filter is not None else [department]
+    # Stundensätze für den gewählten Veranstalter, sonst den Verein; es gibt sie nur für ihn und aktive Abteilungen
+    target = department_filter.department if department_filter is not None else department
     return render(
         request,
         "billing/claims.html",
         {
-            "department": department,
+            "department": target,
             "scope": scope,
-            "months": services.organizer_months(department),
-            "organizers": [(item, organizers.scope_of(item)) for item in available] if len(available) > 1 else [],
+            "months": [(item, organizers.scope_of(item), row) for item, row in services.organizers_months(shown)],
+            "department_filter": department_filter,
+            "target": target,
+            "rates_link": target is None or target.is_active,
         },
     )
 
 
 @login_required
+@areas.area_scoped
 def review_page(request: HttpRequest, scope: str, month: str) -> HttpResponse:
     """Prüfansicht eines Monats: Abrechnungen mit Status und alle Zeilen nach Termin gruppiert."""
     department = _review_organizer(request, scope)
@@ -278,6 +302,7 @@ def review_page(request: HttpRequest, scope: str, month: str) -> HttpResponse:
             "has_approved": any(claim.status == ClaimStatus.APPROVED for claim in claims),
             "all_organizers": people_rights.is_club_head(request.user),
             "url": request.get_full_path(),
+            "department_filter": _organizer_filter(request, scope, rights.review_organizers),
         },
     )
 
@@ -296,6 +321,8 @@ def _claim_page(
     can_decide = rights.can_decide(request.user, claim)
     nobody = claim.status == ClaimStatus.SUBMITTED and not rights.decider_persons([claim])[claim.pk]
     can_review = rights.can_review(request.user, claim.department)
+    if can_review and not rights.can_submit(request.user, claim.person):
+        areas.assign_area(request, claim.department)
     return render(
         request,
         "billing/claim_detail.html",
@@ -307,7 +334,7 @@ def _claim_page(
             "nobody_can_approve": nobody,
             "return_form": return_form or ReturnForm(),
             "confirm_return": confirm,
-            "back_url": reverse("billing_review", args=[organizers.scope_of(claim.department), f"{claim.month:%Y-%m}"])
+            "back_url": areas.area_url(request, "billing_review", claim.department, f"{claim.month:%Y-%m}")
             if can_review
             else reverse("my_claims"),
             "back_label": "Prüfansicht" if can_review else "Meine Abrechnung",
@@ -343,7 +370,7 @@ def claim_approve(request: HttpRequest, pk: int) -> HttpResponse:
             request,
             f"Abrechnung von {claim.person.display_name} für {dateformat.format(claim.month, 'F Y')} freigegeben.",
         )
-    return redirect(_next_or(request, reverse("billing_claim", args=[claim.pk])))
+    return redirect(_next_or(request, areas.keep_origin(request, reverse("billing_claim", args=[claim.pk]))))
 
 
 @login_required
@@ -367,7 +394,7 @@ def claim_return(request: HttpRequest, pk: int) -> HttpResponse:
             request,
             f"Abrechnung von {claim.person.display_name} für {dateformat.format(claim.month, 'F Y')} zurückgegeben.",
         )
-    return redirect("billing_claim", claim.pk)
+    return redirect(areas.keep_origin(request, reverse("billing_claim", args=[claim.pk])))
 
 
 # Downloads

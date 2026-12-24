@@ -2,7 +2,7 @@
 <p>Übungsleiter rechnen ihre bestätigten Stunden je Monat und Veranstalter ab. Die Leiter des Veranstalters prüfen und geben frei. Ausgezahlt wird außerhalb des Portals. Veranstalter ist eine Abteilung oder der Verein.</p>
 
 <h2 id="meine-abrechnung">Meine Abrechnung</h2>
-<p><strong>Meine Abrechnung</strong> im Menü zeigt deine Monate und die der Personen, die du vertrittst.</p>
+<p><strong>Abrechnung</strong> im Menü (Bereich <strong>Ich</strong>) öffnet die Seite <strong>Meine Abrechnung</strong>. Sie zeigt deine Monate und die der Personen, die du vertrittst.</p>
 {% screenshot 'meine-abrechnung' 'Die Seite „Meine Abrechnung“ mit offenen Bestätigungen und den Monaten.' %}
 
 <h3 id="bestaetigen">Noch bestätigen</h3>
@@ -22,7 +22,7 @@
 <p>Beim Einreichen hält das Portal Termine, Stunden, Sätze und Beträge fest. Spätere Änderungen wirken nicht mehr darauf.</p>
 <p>Ist die Abrechnung eingereicht oder freigegeben, ist der ganze Monat bei diesem Veranstalter gesperrt. Du kannst dann nichts ändern und nicht nachtragen. Das geht erst, wenn die Leitung die Abrechnung zurückgibt.</p>
 
-<p>Fehlt eine Erklärung oder ein Nachweis oder ist etwas abgelaufen, steht beim offenen Monat „Hinweis: Es fehlt noch: …“. Du kannst trotzdem einreichen. Erledige das unter <strong>Meine Nachweise</strong>, siehe <a href="{% url 'help_chapter' 'nachweise' %}">Erklärungen und Nachweise</a>.</p>
+<p>Fehlt eine Erklärung oder ein Nachweis oder ist etwas abgelaufen, steht beim offenen Monat „Hinweis: Es fehlt noch: …“. Du kannst trotzdem einreichen. Erledige das unter <strong>Nachweise</strong> im Menü, siehe <a href="{% url 'help_chapter' 'nachweise' %}">Erklärungen und Nachweise</a>.</p>
 
 <h3 id="frist">Frist und verspätet</h3>
 <p>Hat der Verein eine Frist eingestellt, steht sie beim Monat unter <strong>Frist</strong>. Danach kannst du weiter einreichen. Die Abrechnung ist dann <strong>verspätet</strong> und bleibt es, auch nach einem Zurückgeben. Wer freigibt, entscheidet über die Ausnahme.</p>
@@ -38,7 +38,7 @@
 <p>Hat der Verein einen Freibetrag eingestellt, steht oben <strong>Bisher abgerechnet … € von … €</strong>. Gezählt werden deine eingereichten und freigegebenen Abrechnungen im Kalenderjahr, über alle Veranstalter. Das Portal zeigt den Betrag nur an und sperrt nichts.</p>
 
 <h2 id="saetze">Stundensätze</h2>
-<p><strong>Stundensätze</strong> im Menü pflegen Abteilungsleiter für ihre Abteilung und Vereinsleiter für alle Veranstalter. Administratoren pflegen keine Sätze.</p>
+<p>Stundensätze pflegen Abteilungsleiter für ihre Abteilung und Vereinsleiter für alle Veranstalter. Administratoren pflegen keine Sätze. Du findest sie im Bereich der Abteilung bzw. <strong>Verein</strong> unter <strong>Abrechnungen</strong> → „Weitere Aktionen“ → <strong>Stundensätze</strong>. Im Verein wählst du den Veranstalter mit dem Filter <strong>Abteilung</strong>.</p>
 {% screenshot 'stundensaetze' 'Die Seite „Stundensätze“ mit Sätzen je Übungsleiter und Funktion.' %}
 <ul>
   <li>Ein Satz gilt je Person, Funktion und <strong>Gültig ab</strong>. Am Termintag zählt der jüngste Satz, der dann schon gilt.</li>
@@ -49,7 +49,7 @@
 <p><strong>Funktion nur mit Satz:</strong> Eine abrechnungsrelevante Funktion übernimmt nur, wer am Termintag einen Satz dafür hat. Ohne Satz bietet der Termin sie dir nicht an. Einteilen, Übertragen und Vertreten lehnt das Portal dann ab. Bestehende Einteilungen bleiben.</p>
 
 <h2 id="pruefen">Abrechnungen prüfen</h2>
-<p><strong>Abrechnungen</strong> im Menü sehen Abteilungsleiter für ihre Abteilung und Vereinsleiter für alle Veranstalter. Die Liste zeigt je Monat, wie viele Abrechnungen eingereicht, freigegeben, zurückgegeben und offen sind. Offen heißt: Stunden sind bestätigt, aber nicht eingereicht. Ein Tipp auf den Monat öffnet die <strong>Prüfansicht</strong>.</p>
+<p><strong>Abrechnungen</strong> im Menü sehen Abteilungsleiter im Bereich ihrer Abteilung und Vereinsleiter im Bereich <strong>Verein</strong>. Dort stehen alle Veranstalter; jede Zeile trägt <strong>Verein</strong> oder den Namen der Abteilung, und der Filter <strong>Abteilung</strong> grenzt ein. Die Liste zeigt je Monat, wie viele Abrechnungen eingereicht, freigegeben, zurückgegeben und offen sind. Offen heißt: Stunden sind bestätigt, aber nicht eingereicht. Ein Tipp auf den Monat öffnet die <strong>Prüfansicht</strong>.</p>
 {% screenshot 'abrechnung-pruefen' 'Die Prüfansicht eines Monats mit Abrechnungen und Einsätzen nach Termin.' %}
 <p>Oben stehen die Abrechnungen, darunter die <strong>Einsätze nach Termin</strong>. Schau dir vor der Freigabe die Markierungen an:</p>
 <ul>
@@ -64,14 +64,14 @@
 <p>Tippe in der Prüfansicht oder in der Abrechnung auf <strong>Freigeben</strong>. Bei Terminen des Vereins geben nur Vereinsleiter frei. Administratoren geben nie frei.</p>
 {% screenshot 'abrechnung-detail' 'Eine Abrechnung mit Angaben, Übersicht und Einsätzen.' %}
 <p><strong>Eigene Freigabe:</strong> Deine Abrechnung und die einer Person, die du vertrittst, gibst du nur frei, wenn an deiner Rolle Abteilungsleiter dieser Abteilung die Einstellung <strong>Darf eigene Abrechnungen und Nachweise freigeben</strong> an ist. Die Abrechnung trägt dann den Vermerk <strong>eigene Freigabe</strong>, auch in PDF und CSV.</p>
-<p><strong>Niemand kann freigeben:</strong> Dann steht in der Abrechnung „Für diese Abrechnung gibt es niemanden, der freigeben darf.“ und unter <strong>Verein</strong> eine Warnung. Es braucht einen Vereinsleiter, einen weiteren Abteilungsleiter oder diese Einstellung. Bei Abrechnungen des Vereins braucht es einen weiteren Vereinsleiter.</p>
+<p><strong>Niemand kann freigeben:</strong> Dann steht in der Abrechnung „Für diese Abrechnung gibt es niemanden, der freigeben darf.“ und im Bereich <strong>Verein</strong> unter <strong>Einstellungen</strong> eine Warnung. Es braucht einen Vereinsleiter, einen weiteren Abteilungsleiter oder diese Einstellung. Bei Abrechnungen des Vereins braucht es einen weiteren Vereinsleiter.</p>
 
 <h3 id="zurueckgeben">Zurückgeben</h3>
 <p><strong>Zurückgeben</strong> verlangt eine <strong>Rückmeldung</strong>. Sie steht bei der Person unter „Meine Abrechnung“. Der Monat ist danach wieder offen. In der Abrechnung findest du <strong>Zurückgeben</strong> unter „Weitere Aktionen“.</p>
 <p><strong>Korrektur nach der Freigabe:</strong> Auch eine freigegebene Abrechnung kannst du zurückgeben. Das Portal fragt nach, weil das PDF schon weitergegeben sein kann. Nach erneuter Freigabe steht dort „Korrigierte Abrechnung – ersetzt die Freigabe vom …“.</p>
 
 <h3 id="csv">CSV</h3>
-<p><strong>CSV</strong> lädt alle freigegebenen Abrechnungen eines Monats beim Veranstalter herunter, eine Zeile je Abrechnung. Du findest es in der Monatsliste und in der Prüfansicht unter „Weitere Aktionen“. Vereinsleiter haben dort auch <strong>CSV aller Veranstalter</strong>. Die Datei enthält personenbezogene Daten. Gib sie nur weiter, wenn es nötig ist, und lösche sie danach.</p>
+<p><strong>CSV</strong> lädt alle freigegebenen Abrechnungen eines Monats beim Veranstalter herunter, eine Zeile je Abrechnung. Du findest es in der Monatsliste in der Zeile des Monats und in der Prüfansicht unter „Weitere Aktionen“. Vereinsleiter haben in der Prüfansicht auch <strong>CSV aller Veranstalter</strong>. Die Datei enthält personenbezogene Daten. Gib sie nur weiter, wenn es nötig ist, und lösche sie danach.</p>
 
 <h2 id="loeschen">Löschen und Belege</h2>
 <p>Abrechnungen und Stundensätze werden mit der Person gelöscht. Die Kasse bewahrt <strong>PDF</strong> und <strong>CSV</strong> selbst auf und exportiert einen Monat bis zum Ende des Monats nach der Freigabe. So lange wartet die Löschung, ebenso bei einer eingereichten Abrechnung. Mehr unter <a href="{% url 'help_chapter' 'datenschutz' %}#abrechnung">Datenschutz</a>.</p>

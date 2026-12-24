@@ -660,33 +660,45 @@ class OrganizerMonth:
 
 def organizer_months(department: Department | None) -> list[OrganizerMonth]:
     """Monate des Veranstalters, neueste zuerst. Zwei Abfragen."""
-    rows: dict[date, OrganizerMonth] = {}
-    claimed: set[tuple[int, date]] = set()
+    return [row for _, row in organizers_months([department])]
+
+
+def organizers_months(departments: Sequence[Department | None]) -> list[tuple[Department | None, OrganizerMonth]]:
+    """Monate mehrerer Veranstalter (``None`` für den Verein), neueste zuerst, im selben Monat in der Reihenfolge von
+    ``departments``; für die Liste des Vereins mit allen Abteilungen. Zwei Abfragen, unabhängig von der Zahl."""
+    order = {(item.pk if item else None): index for index, item in enumerate(departments)}
+    by_id = {(item.pk if item else None): item for item in departments}
+    ids = [key for key in order if key is not None]
+    claims = Claim.objects.filter(department__in=ids)
+    participations = Participation.objects.filter(occurrence__event__department__in=ids)
+    if None in order:
+        claims = Claim.objects.filter(Q(department__in=ids) | Q(department__isnull=True))
+        participations = Participation.objects.filter(
+            Q(occurrence__event__department__in=ids) | Q(occurrence__event__department__isnull=True)
+        )
+    rows: dict[tuple[int | None, date], OrganizerMonth] = {}
+    claimed: set[tuple[int | None, int, date]] = set()
     counters = {
         ClaimStatus.SUBMITTED: "submitted",
         ClaimStatus.APPROVED: "approved",
         ClaimStatus.RETURNED: "returned",
     }
-    for person_id, month, status in Claim.objects.filter(department=department).values_list(
-        "person_id", "month", "status"
-    ):
-        entry = rows.setdefault(month, OrganizerMonth(month=month))
+    for department_id, person_id, month, status in claims.values_list("department_id", "person_id", "month", "status"):
+        entry = rows.setdefault((department_id, month), OrganizerMonth(month=month))
         setattr(entry, counters[ClaimStatus(status)], getattr(entry, counters[ClaimStatus(status)]) + 1)
-        claimed.add((person_id, month))
-    pending: dict[date, set[int]] = {}
-    confirmed = Participation.objects.filter(
-        occurrence__event__department=department,
-        function__is_billable=True,
-        status=REGISTERED,
-        confirmed_at__isnull=False,
-    ).values_list("person_id", "occurrence__starts_at")
-    for person_id, starts_at in confirmed:
+        claimed.add((department_id, person_id, month))
+    pending: dict[tuple[int | None, date], set[int]] = {}
+    confirmed = participations.filter(
+        function__is_billable=True, status=REGISTERED, confirmed_at__isnull=False
+    ).values_list("occurrence__event__department_id", "person_id", "occurrence__starts_at")
+    for department_id, person_id, starts_at in confirmed:
         month = timezone.localdate(starts_at).replace(day=1)
-        if (person_id, month) not in claimed:
-            pending.setdefault(month, set()).add(person_id)
-    for month, persons in pending.items():
-        rows.setdefault(month, OrganizerMonth(month=month)).open = len(persons)
-    return sorted(rows.values(), key=lambda row: row.month, reverse=True)
+        if (department_id, person_id, month) not in claimed:
+            pending.setdefault((department_id, month), set()).add(person_id)
+    for key, persons in pending.items():
+        rows.setdefault(key, OrganizerMonth(month=key[1])).open = len(persons)
+    ordered = sorted(rows.items(), key=lambda item: (-item[0][1].toordinal(), order[item[0][0]]))
+    return [(by_id[department_id], row) for (department_id, _), row in ordered]
 
 
 # Sperre

@@ -1,0 +1,3 @@
+{% comment %}Symbol eines Bereichs (area: core.areas.Area): das Piktogramm der Abteilung, wenn sie eines hat und Abteilungen ihr
+Erscheinungsbild selbst wählen dürfen, sonst das Bootstrap Icon.{% endcomment %}
+{% if area.department.pictogram_id and club.allow_department_branding %}<span class="pikto pikto-xs pikto-{{ area.department.pictogram_id }}" aria-hidden="true"></span>{% else %}<i class="bi {{ area.icon }}" aria-hidden="true"></i>{% endif %}

@@ -34,7 +34,8 @@ def test_catalog_pages_rights(client_for, users, turnen, athletics, kind):
         own = url(kind, suffix, turnen.pk, *args)
         assert client_for("turnen_head").get(own).status_code == 403
         assert client_for("turnen_admin").get(own).status_code == 200
-        assert client_for("club_admin").get(own).status_code == 200
+        # ohne Amt in Turnen: über den Verein mit Filter
+        assert client_for("club_admin").get(own, follow=True).status_code == 200
         assert client_for("trainer").get(own).status_code == 404
     head = client_for("turnen_head")
     assert head.get(url(kind, "", athletics.pk)).status_code == 404
@@ -148,17 +149,19 @@ def test_sort_within_organizer(client_for, turnen, athletics, kind):
 
 
 def test_event_list(client_for, turnen, athletics):
-    page = client_for("turnen_admin").get(reverse("event_list")).content.decode()
+    page = client_for("turnen_admin").get(reverse("event_list", args=[turnen.pk])).content.decode()
     assert url("type", "", turnen.pk) in page and url("function", "", turnen.pk) in page
     assert url("type", "", athletics.pk) not in page and url("type", "", "verein") not in page
-    head = client_for("turnen_head").get(reverse("event_list")).content.decode()
+    head = client_for("turnen_head").get(reverse("event_list", args=[turnen.pk])).content.decode()
     assert url("type", "", turnen.pk) not in head and "Turnen" in head
-    assert client_for("trainer").get(reverse("event_list")).status_code == 403
+    assert client_for("trainer").get(reverse("event_list", args=[turnen.pk])).status_code == 403
+    assert client_for("trainer").get(reverse("event_list_start")).status_code == 403
 
 
-def test_menu_entry(client_for):
-    link = f'href="{reverse("event_list")}"'
-    assert link in client_for("turnen_head").get(reverse("home")).content.decode()
+def test_menu_entry(client_for, turnen):
+    link = f'href="{reverse("event_list", args=[turnen.pk])}'
+    area = reverse("people:list", args=[turnen.pk])
+    assert link in client_for("turnen_head").get(area).content.decode()
     assert link not in client_for("trainer").get(reverse("home")).content.decode()
 
 

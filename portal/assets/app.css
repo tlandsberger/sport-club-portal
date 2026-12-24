@@ -106,6 +106,7 @@
     mask-position: center;
     mask-size: contain;
   }
+  .pikto-xs { --pikto-size: 1.5rem; }
   .pikto-lg { --pikto-size: 4.5rem; }
   .pikto-sm { --pikto-size: 2.25rem; }
 }

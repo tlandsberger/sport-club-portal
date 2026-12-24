@@ -1,0 +1,19 @@
+{% comment %}
+Umschalter zwischen den Bereichen (Ich, Abteilungen, Verein); nur Namen mit Symbol, kein Sammelbegriff. Nur, wenn es
+mehr als einen gibt (area_switcher). Als <details> ohne Skript mit Tastatur bedienbar. Parameter: class (Klassen des
+Rahmens), button (Klassen des Knopfs). Farben wie Seitenleiste und Kopfzeile (neutral): DaisyUIs Knopf nimmt für
+Überfahren und Fokus die Fläche base-200, hier deshalb die Neutralfarbe (die Schrift bleibt neutral-content).
+{% endcomment %}
+<details class="dropdown {{ class }}" data-area-switcher>
+  <summary class="btn {{ button }} hover:border-neutral-content/70 [--color-base-200:var(--color-neutral)]">
+    {% include "partials/area_icon.html" with area=current_area %}
+    <span class="min-w-0 truncate">{{ current_area.label }}</span>
+    <span class="sr-only">, wechseln</span>
+    <i class="bi bi-chevron-down text-xs" aria-hidden="true"></i>
+  </summary>
+  <ul class="menu dropdown-content z-20 mt-1 w-64 rounded-box border border-neutral-content/15 bg-neutral text-base text-neutral-content shadow-lg [--menu-active-bg:var(--color-primary)] [--menu-active-fg:var(--color-primary-content)]">
+    {% for choice in area_switcher %}
+    <li><a href="{{ choice.url }}"{% if choice.current %} class="menu-active" aria-current="true"{% endif %}>{% include "partials/area_icon.html" with area=choice.area %} {{ choice.area.label }}</a></li>
+    {% endfor %}
+  </ul>
+</details>

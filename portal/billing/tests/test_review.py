@@ -9,7 +9,6 @@ from django.urls import reverse
 
 from portal.billing import review, services
 from portal.billing.models import ClaimStatus
-from portal.core.navigation import groups
 from portal.events.tests.factories import client_of, event_of, member, trainer
 
 from .conftest import add, billable, head_of, held, last_month, make_trainer, worked
@@ -119,9 +118,9 @@ def test_review_page_rights_and_links(turnen, athletics, users, client_for):
     assert "Turnstunde" in page and reverse("billing_claim", args=[claim.pk]) in page
     assert reverse("billing_claim_approve", args=[claim.pk]) in page
     assert reverse("billing_claim_return", args=[claim.pk]) in page
-    assert client_for("club_head").get(url).status_code == 200
+    assert client_for("club_head").get(url, follow=True).status_code == 200
     for name in ("club_admin", "turnen_admin", "trainer", "athletics_member"):
-        assert client_for(name).get(url).status_code == 404, name
+        assert client_for(name).get(url, follow=True).status_code == 404, name
     assert client_of(head_of(athletics, first="Lena")).get(url).status_code == 404
     assert client_for("turnen_head").get(reverse("billing_review", args=[turnen.pk, "kaputt"])).status_code == 404
     # Freigeben aus der Prüfansicht führt dorthin zurück.
@@ -166,21 +165,20 @@ def test_claims_page_counts_and_navigation(turnen, athletics, users, client_for)
     assert review_url(turnen, month) in response.text
     assert client_for("club_head").get(reverse("billing_claims", args=["verein"])).status_code == 200
     for name in ("club_admin", "turnen_admin", "trainer"):
-        assert client_for(name).get(url).status_code == 404, name
+        assert client_for(name).get(url, follow=True).status_code == 404, name
 
     # Menüpunkt „Abrechnungen“ nur für Leiter, führt zum ersten Veranstalter
     start = reverse("billing_claims_start")
     assert client_for("turnen_head").get(start).url == url
     assert client_for("club_head").get(start).url == reverse("billing_claims", args=["verein"])
     assert client_for("club_admin").get(start).status_code == 404
-    page = client_for("turnen_head").get(reverse("home")).text
-    assert start in page and "bi-clipboard-check" in page
-    assert start not in client_for("club_admin").get(reverse("home")).text
-    labels = [item.label for group in groups({"can_review_claims": True}) for item in group.items]
-    assert "Abrechnungen" in labels
+    page = client_for("turnen_head").get(url).text
+    assert f'href="{url}" class="menu-active" aria-current="page"><i class="bi bi-clipboard-check"' in page
+    club_menu = client_for("club_admin").get(reverse("club_settings")).text
+    assert reverse("billing_claims", args=["verein"]) not in club_menu
 
     # Deaktivierte Abteilung: Vereinsleiter sieht die Abrechnungen weiter, der Abteilungsleiter nicht mehr.
     turnen.is_active = False
     turnen.save()
-    assert client_for("club_head").get(url).status_code == 200
+    assert client_for("club_head").get(url, follow=True).status_code == 200
     assert client_for("turnen_head").get(url).status_code == 404

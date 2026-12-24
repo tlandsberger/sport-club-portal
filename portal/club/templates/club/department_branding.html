@@ -1,13 +1,13 @@
 {% extends "layouts/page.html" %}
-{% load help static %}
-{% block title %}Erscheinungsbild {{ department }}{% endblock %}
+{% load help navigation static %}
+{% block title %}Erscheinungsbild{% organizer_suffix department %}{% endblock %}
 {% block brand_department %}{{ department.pk }}{% endblock %}
 {% block back_url %}{% url 'club_departments' %}{% endblock %}
 {% block back_label %}Abteilungen{% endblock %}
-{% block heading %}Erscheinungsbild – {{ department }}{% endblock %}
+{% block heading %}Erscheinungsbild{% organizer_suffix department %}{% endblock %}
 {% block heading_extra %}{% help_link "abteilungen" %}{% endblock %}
 {% block primary %}<button type="submit" form="erscheinungsbild" class="btn btn-primary"><i class="bi bi-check-lg" aria-hidden="true"></i> Speichern</button>{% endblock %}
-{% block more %}{% if can_configure %}<li><a href="{% url 'people:department_fields' department.pk %}"><i class="bi bi-ui-checks" aria-hidden="true"></i> Eigene Felder</a></li>{% endif %}{% endblock %}
+{% block more %}{% if can_configure %}<li><a href="{% url 'people:department_fields' department.pk %}{{ area_origin }}"><i class="bi bi-ui-checks" aria-hidden="true"></i> Eigene Felder</a></li>{% endif %}{% endblock %}
 {% block intro %}Gilt auf allem, was zur Abteilung gehört: Seiten ihrer Termine, Mails und Verwaltungsseiten. Was du nicht einstellst, übernimmt die Abteilung vom Verein.{% endblock %}
 {% block page %}
 {% if not enabled %}<div role="alert" class="alert alert-soft alert-success mb-4"><i class="bi bi-info-circle" aria-hidden="true"></i><span>Der Verein hat das eigene Erscheinungsbild der Abteilungen ausgeschaltet. Deine Einstellungen bleiben gespeichert, wirken aber erst, wenn der Vereinsadministrator es wieder einschaltet.</span></div>{% endif %}

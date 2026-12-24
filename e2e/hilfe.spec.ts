@@ -12,6 +12,7 @@ import {
   loginWithPassword,
   personPath,
   uploadPersonsCsv,
+  waitForAnimations,
 } from "./helpers";
 
 /**
@@ -152,16 +153,19 @@ test("Screenshots für die Hilfe", async ({ browser }) => {
   await shoot(browser, head, "nachweise-uebersicht", async (page) => {
     await page.goto("/nachweise/uebersicht/");
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Übersicht Nachweise");
-    await page.getByText(/^Personen \(\d+\)/).first().click();
+    const persons = page.locator("details.collapse").first();
+    await persons.locator("summary").click();
+    await expect(persons).toHaveAttribute("open", "");
+    await expect(persons.locator(".list-row").first()).toBeVisible();
     // Das Aufklappen ist animiert: erst danach steht die Liste im Bild
-    await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
+    await waitForAnimations(page);
   });
   // Vereinsvorlage der Demo-Daten.
   const consentCard = (page: Page) => page.getByRole("region", { name: "Fotos und Veröffentlichung", exact: true });
   const openConsentOverview = async (page: Page) => {
     await page.goto("/nachweise/uebersicht/verein/");
     await consentCard(page).locator("summary").first().click();
-    await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
+    await waitForAnimations(page);
   };
   // Zugeklappt: Zahlen und "Personen (N)" genügen, die Liste enthielte auch die Personen der anderen Specs.
   await shoot(
@@ -220,6 +224,24 @@ test("Screenshots für die Hilfe", async ({ browser }) => {
   await shoot(browser, ADMIN_STATE, "ferien", async (page) => {
     await page.goto("/veranstalter/verein/ferien-und-feiertage/");
     await expect(page.getByRole("heading", { level: 1 })).toContainText("Ferien und Feiertage");
+  });
+
+  // Bereiche: geöffneter Umschalter, Verein mit Filter „Abteilung“, Abteilung mit ihren Abrechnungen.
+  await shoot(browser, head, "bereiche-umschalter", async (page) => {
+    await page.goto("/");
+    // Seitenleiste und Kopfzeile haben je einen Umschalter, sichtbar ist der zur Breite passende
+    await page.locator("details[data-area-switcher] > summary:visible").click();
+    await expect(page.locator("details[data-area-switcher][open] .dropdown-content")).toBeVisible();
+    await waitForAnimations(page);
+  });
+  await shoot(browser, ADMIN_STATE, "verein-personen-filter", async (page) => {
+    await page.goto(`/personen/bereich/verein/?abteilung=${athletics}`);
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Personen");
+    await expect(page.getByLabel("Abteilung", { exact: true })).toHaveValue(String(athletics));
+  });
+  await shoot(browser, head, "abteilung-abrechnungen", async (page) => {
+    await page.goto(`/abrechnungen/${athletics}/`);
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Abrechnungen");
   });
 
   await shoot(browser, ADMIN_STATE, "personen-liste", async (page) => {

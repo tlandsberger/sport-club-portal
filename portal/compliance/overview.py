@@ -4,6 +4,7 @@ sehen nur."""
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from functools import partial
@@ -48,19 +49,41 @@ class Row:
     retired: list[Line] = field(default_factory=list)
 
 
-def rows(user: Any, department: Department | None, today: date | None = None) -> list[Row]:
+def rows(
+    user: Any,
+    department: Department | None,
+    today: date | None = None,
+    *,
+    organizers: Sequence[Department | None] | None = None,
+) -> list[Row]:
     """Aktive Vorlagen des Veranstalters nach Art und Namen, Einwilligungen zuletzt; bei Abteilungen danach die
     Vereinsvorlagen, begrenzt auf die Personen der Abteilung (mehr geht sie nichts an): bei Erklärungen und Nachweisen
     auf deren Übungsleiter, bei Einwilligungen auf Übungsleiter, Mitglieder und Gäste. Geltende Einwilligungen, die
     nicht mehr abgefragt werden, stehen je Vorlage gesondert (``Row.retired``), sonst hätte die Leitung keinen Weg zum
-    Widerruf; inaktive Vorlagen erscheinen nur mit solchen. Feste Zahl Abfragen."""
+    Widerruf; inaktive Vorlagen erscheinen nur mit solchen. Feste Zahl Abfragen.
+
+    ``organizers`` (nur mit ``department=None``, Verein mit allen Abteilungen): die Vorlagen dieser Veranstalter
+    (``None`` für den Verein) ohne Begrenzung, in ihrer Reihenfolge."""
     today = today or timezone.localdate()
-    wanted = Q(department=department)
-    if department is not None:
-        wanted |= Q(department__isnull=True)
+    if organizers is not None:
+        order = {(item.pk if item else None): index for index, item in enumerate(organizers)}
+        wanted = Q(department__in=[key for key in order if key is not None])
+        if None in order:
+            wanted |= Q(department__isnull=True)
+    else:
+        order = {}
+        wanted = Q(department=department)
+        if department is not None:
+            wanted |= Q(department__isnull=True)
     templates = sorted(
-        Template.objects.filter(wanted, Q(is_active=True) | Q(kind=Kind.CONSENT)).order_by("kind", "name", "pk"),
-        key=lambda t: (department is not None and t.department_id is None, t.kind == Kind.CONSENT),
+        Template.objects.filter(wanted, Q(is_active=True) | Q(kind=Kind.CONSENT))
+        .select_related("department")
+        .order_by("kind", "name", "pk"),
+        key=lambda t: (
+            order.get(t.department_id, 0),
+            department is not None and t.department_id is None,
+            t.kind == Kind.CONSENT,
+        ),
     )
     found = {template.pk: Row(template) for template in templates}
     entries = status.for_templates(templates, today) if templates else []

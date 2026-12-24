@@ -2,13 +2,13 @@
 {% load events %}
 {% block title %}{{ template.name }} – {{ person.display_name }}{% endblock %}
 {% block width %}narrow{% endblock %}
-{% block back_url %}{% if reviewer %}{% url 'compliance_review' %}{% else %}{% url 'compliance_my_records' %}{% endif %}{% endblock %}
+{% block back_url %}{% if reviewer %}{{ review_url }}{% else %}{% url 'compliance_my_records' %}{% endif %}{% endblock %}
 {% block back_label %}{% if reviewer %}Nachweise prüfen{% else %}Meine Nachweise{% endif %}{% endblock %}
 {% block heading %}{{ template.name }}{% endblock %}
 {% block heading_extra %}<span class="badge {% if proof.status == 'rejected' %}badge-soft badge-error{% else %}badge-ghost{% endif %}">{{ proof.get_status_display }}</span>{% endblock %}
 {% block intro %}Nachweis von {{ person.display_name }} · {{ template.department|organizer_name }} · Version {{ proof.version.number }}{% endblock %}
 {% block primary %}{% if can_act %}<button type="submit" form="accept-form" class="btn btn-primary"><i class="bi bi-check-lg" aria-hidden="true"></i> {% if police %}Bestätigen{% else %}Annehmen{% endif %}</button>{% endif %}{% endblock %}
-{% block more_forms %}{% if can_act and not police %}<form id="accept-form" method="post" action="{% url 'compliance_proof_accept' proof.pk %}" hidden>{% csrf_token %}</form>{% endif %}{% endblock %}
+{% block more_forms %}{% if can_act and not police %}<form id="accept-form" method="post" action="{% url 'compliance_proof_accept' proof.pk %}{{ area_origin }}" hidden>{% csrf_token %}</form>{% endif %}{% endblock %}
 {% block page %}
 <div class="flex flex-col gap-6">
   <section class="card bg-base-100 shadow-sm" aria-labelledby="h-angaben"><div class="card-body">
@@ -36,7 +36,7 @@
   <section class="card bg-base-100 shadow-sm" aria-labelledby="h-annehmen"><div class="card-body">
     <h2 class="card-title" id="h-annehmen">Bestätigen</h2>
     <p class="text-sm text-base-content/70">Gespeichert wird nur der Vermerk, nie eine Datei.</p>
-    <form id="accept-form" method="post" action="{% url 'compliance_proof_accept' proof.pk %}" class="flex flex-col gap-4" novalidate>{% csrf_token %}
+    <form id="accept-form" method="post" action="{% url 'compliance_proof_accept' proof.pk %}{{ area_origin }}" class="flex flex-col gap-4" novalidate>{% csrf_token %}
       {{ accept_form }}
     </form>
   </div></section>
@@ -44,7 +44,7 @@
   {% if can_decline %}
   <section class="card bg-base-100 shadow-sm" aria-labelledby="h-ablehnen"><div class="card-body">
     <h2 class="card-title" id="h-ablehnen">{% if police %}Nicht bestätigen{% else %}Ablehnen{% endif %}</h2>
-    <form method="post" action="{% url 'compliance_proof_reject' proof.pk %}" class="flex flex-col gap-4" novalidate>{% csrf_token %}
+    <form method="post" action="{% url 'compliance_proof_reject' proof.pk %}{{ area_origin }}" class="flex flex-col gap-4" novalidate>{% csrf_token %}
       {% if police %}<p class="text-sm text-base-content/70">Die Meldung wird gelöscht, ein Grund wird nicht gespeichert. {{ person.display_name }} wird gebeten, die Leitung anzusprechen.</p>{% else %}{{ reject_form }}{% endif %}
       <div><button type="submit" class="btn">{% if police %}Nicht bestätigen{% else %}Ablehnen{% endif %}</button></div>
     </form>

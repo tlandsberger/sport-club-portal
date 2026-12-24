@@ -1,0 +1,7 @@
+{% comment %}Filter „Abteilung“ im Verein (``areas.department_filter``); ohne Auswahl nichts.{% endcomment %}
+{% if department_filter.choices %}
+<form method="get" action="{{ request.path }}" class="flex flex-wrap items-end gap-3" aria-label="Nach Abteilung filtern">
+  {% include "partials/department_filter_field.html" %}
+  <button class="btn mb-1" type="submit">Anzeigen</button>
+</form>
+{% endif %}

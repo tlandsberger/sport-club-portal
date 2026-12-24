@@ -10,6 +10,7 @@ Ansichten nutzen das so: Objekt außerhalb von ``visible_persons`` → 404, sich
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from django.db.models import Q, QuerySet
@@ -99,6 +100,63 @@ def managed_departments(user: AnyUser) -> QuerySet[Department]:
         return active
     kinds = [RoleKind.DEPARTMENT_HEAD, RoleKind.DEPARTMENT_ADMIN]
     return active.filter(roles__person=person, roles__kind__in=kinds).distinct()
+
+
+@dataclass(frozen=True)
+class Offices:
+    """Ämter eines Benutzers, in einer Abfrage geladen: Vereinsleiter/-administrator und die eigenen Abteilungsleitungen
+    und -administrationen in aktiven Abteilungen. Die Prüfungen folgen denselben Regeln wie ``led_departments``,
+    ``administered_departments`` und ``managed_departments`` (``department=None`` steht für den Verein); für viele
+    Prüfungen derselben Anfrage, z. B. im Menü."""
+
+    club_head: bool = False
+    club_admin: bool = False
+    heads: frozenset[int] = frozenset()
+    admins: frozenset[int] = frozenset()
+    departments: tuple[Department, ...] = ()  # mit eigenem Amt, in der Sortierung des Vereins
+
+    @property
+    def club_manager(self) -> bool:
+        return self.club_head or self.club_admin
+
+    def leads(self, department: Department | None) -> bool:
+        """Leiter des Veranstalters (wie ``can_approve`` ohne eigene Sachen); Administratoren nie."""
+        if department is None or self.club_head:
+            return self.club_head
+        return department.pk in self.heads
+
+    def administers(self, department: Department | None) -> bool:
+        if department is None:
+            return self.club_admin
+        return department.is_active and (self.club_admin or department.pk in self.admins)
+
+    def manages(self, department: Department | None) -> bool:
+        if department is None:
+            return self.club_manager
+        return department.is_active and (self.club_manager or department.pk in self.heads | self.admins)
+
+
+def offices(user: AnyUser) -> Offices:
+    """``Offices`` des Benutzers; ohne Person keine Ämter."""
+    person = person_of(user)
+    if person is None:
+        return Offices()
+    department_kinds = [RoleKind.DEPARTMENT_HEAD, RoleKind.DEPARTMENT_ADMIN]
+    club_kinds = [RoleKind.CLUB_HEAD, RoleKind.CLUB_ADMIN]
+    roles = list(
+        RoleAssignment.objects.filter(
+            Q(kind__in=department_kinds, department__is_active=True) | Q(kind__in=club_kinds), person=person
+        ).select_related("department")
+    )
+    departments = {role.department.pk: role.department for role in roles if role.department is not None}
+    ids = [(role.kind, role.department.pk) for role in roles if role.department is not None]
+    return Offices(
+        club_head=any(role.kind == RoleKind.CLUB_HEAD for role in roles),
+        club_admin=any(role.kind == RoleKind.CLUB_ADMIN for role in roles),
+        heads=frozenset(pk for kind, pk in ids if kind == RoleKind.DEPARTMENT_HEAD),
+        admins=frozenset(pk for kind, pk in ids if kind == RoleKind.DEPARTMENT_ADMIN),
+        departments=tuple(sorted(departments.values(), key=lambda item: (item.position, item.name))),
+    )
 
 
 # Weitere Personen der Abteilung, die andere Apps beisteuern (z. B. Gäste ihrer Veranstaltungen); ``people`` kennt

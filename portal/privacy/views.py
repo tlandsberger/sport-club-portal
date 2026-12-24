@@ -18,6 +18,8 @@ from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
 
+from portal.core import areas
+from portal.core.areas import CLUB_SCOPE
 from portal.people import rights as people_rights
 from portal.people.models import Person, Representation
 
@@ -51,10 +53,10 @@ def person_delete(request: HttpRequest, pk: int) -> HttpResponse:
             except deletion.AlreadyDeleted:
                 # Eine gleichzeitige Anfrage hat die Person schon gelöscht
                 messages.info(request, f"{name} ist bereits gelöscht.")
-                return redirect("people:list")
+                return redirect("people:list", CLUB_SCOPE)
             else:
                 messages.success(request, f"{name} wurde gelöscht.")
-                return redirect("people:list")
+                return redirect("people:list", CLUB_SCOPE)
     context = {"person": person, "preview": deletion.preview(person), "blocked": blocked, "error": error}
     return render(request, "privacy/delete_confirm.html", context)
 
@@ -94,7 +96,8 @@ def export_page(request: HttpRequest, pk: int) -> HttpResponse:
     )
     if mine:
         back_url, back_label = f"{reverse('people:my_data')}?person={person.pk}", "Meine Daten"
-    else:
+    else:  # Auskunft für die Vereinsleitung: Seite des Vereins
+        areas.assign_area(request, None)
         back_url, back_label = reverse("people:detail", args=[person.pk]), person.display_name or "Person"
     context = {
         "person": person,

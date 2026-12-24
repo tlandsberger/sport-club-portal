@@ -1,0 +1,28 @@
+{% load help %}
+<p>Als Abteilungsleiter oder Abteilungsadministrator hast du für deine Abteilung einen eigenen <strong>Bereich</strong>. Er trägt ihren Namen. Alles dort gilt nur für diese Abteilung.</p>
+
+<h2 id="wechseln">Bereich wählen</h2>
+<p>Wähle deine Abteilung im Umschalter, am Computer oben in der Seitenleiste, am Handy oben in der Kopfzeile. Über dem Titel jeder Seite steht dann der Name der Abteilung. Mehr unter <a href="{% url 'help_chapter' 'erste-schritte' %}#bereiche">Bereiche und Umschalter</a>.</p>
+<p>Hast du Ämter in mehreren Abteilungen, hat jede ihren eigenen Bereich. Eine deaktivierte Abteilung hat keinen.</p>
+
+<h2 id="menue">Was im Menü steht</h2>
+<p>Du siehst nur die Punkte, für die du ein Recht hast.</p>
+<div class="overflow-x-auto">
+<table class="table table-sm">
+  <thead class="text-base-content/70"><tr><th scope="col">Menüpunkt</th><th scope="col">Wer</th><th scope="col">Dort findest du</th></tr></thead>
+  <tbody>
+    <tr><td><strong>Personen</strong></td><td>Leiter und Administratoren</td><td><a href="{% url 'help_chapter' 'personen' %}">Personen, Rollen, Vertreter, Einladungen</a></td></tr>
+    <tr><td><strong>Veranstaltungen</strong></td><td>Leiter und Administratoren</td><td><a href="{% url 'help_chapter' 'veranstaltungen' %}">Veranstaltungen, Termine, Ferien und Feiertage</a></td></tr>
+    <tr><td><strong>Abrechnungen</strong></td><td>Leiter</td><td><a href="{% url 'help_chapter' 'abrechnung' %}#pruefen">Prüfen und freigeben</a>; unter „Weitere Aktionen“ die <a href="{% url 'help_chapter' 'abrechnung' %}#saetze">Stundensätze</a></td></tr>
+    <tr><td><strong>Nachweise</strong></td><td>Leiter und Administratoren</td><td><a href="{% url 'help_chapter' 'nachweise' %}#uebersicht">Übersicht Nachweise</a>; unter „Weitere Aktionen“ <a href="{% url 'help_chapter' 'nachweise' %}#vorlagen">Vorlagen</a> und, für Leiter, <a href="{% url 'help_chapter' 'nachweise' %}#pruefen">Nachweise prüfen</a></td></tr>
+    <tr><td><strong>Einstellungen</strong></td><td>Abteilungsadministratoren</td><td><a href="{% url 'help_chapter' 'abteilungen' %}">Erscheinungsbild und eigene Felder</a></td></tr>
+  </tbody>
+</table>
+</div>
+{% screenshot 'abteilung-abrechnungen' 'Die Seite „Abrechnungen“ im Bereich einer Abteilung.' %}
+
+<h2 id="verein">Was nur der Verein macht</h2>
+<p>Personen anlegen und importieren, Stammdaten ändern, Mitgliedschaften pflegen, Auskunft und <strong>Person löschen</strong> gibt es nur im Bereich <strong>Verein</strong>. Abteilungen anlegen und umbenennen auch.</p>
+
+<h2 id="ohne-amt">Vereinsleitung ohne Amt in der Abteilung</h2>
+<p>Vereinsleiter und Vereinsadministratoren ohne Amt in einer Abteilung haben keinen Bereich für sie. Sie bearbeiten sie im Bereich <strong>Verein</strong> mit dem Filter <strong>Abteilung</strong>. Öffnen sie einen Link in den Bereich der Abteilung, zum Beispiel aus einer Mail, landen sie auf derselben Seite im Verein, mit gesetztem Filter. Mehr unter <a href="{% url 'help_chapter' 'fuer-den-verein' %}">Für den Verein</a>.</p>

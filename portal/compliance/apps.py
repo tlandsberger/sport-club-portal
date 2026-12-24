@@ -10,14 +10,29 @@ class ComplianceConfig(AppConfig):
         from django.db.models.signals import post_delete
 
         from portal.billing import services as billing
-        from portal.core import scheduler
+        from portal.core import areas, scheduler
         from portal.events import guests, trainers
         from portal.events import services as event_services
         from portal.people import demo as demo_data
         from portal.people import services as people
 
-        from . import audience, catalog, consents, declarations, demo, hints, notices, proofs, retention, status, views
+        from . import (
+            audience,
+            catalog,
+            consents,
+            declarations,
+            demo,
+            hints,
+            menu,
+            notices,
+            proofs,
+            retention,
+            status,
+            views,
+        )
         from .models import Kind, Proof
+
+        areas.register_menu(menu.area_items)
 
         catalog.register_usage(declarations.answered_versions)
         catalog.register_usage(proofs.answered_versions)

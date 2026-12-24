@@ -2,7 +2,7 @@
 {% load help %}
 {% block title %}Anhang hochladen – {{ event.title }}{% endblock %}
 {% block width %}narrow{% endblock %}
-{% block back_url %}{% url 'event_detail' event.pk %}{% endblock %}
+{% block back_url %}{% url 'event_detail' event.pk %}{{ area_origin }}{% endblock %}
 {% block back_label %}{{ event.title }}{% endblock %}
 {% block heading %}Anhang hochladen{% endblock %}
 {% block heading_extra %}{% help_link "veranstaltungen" %}{% endblock %}
@@ -16,7 +16,7 @@
     {{ form.public.as_field_group }}
     <div class="flex flex-wrap gap-2">
       <button type="submit" class="btn btn-primary">Hochladen</button>
-      <a class="btn" href="{% url 'event_detail' event.pk %}">Abbrechen</a>
+      <a class="btn" href="{% url 'event_detail' event.pk %}{{ area_origin }}">Abbrechen</a>
     </div>
   </form>
 </div></div>

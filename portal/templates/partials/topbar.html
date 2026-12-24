@@ -6,8 +6,9 @@
     <i class="bi bi-list text-2xl" aria-hidden="true"></i>
   </label>
   {% endif %}
-  <a class="flex items-center gap-2 px-2 text-lg font-bold" href="{% url 'home' %}">
+  <a class="flex min-w-0 items-center gap-2 px-2 text-lg font-bold" href="{% url 'home' %}">
     {% include "partials/brand_logo.html" with brand=club_brand surface="neutral" img_class="h-8 w-auto max-w-20" %}
-    <span>{{ club_brand.name }}</span>
+    <span class="min-w-0 truncate">{{ club_brand.name }}</span>
   </a>
+  {% if user.is_authenticated and area_switcher %}{% include "partials/area_switcher.html" with class="dropdown-end ml-auto shrink-0" button="btn-ghost btn-sm max-w-40 flex-nowrap border-neutral-content/30" %}{% endif %}
 </header>

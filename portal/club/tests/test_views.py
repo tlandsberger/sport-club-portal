@@ -356,10 +356,11 @@ def test_pictogram_upload_rejects_svg(client_for):
 # Navigation
 
 
-def test_navigation_entries(client_for):
-    assert 'href="/verein/"' in client_for("club_head").get("/").text
-    admin_text = client_for("turnen_admin").get("/").text
-    assert 'href="/verein/"' not in admin_text and 'href="/verein/abteilungen/"' in admin_text
+def test_navigation_entries(client_for, turnen):
+    assert 'href="/verein/"' in client_for("club_head").get("/personen/", follow=True).text
+    admin_text = client_for("turnen_admin").get(f"/personen/?abteilung={turnen.pk}", follow=True).text
+    assert 'href="/verein/"' not in admin_text
+    assert f'href="/verein/abteilungen/{turnen.pk}/erscheinungsbild/"' in admin_text
     trainer_text = client_for("trainer").get("/").text
     assert "/verein/" not in trainer_text
 
@@ -411,3 +412,10 @@ def test_page_loads_club_once(client_for, turnen, monkeypatch):
         calls.clear()
         assert client.get(url).status_code == 200
         assert len(calls) == 1, url
+
+
+def test_non_ascii_digits_are_harmless(client_for, turnen):
+    """Unicode-Ziffern („²“) im Logo-Segment oder in ``loeschen``: 404 bzw. ignoriert statt Fehler 500."""
+    client = client_for("club_admin")
+    assert client.get("/branding/logo/%C2%B2/light.png").status_code == 404
+    assert client.get("/verein/piktogramme/", {"loeschen": "²"}).status_code == 200

@@ -88,6 +88,7 @@ MIDDLEWARE = [
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
+    "portal.core.middleware.AreaMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "allauth.account.middleware.AccountMiddleware",
     "allauth.usersessions.middleware.UserSessionsMiddleware",
@@ -114,9 +115,6 @@ TEMPLATES = [
                 "portal.core.context_processors.portal",
                 "portal.club.context_processors.club",
                 "portal.people.context_processors.people",
-                "portal.events.context_processors.events",
-                "portal.billing.context_processors.billing",
-                "portal.compliance.context_processors.compliance",
             ],
         },
     }

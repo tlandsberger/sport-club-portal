@@ -2,7 +2,7 @@
 {% load events %}
 {% block title %}{{ template.name }} – {{ person.display_name }}{% endblock %}
 {% block width %}narrow{% endblock %}
-{% block back_url %}{% if back_to_review %}{% url 'compliance_review' %}{% else %}{% url 'compliance_my_records' %}{% endif %}{% endblock %}
+{% block back_url %}{% if back_to_review %}{{ review_url }}{% else %}{% url 'compliance_my_records' %}{% endif %}{% endblock %}
 {% block back_label %}{% if back_to_review %}Nachweise prüfen{% else %}Meine Nachweise{% endif %}{% endblock %}
 {% block heading %}{{ template.name }}{% endblock %}
 {% block heading_extra %}{% if entry %}{% include "compliance/_proof_state.html" with state=entry.state %}{% endif %}{% endblock %}
@@ -32,7 +32,7 @@
       {% for row in rows %}
       <li class="list-row items-center px-0 max-sm:flex max-sm:flex-wrap">
         <div class="list-col-grow">
-          <a class="link link-hover font-semibold" href="{% url 'compliance_proof_detail' row.pk %}">Ausgestellt am {{ row.issued_on|date:"d.m.Y" }}</a>
+          <a class="link link-hover font-semibold" href="{% url 'compliance_proof_detail' row.pk %}{{ area_origin }}">Ausgestellt am {{ row.issued_on|date:"d.m.Y" }}</a>
           <span class="badge badge-ghost badge-sm">{{ row.get_status_display }}</span>
           <div class="text-sm text-base-content/70">Eingereicht am {{ row.submitted_at|date:"d.m.Y" }} von {{ row.submitted_by_name }}{% if row.valid_until %} · gültig bis {{ row.valid_until|date:"d.m.Y" }}{% endif %}</div>
         </div>

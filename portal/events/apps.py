@@ -10,12 +10,14 @@ class EventsConfig(AppConfig):
         from django.db.models.signals import post_delete
 
         from portal.club import services as club_services
-        from portal.core import scheduler
+        from portal.core import areas, scheduler
         from portal.people import demo as demo_data
         from portal.people import rights
 
-        from . import attachments, demo, guests, notices, services
+        from . import attachments, demo, guests, menu, notices, services
         from .models import EventAttachment
+
+        areas.register_menu(menu.area_items)
 
         club_services.register_deactivation_check(services.upcoming_blockers)
         notices.register_hooks()

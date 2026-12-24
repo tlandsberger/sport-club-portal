@@ -1,19 +1,21 @@
 {% extends "layouts/page.html" %}
+{% load navigation %}
 {% load events help static %}
-{% block title %}Ferien und Feiertage – {{ department|organizer_name }}{% endblock %}
-{% block back_url %}{% url 'event_list' %}{% endblock %}
+{% block title %}Ferien und Feiertage{% organizer_suffix department %}{% endblock %}
+{% block back_url %}{% area_url 'event_list' department %}{% endblock %}
 {% block back_label %}Veranstaltungen{% endblock %}
-{% block heading %}Ferien und Feiertage – {{ department|organizer_name }}{% endblock %}
+{% block heading %}Ferien und Feiertage{% organizer_suffix department %}{% endblock %}
 {% block heading_extra %}{% help_link "veranstaltungen" %}{% endblock %}
 {% block intro %}Zeiträume, in denen Termine ausfallen. Welche Einträge gelten, wählst du je Zeitplan unter „Fällt aus in“.{% endblock %}
-{% block primary %}<a class="btn btn-primary" href="{% url 'closure_import' scope %}"><i class="bi bi-upload" aria-hidden="true"></i> Kalender importieren</a>{% endblock %}
+{% block primary %}<a class="btn btn-primary" href="{% area_url 'closure_import' scope %}"><i class="bi bi-upload" aria-hidden="true"></i> Kalender importieren</a>{% endblock %}
 {% block page %}
 <div class="flex flex-col gap-6">
+  {% include "partials/department_filter.html" %}
   {% for entry in entries %}
   <section class="card bg-base-100 shadow-sm" aria-labelledby="h-eintrag-{{ entry.pk }}"><div class="card-body">
     <div class="flex items-center justify-between gap-2">
       <h2 class="card-title" id="h-eintrag-{{ entry.pk }}">{{ entry.name }}</h2>
-      {% url 'closure_delete' scope entry.pk as delete_url %}{% with number=entry.pk|stringformat:"d" %}{% with key="e"|add:number %}
+      {% area_url 'closure_delete' scope entry.pk as delete_url %}{% with number=entry.pk|stringformat:"d" %}{% with key="e"|add:number %}
       {% include "partials/row_delete.html" with pk=key name=entry.name kind="Eintrag" url=delete_url list_url=list_url confirm=confirm blocked="" warning="Alle Zeiträume werden mit gelöscht. Zeitpläne verlieren den Eintrag, ausgefallene Termine finden wieder statt." %}
       {% endwith %}{% endwith %}
     </div>
@@ -24,7 +26,7 @@
           <div class="font-semibold">{{ period.name }}</div>
           <div class="text-sm text-base-content/70">{{ period.first|date:"d.m.Y" }}{% if period.last != period.first %}–{{ period.last|date:"d.m.Y" }}{% endif %}</div>
         </div>
-        {% url 'closure_period_delete' scope period.pk as delete_url %}{% with number=period.pk|stringformat:"d" %}{% with key="z"|add:number %}
+        {% area_url 'closure_period_delete' scope period.pk as delete_url %}{% with number=period.pk|stringformat:"d" %}{% with key="z"|add:number %}
         {% include "partials/row_delete.html" with pk=key name=period.name kind="Zeitraum" url=delete_url list_url=list_url confirm=confirm blocked="" warning="Deswegen ausgefallene Termine finden wieder statt." %}
         {% endwith %}{% endwith %}
       </li>

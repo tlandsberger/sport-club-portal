@@ -1,13 +1,15 @@
 {% extends "layouts/page.html" %}
+{% load navigation %}
 {% load events help %}
-{% block title %}{{ catalog.title }} – {{ department|organizer_name }}{% endblock %}
-{% block back_url %}{% url 'event_list' %}{% endblock %}
+{% block title %}{{ catalog.title }}{% organizer_suffix department %}{% endblock %}
+{% block back_url %}{% area_url 'event_list' department %}{% endblock %}
 {% block back_label %}Veranstaltungen{% endblock %}
-{% block heading %}{{ catalog.title }} – {{ department|organizer_name }}{% endblock %}
+{% block heading %}{{ catalog.title }}{% organizer_suffix department %}{% endblock %}
 {% block heading_extra %}{% help_link "veranstaltungen" %}{% endblock %}
 {% block primary %}<a class="btn btn-primary" href="{{ create_url }}"><i class="bi bi-plus-lg" aria-hidden="true"></i> {{ catalog.singular }} anlegen</a>{% endblock %}
 {% block intro %}{{ catalog.intro }}{% endblock %}
 {% block page %}
+{% if department_filter.choices %}<div class="mb-6">{% include "partials/department_filter.html" %}</div>{% endif %}
 <section class="card bg-base-100 shadow-sm" aria-labelledby="h-liste"><div class="card-body">
   <h2 class="card-title" id="h-liste">{{ rows|length }} {% if rows|length == 1 %}{{ catalog.singular }}{% else %}{{ catalog.title }}{% endif %}</h2>
   {% if rows %}

@@ -93,7 +93,9 @@ def test_police_accept_page_needs_confirmation(turnen):
     assert client.post(accept, {"seen_on": today}).url == detail
     proof.refresh_from_db()
     assert proof.status == ProofStatus.SUBMITTED
-    assert client.post(accept, {"seen_on": today, "no_entry": "on"}).url == reverse("compliance_review")
+    assert client.post(accept, {"seen_on": today, "no_entry": "on"}).url == reverse(
+        "compliance_review", args=["verein"]
+    )
     proof.refresh_from_db()
     assert proof.status == ProofStatus.ACCEPTED
     content = f.client_of(user_of(person)).get(detail).content.decode()
@@ -147,7 +149,7 @@ def test_police_decline_stores_no_reason(turnen, django_capture_on_commit_callba
     head = club_head()
     with django_capture_on_commit_callbacks(execute=True):
         response = f.client_of(head).post(reverse("compliance_proof_reject", args=[proof.pk]), {"reason": "Eintrag XY"})
-    assert response.url == reverse("compliance_review")
+    assert response.url == reverse("compliance_review", args=["verein"])
     assert not Proof.objects.filter(pk=proof.pk).exists()
     entry = AuditEntry.objects.get(action="police_decline")
     assert entry.person_id == child.pk and entry.summary.endswith("nicht bestätigt") and "XY" not in entry.summary

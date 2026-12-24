@@ -204,8 +204,8 @@ def test_import_rejects_large_file(client_for):
 
 
 def test_person_list_links_import_for_club_manager(client_for):
-    assert reverse("people:import") in client_for("club_admin").get(reverse("people:list")).text
-    assert reverse("people:import") not in client_for("turnen_head").get(reverse("people:list")).text
+    assert reverse("people:import") in client_for("club_admin").get(reverse("people:list", args=["verein"])).text
+    assert reverse("people:import") not in client_for("turnen_head").get(reverse("people:list_start"), follow=True).text
 
 
 # Nachbesserungen
