@@ -1,0 +1,61 @@
+{% extends "layouts/page.html" %}
+{% load static navigation events help %}
+{% block title %}{% if product %}Produkt „{{ name_before }}“{% else %}Produkt anlegen{% endif %}{% endblock %}
+{% block width %}narrow{% endblock %}
+{% block back_url %}{{ list_url }}{% endblock %}
+{% block back_label %}Shop{% endblock %}
+{% block heading %}{% if product %}Produkt „{{ name_before }}“{% else %}Produkt anlegen{% endif %}{% endblock %}
+{% block heading_extra %}{% help_link "shop" %}{% endblock %}
+{% block intro %}Für {{ department|organizer_name }}.{% endblock %}
+{% block more %}{% if product %}
+{% if product.is_active %}<li><button type="submit" form="produkt-deaktivieren"><i class="bi bi-pause-circle" aria-hidden="true"></i> Deaktivieren</button></li>{% endif %}
+<li><button type="submit" form="produkt-loeschen" class="text-error"><i class="bi bi-trash" aria-hidden="true"></i> Löschen</button></li>
+{% endif %}{% endblock %}
+{% block more_forms %}{% if product %}
+{% if product.is_active %}<form id="produkt-deaktivieren" method="post" action="{% area_url 'shop_product_deactivate' department product.pk %}" hidden>{% csrf_token %}</form>{% endif %}
+<form id="produkt-loeschen" method="post" action="{% area_url 'shop_product_delete' department product.pk %}" data-confirm-dialog="loeschen-produkt">{% csrf_token %}
+  <dialog id="loeschen-produkt" class="modal" aria-labelledby="loeschen-produkt-titel"{% if confirm %} open{% endif %}>
+    <div class="modal-box">
+      <h3 id="loeschen-produkt-titel" class="text-lg font-bold">Produkt „{{ name_before }}“ löschen?</h3>
+      <p class="py-4">Das lässt sich nicht rückgängig machen. Wurde das Produkt schon bestellt, deaktiviere es stattdessen.</p>
+      <div class="modal-action">
+        <a class="btn" href="{% area_url 'shop_product_edit' department product.pk %}" data-dialog-cancel>Abbrechen</a>
+        <button class="btn btn-error" type="submit" name="confirmed" value="1">Löschen</button>
+      </div>
+    </div>
+  </dialog>
+</form>
+{% endif %}{% endblock %}
+{% block page %}
+{% if product %}{% area_url 'shop_product_edit' department product.pk as action_url %}{% else %}{% area_url 'shop_product_new' department as action_url %}{% endif %}
+<form method="post" action="{{ action_url }}" enctype="multipart/form-data" class="flex flex-col gap-6" novalidate>{% csrf_token %}
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-produkt"><div class="card-body">
+    <h2 class="card-title" id="h-produkt">Produkt</h2>
+    {% if product.image %}<img class="size-32 rounded-box object-cover" src="{% url 'shop_product_image' product.pk %}" alt="Bild von {{ name_before }}" width="128" height="128">{% endif %}
+    {{ form }}
+  </div></section>
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-varianten"><div class="card-body">
+    <h2 class="card-title" id="h-varianten">Varianten</h2>
+    <p class="text-sm text-base-content/70">Zum Beispiel Größe oder Farbe. Ohne eigenen Preis gilt der Preis des Produkts. Ohne Varianten wird das Produkt so bestellt. Für weitere Varianten speichern, dann erscheinen neue leere Zeilen.</p>
+    {{ formset.management_form }}
+    {% if formset.non_form_errors %}<div class="alert alert-soft alert-error" role="alert"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i><span>{{ formset.non_form_errors|join:" " }}</span></div>{% endif %}
+    <div class="overflow-x-auto">
+      <table class="table">
+        <thead class="text-base-content/70"><tr><th scope="col">Variante</th><th scope="col">Eigener Preis in €</th><th scope="col">Entfernen</th></tr></thead>
+        <tbody>
+          {% for row in formset %}
+          <tr>
+            <td>{{ row.id }}<label class="sr-only" for="{{ row.name.id_for_label }}">Variante {{ forloop.counter }}</label>{{ row.name }}{% for error in row.name.errors %}<p class="text-sm text-error">{{ error }}</p>{% endfor %}</td>
+            <td><label class="sr-only" for="{{ row.price.id_for_label }}">Eigener Preis der Variante {{ forloop.counter }} in €</label>{{ row.price }}{% for error in row.price.errors %}<p class="text-sm text-error">{{ error }}</p>{% endfor %}</td>
+            <td>{% if row.initial.id %}<label class="label"><input type="checkbox" class="checkbox checkbox-sm" name="{{ row.DELETE.html_name }}" id="{{ row.DELETE.id_for_label }}"{% if row.DELETE.value %} checked{% endif %}><span class="sr-only">Variante {{ forloop.counter }} entfernen</span></label>{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div></section>
+  <div class="flex flex-wrap gap-2"><button type="submit" class="btn btn-primary">{% if product %}Speichern{% else %}Anlegen{% endif %}</button>
+    <a class="btn btn-ghost" href="{{ list_url }}">Abbrechen</a></div>
+</form>
+{% endblock %}
+{% block scripts %}<script src="{% static 'js/confirm-dialog.js' %}" defer></script>{% endblock %}

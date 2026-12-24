@@ -1,0 +1,34 @@
+{% extends "layouts/page.html" %}
+{% load navigation help %}
+{% block title %}Shop{% organizer_suffix department %}{% endblock %}
+{% block width %}wide{% endblock %}
+{% block heading %}Shop{% organizer_suffix department %}{% endblock %}
+{% block heading_extra %}{% help_link "shop" %}{% endblock %}
+{% block intro %}Produkte, die Mitglieder in Bestellrunden oder einzeln bestellen. Inaktive Produkte lassen sich nicht bestellen.{% endblock %}
+{% block primary %}<a class="btn btn-primary" href="{% area_url 'shop_product_new' department %}"><i class="bi bi-plus-lg" aria-hidden="true"></i> Produkt anlegen</a>{% endblock %}
+{% block page %}
+{% include "shop/_tabs.html" %}
+<div class="flex flex-col gap-6">
+  {% include "partials/department_filter.html" %}
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-produkte"><div class="card-body">
+    <h2 class="card-title" id="h-produkte">{{ products|length }} {% if products|length == 1 %}Produkt{% else %}Produkte{% endif %}</h2>
+    {% if products %}
+    <ul class="list">
+      {% for product in products %}
+      <li class="list-row items-center px-0">
+        {% if product.image %}<img class="size-12 rounded-box object-cover" src="{% url 'shop_product_image' product.pk %}" alt="" width="48" height="48">{% else %}<div class="flex size-12 items-center justify-center rounded-box bg-base-200" aria-hidden="true"><i class="bi bi-bag text-xl"></i></div>{% endif %}
+        <div class="list-col-grow">
+          <a class="link link-hover font-semibold" href="{% area_url 'shop_product_edit' department product.pk %}">{{ product.name }}</a>
+          {% if not product.is_active %}<span class="badge badge-ghost badge-sm">inaktiv</span>{% endif %}
+          {% if product.single_order_allowed %}<span class="badge badge-ghost badge-sm">auch einzeln</span>{% endif %}
+          <div class="text-sm text-base-content/70">{{ product.partner }} · {% include "shop/_price.html" %}{% if product.variants.all %} · {{ product.variants.all|join:", " }}{% endif %}</div>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="text-base-content/70">Noch keine Produkte.</p>
+    {% endif %}
+  </div></section>
+</div>
+{% endblock %}

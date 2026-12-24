@@ -340,20 +340,23 @@ def area_scoped(view: Any = None, *, substitute: bool = True) -> Any:
 
 
 class Slot:
-    """Reihenfolge der Punkte. „Ich“: Übersicht, Termine, Tagesplan, Abrechnung, Nachweise, Daten, Zugang (Spec 5.3);
-    Abteilung und Verein: Übersicht, Personen, Veranstaltungen, Abrechnungen, Nachweise, Abteilungen, Einstellungen,
-    Technik (Spec 5.4)."""
+    """Reihenfolge der Punkte. „Ich“: Übersicht, Termine, Tagesplan, Abrechnung, Shop, Nachweise, Daten, Zugang (Spec
+    5.3); Abteilung und Verein: Übersicht, Personen, Veranstaltungen, Abrechnungen, Shop, Nachweise, Abteilungen,
+    Einstellungen, Technik (Spec 5.4)."""
 
     OVERVIEW: Final = 0
     AGENDA: Final = 10
     DAY_PLAN: Final = 20
     CLAIMS: Final = 30
+    MY_SHOP: Final = 35
+    MY_ORDERS: Final = 36
     RECORDS: Final = 40
     DATA: Final = 50
     ACCESS: Final = 60
     PEOPLE: Final = 10
     EVENTS: Final = 20
     BILLING: Final = 30
+    SHOP: Final = 35
     COMPLIANCE: Final = 40
     DEPARTMENTS: Final = 50
     SETTINGS: Final = 60

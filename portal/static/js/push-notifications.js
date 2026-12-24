@@ -1,5 +1,7 @@
 // Push-Benachrichtigungen ein- und ausschalten („Meine Anmeldung“) und Hinweis auf der Startseite.
 // Elemente mit data-push-notification; ihr Zustand wird über data-push-notification-state gezeigt: off, on, denied, unsupported, error.
+// Steht der Zustand nach der (asynchronen) Prüfung fest, bekommt das Element data-push-notification-ready
+// (z. B. für Tests und Screenshots, die auf den Endzustand warten).
 (function () {
   var roots = document.querySelectorAll("[data-push-notification]");
   if (!roots.length) return;
@@ -15,6 +17,9 @@
     root.querySelectorAll("[data-push-notification-state]").forEach(function (part) {
       part.hidden = part.getAttribute("data-push-notification-state") !== state;
     });
+  }
+  function markReady(root) {
+    root.setAttribute("data-push-notification-ready", "");
   }
   function dismissed() {
     try { return localStorage.getItem(DISMISS_KEY) === "1"; } catch (e) { return false; }
@@ -91,9 +96,13 @@
 
     if (!supported) {
       if (!teaser) setState(root, "unsupported");
+      markReady(root);
       return;
     }
-    if (teaser && (dismissed() || Notification.permission === "denied")) return;
+    if (teaser && (dismissed() || Notification.permission === "denied")) {
+      markReady(root);
+      return;
+    }
     current().then(function (subscription) {
       // Nur als eingeschaltet zeigen, wenn der Server das Abo auch kennt (z. B. nicht in der Geräteliste entfernt).
       var on = subscription && known.indexOf(subscription.endpoint) !== -1;
@@ -104,6 +113,6 @@
       } else {
         setState(root, Notification.permission === "denied" ? "denied" : "off");
       }
-    });
+    }).catch(function () {}).then(function () { markReady(root); });
   });
 })();

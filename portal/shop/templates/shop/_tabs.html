@@ -1,0 +1,10 @@
+{% load navigation %}
+{% comment %}Reiter des Shops eines Eigentümers; tab: products | rounds | single | settings. Ohne manages_shop (deaktivierte Abteilung, nur ihre Bestellungen) nur „Bestellrunden“ und „Einzelbestellungen“. Inaktive Reiter in base-content/70: DaisyUIs halbe Deckkraft reicht nicht für den Kontrast nach WCAG AA.{% endcomment %}
+<nav class="mb-6 overflow-x-auto" aria-label="Shop">
+  <div class="tabs tabs-border flex-nowrap">
+    {% if manages_shop %}<a class="tab whitespace-nowrap{% if tab == 'products' %} tab-active{% else %} text-base-content/70{% endif %}" href="{% area_url 'shop_manage' department %}"{% if tab == 'products' %} aria-current="page"{% endif %}>Produkte</a>{% endif %}
+    <a class="tab whitespace-nowrap{% if tab == 'rounds' %} tab-active{% else %} text-base-content/70{% endif %}" href="{% area_url 'shop_rounds' department %}"{% if tab == 'rounds' %} aria-current="page"{% endif %}>Bestellrunden</a>
+    <a class="tab whitespace-nowrap{% if tab == 'single' %} tab-active{% else %} text-base-content/70{% endif %}" href="{% area_url 'shop_single_orders' department %}"{% if tab == 'single' %} aria-current="page"{% endif %}>Einzelbestellungen</a>
+    {% if manages_shop %}<a class="tab whitespace-nowrap{% if tab == 'settings' %} tab-active{% else %} text-base-content/70{% endif %}" href="{% area_url 'shop_settings' department %}"{% if tab == 'settings' %} aria-current="page"{% endif %}>Einstellungen</a>{% endif %}
+  </div>
+</nav>

@@ -588,3 +588,14 @@ def recipients(person: Person) -> list[User]:
         _active_user(rep.representative) for rep in person.representatives.select_related("representative")
     )
     return [user for user in users if user is not None]
+
+
+def recipients_of(persons: QuerySet[Person]) -> list[User]:
+    """``recipients`` für viele Personen zugleich, jeder Benutzer einmal, mit einer Abfrage."""
+    from django.contrib.auth import get_user_model
+
+    ids = persons.order_by().values("pk")
+    without_user = Person.objects.filter(pk__in=ids).exclude(user__is_active=True)
+    representatives = Representation.objects.filter(represented__in=without_user).values("representative_id")
+    users = get_user_model().objects.filter(Q(person_id__in=ids) | Q(person_id__in=representatives), is_active=True)
+    return list(users.order_by("pk"))

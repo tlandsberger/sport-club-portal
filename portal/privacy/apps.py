@@ -20,6 +20,7 @@ class PrivacyConfig(AppConfig):
 
         demo_data.register(demo.create, phase=demo.PHASE)
         holds.register_hold(holds.billing_holds)
+        holds.register_hold(holds.shop_holds)
         todos.register(todo.deletions)
         overview.register_figures(todo.figures)
         scheduler.register_daily(jobs.daily)

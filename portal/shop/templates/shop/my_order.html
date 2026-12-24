@@ -1,0 +1,70 @@
+{% extends "layouts/page.html" %}
+{% load events static help %}
+{% block title %}Bestellung {{ order.number }}{% endblock %}
+{% block back_url %}{% url 'my_orders' %}{% endblock %}
+{% block back_label %}Meine Bestellungen{% endblock %}
+{% block heading %}Bestellung {{ order.number }}{% endblock %}
+{% block heading_extra %}{% help_link "shop" %}{% include "shop/_status.html" %}{% endblock %}
+{% block intro %}{{ order.department|organizer_name }} · für {{ order.person.display_name }} · {% if order.round %}Sammelbestellung „{{ order.round.name }}“{% else %}Einzelbestellung{% endif %}{% endblock %}
+{% block primary %}{% if change_url %}<a class="btn btn-primary" href="{{ change_url }}"><i class="bi bi-pencil" aria-hidden="true"></i> {% if order.cancelled_at %}Neu bestellen{% else %}Bestellung ändern{% endif %}</a>{% endif %}{% endblock %}
+{% block more %}{% if can_cancel %}<li><button type="submit" form="bestellung-stornieren" class="text-error"><i class="bi bi-x-circle" aria-hidden="true"></i> Stornieren</button></li>{% endif %}{% endblock %}
+{% block more_forms %}{% if can_cancel %}
+<form id="bestellung-stornieren" method="post" action="{% url 'shop_order_cancel' order.pk %}" data-confirm-dialog="stornieren-dialog">{% csrf_token %}
+  <dialog id="stornieren-dialog" class="modal" aria-labelledby="stornieren-titel"{% if confirm %} open{% endif %}>
+    <div class="modal-box">
+      <h3 id="stornieren-titel" class="text-lg font-bold">Bestellung {{ order.number }} stornieren?</h3>
+      <p class="py-4">Die Bestellung wird dann nicht ausgeführt.</p>
+      <div class="modal-action">
+        <a class="btn" href="{% url 'my_order' order.pk %}" data-dialog-cancel>Abbrechen</a>
+        <button class="btn btn-error" type="submit" name="confirmed" value="1">Stornieren</button>
+      </div>
+    </div>
+  </dialog>
+</form>
+{% endif %}{% endblock %}
+{% block page %}
+<div class="flex flex-col gap-6">
+  {% if not order.confirmed_at and not order.cancelled_at %}<div role="note" class="alert alert-soft"><i class="bi bi-info-circle" aria-hidden="true"></i><span>{{ notice }}</span></div>{% endif %}
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-positionen"><div class="card-body">
+    <h2 class="card-title" id="h-positionen">Positionen</h2>
+    <ul class="list">
+      {% for line in order.lines.all %}
+      <li class="list-row px-0">
+        <div class="list-col-grow">
+          <div class="font-semibold">{{ line.quantity }} × {{ line.product_name }}{% if line.variant_name %}, {{ line.variant_name }}{% endif %}</div>
+          <div class="text-sm text-base-content/70">{{ line.partner }} · je {{ line.unit_price|floatformat:2 }} €{% if line.note %} · „{{ line.note }}“{% endif %}</div>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% if shipping %}<p class="text-sm">Versandkosten: {{ shipping|floatformat:2 }} €</p>{% endif %}
+    <p class="font-semibold">{% if order.confirmed_at %}Betrag{% else %}Vorläufiger Betrag{% endif %}: {{ total|floatformat:2 }} €{% if order.previous_total is not None %} <span class="font-normal text-base-content/70">(vorher {{ order.previous_total|floatformat:2 }} €)</span>{% endif %}</p>
+    {% include "shop/_difference.html" %}
+  </div></section>
+  {% if order.confirmed_at and order.payment_info and not order.cancelled_at %}
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-zahlung"><div class="card-body">
+    <h2 class="card-title" id="h-zahlung">Zahlungsinformationen</h2>
+    <p class="whitespace-pre-line">{{ order.payment_info }}</p>
+  </div></section>
+  {% endif %}
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-stand"><div class="card-body">
+    <h2 class="card-title" id="h-stand">Stand</h2>
+    <ul class="flex flex-col gap-1 text-sm">
+      <li>Aufgegeben am {{ order.created_at|date:"d.m.Y" }}{% if order.created_by %} von {{ order.created_by.display_name }}{% endif %}</li>
+      {% if order.confirmed_at %}<li>Betrag bestätigt am {{ order.confirmed_at|date:"d.m.Y" }}</li>{% endif %}
+      {% if order.paid_at %}<li>bezahlt am {{ order.paid_at|date:"d.m.Y" }}</li>{% endif %}
+      {% if order.cancelled_at %}<li>storniert am {{ order.cancelled_at|date:"d.m.Y" }}</li>{% endif %}
+      {% for shipment in order.shipments.all %}{% if shipment.ordered_at %}
+      <li>{{ shipment.partner }}: beim Partner-Shop bestellt am {{ shipment.ordered_at|date:"d.m.Y" }}{% if shipment.delivered_at %} · {% if order.round %}geliefert{% else %}verschickt{% endif %} am {{ shipment.delivered_at|date:"d.m.Y" }}{% endif %}{% if shipment.handed_out_at %} · ausgegeben am {{ shipment.handed_out_at|date:"d.m.Y" }}{% endif %}</li>
+      {% endif %}{% endfor %}
+    </ul>
+  </div></section>
+  {% if order.address %}
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-adresse"><div class="card-body">
+    <h2 class="card-title" id="h-adresse">Lieferadresse</h2>
+    <address class="not-italic">{{ order.person.display_name }}<br>{{ order.address.street }}<br>{{ order.address.postal_code }} {{ order.address.city }}{% if order.address.country %}<br>{{ order.address.country }}{% endif %}</address>
+  </div></section>
+  {% endif %}
+</div>
+{% endblock %}
+{% block scripts %}<script src="{% static 'js/confirm-dialog.js' %}" defer></script>{% endblock %}

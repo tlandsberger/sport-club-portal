@@ -1,0 +1,42 @@
+{% extends "layouts/page.html" %}
+{% load navigation events help %}
+{% block title %}Bestellung anlegen{% endblock %}
+{% block width %}narrow{% endblock %}
+{% block back_url %}{{ back_url }}{% endblock %}
+{% block back_label %}{{ back_label }}{% endblock %}
+{% block heading %}Bestellung anlegen{% endblock %}
+{% block heading_extra %}{% help_link "shop" %}{% endblock %}
+{% block intro %}Für {{ department|organizer_name }} · {% if round %}Sammelbestellung „{{ round.name }}“{% else %}Einzelbestellung{% endif %}{% endblock %}
+{% block page %}
+<div class="flex flex-col gap-6">
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-person"><div class="card-body">
+    <h2 class="card-title" id="h-person">Person</h2>
+    <form method="get" class="flex flex-wrap items-end gap-2">
+      {% if department_filter_value %}<input type="hidden" name="abteilung" value="{{ department_filter_value }}">{% endif %}
+      {% if round %}<input type="hidden" name="runde" value="{{ round.pk }}">{% endif %}
+      <label class="flex flex-col gap-1"><span class="text-sm">Bestellen für</span>
+        <select class="select" name="person" required>
+          <option value="">–</option>
+          {% for item in persons %}<option value="{{ item.pk }}"{% if person.pk == item.pk %} selected{% endif %}>{{ item.display_name }}</option>{% endfor %}
+        </select>
+      </label>
+      <button type="submit" class="btn {% if person %}btn-neutral{% else %}btn-primary{% endif %}">Weiter</button>
+    </form>
+  </div></section>
+  {% if existing %}
+  <div role="note" class="alert alert-soft"><i class="bi bi-info-circle" aria-hidden="true"></i><span>Für diese Runde gibt es schon eine Bestellung. <a class="link" href="{% area_url 'shop_order_manage' department existing.pk %}">Bestellung {{ existing.number }} ansehen</a></span></div>
+  {% endif %}
+  {% if address_missing %}
+  <div class="alert alert-soft alert-error" role="alert"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i><span>Für eine Einzelbestellung braucht es eine vollständige Adresse (Straße, Postleitzahl und Ort).</span></div>
+  {% endif %}
+  {% if form %}
+  <div role="note" class="alert alert-soft"><i class="bi bi-info-circle" aria-hidden="true"></i><span>{{ notice }}</span></div>
+  {% if form.errors %}<div class="alert alert-soft alert-error" role="alert"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i><span>{% if form.non_field_errors %}{{ form.non_field_errors|join:" " }}{% else %}Bitte prüfe deine Angaben.{% endif %}</span></div>{% endif %}
+  <form method="post" class="flex flex-col gap-6" novalidate>{% csrf_token %}
+    {% include "shop/_order_blocks.html" %}
+    <div class="flex flex-wrap gap-2">{% if form.blocks %}<button type="submit" class="btn btn-primary">Anlegen</button>{% endif %}
+      <a class="btn btn-ghost" href="{{ back_url }}">Abbrechen</a></div>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

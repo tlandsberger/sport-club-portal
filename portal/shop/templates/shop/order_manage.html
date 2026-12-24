@@ -1,0 +1,100 @@
+{% extends "layouts/page.html" %}
+{% load navigation events static help %}
+{% block title %}Bestellung {{ order.number }}{% endblock %}
+{% block back_url %}{{ back_url }}{% endblock %}
+{% block back_label %}{{ back_label }}{% endblock %}
+{% block heading %}Bestellung <span class="whitespace-nowrap">{{ order.number }}</span>{% endblock %}
+{% block heading_extra %}{% help_link "shop" %}{% include "shop/_status.html" with status=row.status %}{% endblock %}
+{% block intro %}{{ order.department|organizer_name }} · für {{ order.person.display_name }} · {% if order.round %}Sammelbestellung „{{ order.round.name }}“{% else %}Einzelbestellung{% endif %} · aufgegeben am {{ order.created_at|date:"d.m.Y" }}{% if order.created_by %} von {{ order.created_by.display_name }}{% endif %}{% endblock %}
+{% block primary %}{% if confirm_form and not order.confirmed_at %}<button type="submit" form="betrag" class="btn btn-primary"><i class="bi bi-check2" aria-hidden="true"></i> Betrag bestätigen</button>{% endif %}{% endblock %}
+{% block more %}{% if can_cancel %}<li><button type="submit" form="bestellung-stornieren" class="text-error"><i class="bi bi-x-circle" aria-hidden="true"></i> Stornieren</button></li>{% endif %}{% endblock %}
+{% block more_forms %}{% if can_cancel %}
+<form id="bestellung-stornieren" method="post" action="{% area_url 'shop_order_manage_cancel' department order.pk %}" data-confirm-dialog="stornieren-dialog">{% csrf_token %}
+  <dialog id="stornieren-dialog" class="modal" aria-labelledby="stornieren-titel"{% if confirm %} open{% endif %}>
+    <div class="modal-box">
+      <h3 id="stornieren-titel" class="text-lg font-bold">Bestellung {{ order.number }} stornieren?</h3>
+      <p class="py-4">Die Bestellung wird dann nicht ausgeführt.</p>
+      <div class="modal-action">
+        <a class="btn" href="{% area_url 'shop_order_manage' department order.pk %}" data-dialog-cancel>Abbrechen</a>
+        <button class="btn btn-error" type="submit" name="confirmed" value="1">Stornieren</button>
+      </div>
+    </div>
+  </dialog>
+</form>
+{% endif %}{% endblock %}
+{% block page %}
+<div class="flex flex-col gap-6">
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-positionen"><div class="card-body">
+    <h2 class="card-title" id="h-positionen">Positionen</h2>
+    <ul class="list">
+      {% for line in order.lines.all %}
+      <li class="list-row px-0"><div class="list-col-grow">
+        <div class="font-semibold">{{ line.quantity }} × {{ line.product_name }}{% if line.variant_name %}, {{ line.variant_name }}{% endif %}</div>
+        <div class="text-sm text-base-content/70">{{ line.partner }} · je {{ line.unit_price|floatformat:2 }} €{% if line.note %} · „{{ line.note }}“{% endif %}</div>
+      </div></li>
+      {% endfor %}
+    </ul>
+    {% if shipping %}<p class="text-sm">Versandkosten: {{ shipping|floatformat:2 }} €</p>{% endif %}
+    <p class="text-sm">Vorläufiger Betrag: {{ order.estimated_total|floatformat:2 }} €</p>
+    {% if order.confirmed_at %}<p class="font-semibold">Bestätigter Betrag: {{ order.confirmed_total|floatformat:2 }} €{% if order.previous_total is not None %} <span class="font-normal text-base-content/70">(vorher {{ order.previous_total|floatformat:2 }} €)</span>{% endif %}</p>{% endif %}
+    {% include "shop/_difference.html" %}
+  </div></section>
+
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-betrag"><div class="card-body">
+    <h2 class="card-title" id="h-betrag">Betrag und Zahlungsinformationen</h2>
+    {% if confirm_form %}
+    <form id="betrag" method="post" action="{% area_url 'shop_order_confirm' department order.pk %}" class="flex flex-col gap-4" novalidate>{% csrf_token %}
+      {{ confirm_form }}
+      {% if order.confirmed_at %}<div><button type="submit" class="btn btn-neutral">Änderung bestätigen</button></div>{% endif %}
+    </form>
+    {% elif order.cancelled_at %}
+    <p class="text-base-content/70">Die Bestellung ist storniert.</p>
+    {% elif order.confirmed_at %}
+    <p>Bestätigt sind {{ order.confirmed_total|floatformat:2 }} €.</p>
+    <p class="text-base-content/70">Die Bestellrunde ist wieder offen. Betrag und Zahlungsinformationen änderst du, sobald sie geschlossen ist.</p>
+    {% else %}
+    <p class="text-base-content/70">Den Betrag bestätigst du, sobald die Bestellrunde geschlossen ist.</p>
+    {% endif %}
+  </div></section>
+
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-stand"><div class="card-body">
+    <h2 class="card-title" id="h-stand">Stand</h2>
+    {% include "shop/_steps.html" %}
+    {% if order.cancelled_at %}<p class="text-sm">storniert am {{ order.cancelled_at|date:"d.m.Y" }}</p>{% endif %}
+  </div></section>
+
+  {% if lines_form %}
+  <details class="collapse collapse-arrow bg-base-100 shadow-sm"{% if lines_open %} open{% endif %}>
+    <summary class="collapse-title font-semibold">Positionen ändern</summary>
+    <div class="collapse-content">
+      {% if lines_form.errors %}<div class="alert alert-soft alert-error mb-4" role="alert"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i><span>{% if lines_form.non_field_errors %}{{ lines_form.non_field_errors|join:" " }}{% else %}Bitte prüfe deine Angaben.{% endif %}</span></div>{% endif %}
+      <form method="post" action="{% area_url 'shop_order_lines' department order.pk %}" class="flex flex-col gap-4" novalidate>{% csrf_token %}
+        {% for item in lines_form.rows %}
+        <div class="flex flex-wrap items-start gap-2" role="group" aria-label="{{ item.line }}">
+          <span class="w-full font-semibold">{{ item.line.product_name }}{% if item.line.variant_name %}, {{ item.line.variant_name }}{% endif %}</span>
+          <label class="flex flex-col gap-1"><span class="text-sm">Anzahl (0 entfernt)</span>{{ item.quantity }}{% for error in item.quantity.errors %}<span class="text-sm text-error">{{ error }}</span>{% endfor %}</label>
+          {% if item.note %}<label class="flex flex-col gap-1"><span class="text-sm">{{ item.note.label }}</span>{{ item.note }}{% for error in item.note.errors %}<span class="text-sm text-error">{{ error }}</span>{% endfor %}</label>{% endif %}
+        </div>
+        {% endfor %}
+        {% for item in lines_form.new_rows %}
+        <div class="flex flex-wrap items-start gap-2" role="group" aria-label="Weitere Position {{ forloop.counter }}">
+          <label class="flex flex-col gap-1"><span class="text-sm">Weitere Position</span>{{ item.item }}{% for error in item.item.errors %}<span class="text-sm text-error">{{ error }}</span>{% endfor %}</label>
+          <label class="flex flex-col gap-1"><span class="text-sm">Anzahl</span>{{ item.quantity }}{% for error in item.quantity.errors %}<span class="text-sm text-error">{{ error }}</span>{% endfor %}</label>
+          {% if item.note %}<label class="flex flex-col gap-1"><span class="text-sm">{{ item.note.label }}</span>{{ item.note }}{% for error in item.note.errors %}<span class="text-sm text-error">{{ error }}</span>{% endfor %}</label>{% endif %}
+        </div>
+        {% endfor %}
+        <div><button type="submit" class="btn btn-neutral">Positionen speichern</button></div>
+      </form>
+    </div>
+  </details>
+  {% endif %}
+
+  {% if order.address %}
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-adresse"><div class="card-body">
+    <h2 class="card-title" id="h-adresse">Lieferadresse</h2>
+    <address class="not-italic">{{ order.person.display_name }}<br>{{ order.address.street }}<br>{{ order.address.postal_code }} {{ order.address.city }}{% if order.address.country %}<br>{{ order.address.country }}{% endif %}</address>
+  </div></section>
+  {% endif %}
+</div>
+{% endblock %}
+{% block scripts %}<script src="{% static 'js/confirm-dialog.js' %}" defer></script>{% endblock %}

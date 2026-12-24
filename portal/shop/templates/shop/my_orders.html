@@ -1,0 +1,37 @@
+{% extends "layouts/page.html" %}
+{% load help %}
+{% block title %}Meine Bestellungen{% endblock %}
+{% block heading %}Meine Bestellungen{% endblock %}
+{% block heading_extra %}{% help_link "shop" %}{% endblock %}
+{% block intro %}Deine Bestellungen und die der Personen, die du vertrittst.{% endblock %}
+{% block primary %}<a class="btn btn-primary" href="{% url 'my_shop' %}"><i class="bi bi-bag" aria-hidden="true"></i> Zum Shop</a>{% endblock %}
+{% block page %}
+<div class="flex flex-col gap-6">
+  {% if tabs %}
+  <nav aria-label="Person wählen">
+    <div class="tabs tabs-box">
+      {% for label, url, current in tabs %}<a class="tab whitespace-nowrap{% if current %} tab-active{% else %} text-base-content/70{% endif %}" href="{{ url }}"{% if current %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+    </div>
+  </nav>
+  {% endif %}
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-bestellungen"><div class="card-body">
+    <h2 class="card-title" id="h-bestellungen">{{ page.paginator.count }} {% if page.paginator.count == 1 %}Bestellung{% else %}Bestellungen{% endif %}</h2>
+    {% if rows %}
+    <ul class="list">
+      {% for order, status in rows %}
+      <li class="list-row items-center px-0">
+        <div class="list-col-grow">
+          <a class="link link-hover font-semibold" href="{% url 'my_order' order.pk %}">Bestellung {{ order.number }}</a>
+          {% include "shop/_status.html" %}
+          <div class="text-sm text-base-content/70">{{ order.person.display_name }} · {% if order.round %}Sammelbestellung „{{ order.round.name }}“{% else %}Einzelbestellung{% endif %} · {% if order.confirmed_at %}{{ order.confirmed_total|floatformat:2 }} €{% else %}{{ order.estimated_total|floatformat:2 }} € (vorläufiger Betrag){% endif %}</div>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% include "shop/_pages.html" %}
+    {% else %}
+    <p class="text-base-content/70">Noch keine Bestellungen.</p>
+    {% endif %}
+  </div></section>
+</div>
+{% endblock %}

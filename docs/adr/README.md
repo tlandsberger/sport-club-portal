@@ -27,3 +27,4 @@ als Nachtrag am Ende des ADRs.
 | [0018](0018-datenschutz-auskunft-und-loeschen.md) | Datenschutz: Auskunft und Löschen | angenommen |
 | [0019](0019-schluessel-automatisch.md) | Schlüssel automatisch erzeugen, Geheimschlüssel exportieren und importieren | angenommen |
 | [0020](0020-bereiche.md) | Bereiche als Navigation | angenommen |
+| [0021](0021-shop.md) | Shop mit Bestellrunden und Einzelbestellungen | angenommen |

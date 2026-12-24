@@ -32,7 +32,7 @@ def slugs(user) -> set[str]:
 
 def test_chapters_by_role(users):
     everyone = {"erste-schritte", "zugang", "meine-daten", "datenschutz", "benachrichtigungen", "termine", "fragen"}
-    everyone |= {"ich-und-meine-familie"}
+    everyone |= {"ich-und-meine-familie", "shop"}
     leader = {"fuer-abteilungen", "personen", "veranstaltungen", "uebungsleiter", "abrechnung", "nachweise"}
     assert slugs(users["parent"]) == everyone
     assert slugs(users["trainer"]) == everyone | {"uebungsleiter", "abrechnung", "nachweise"}
@@ -51,7 +51,7 @@ def test_every_chapter_names_its_audience():
 def test_groups_follow_areas(users):
     groups = {name: [chapter.slug for chapter in items] for name, items in chapters.grouped(users["club_admin"])}
     assert list(groups) == list(chapters.GROUPS)
-    assert groups["Ich und meine Familie"] == ["ich-und-meine-familie", "termine", "meine-daten"]
+    assert groups["Ich und meine Familie"] == ["ich-und-meine-familie", "termine", "shop", "meine-daten"]
     assert groups["Für Übungsleiter"] == ["uebungsleiter", "abrechnung", "nachweise"]
     assert groups["Datenschutz"] == ["datenschutz"]
 
@@ -99,7 +99,7 @@ def test_every_chapter_renders_for_club_admin(client_for, users):
 
 def test_chapter_navigation_follows_visible_chapters(client_for):
     page = client_for("parent").get(reverse("help_chapter", args=["meine-daten"])).content.decode()
-    assert reverse("help_chapter", args=["termine"]) in page
+    assert reverse("help_chapter", args=["shop"]) in page
     assert reverse("help_chapter", args=["datenschutz"]) in page
 
 

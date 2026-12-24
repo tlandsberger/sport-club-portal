@@ -345,6 +345,84 @@ async function guestTrainerPages(page: Page): Promise<Entry[]> {
   ];
 }
 
+/** Shop in „Ich“ für das Elternteil: Produkte und Runden, Formular der offenen Runde („Winter“, Bestellung für Mia),
+ * Einzelbestellung für Emil (mit Adresse), seine Bestellungen. */
+async function shopParentPages(page: Page): Promise<Entry[]> {
+  await page.goto("/shop/");
+  const round = await hrefOf(page.getByRole("link", { name: "Bestellung für Mia ändern" }));
+  const single = await hrefOf(page.getByRole("link", { name: "Für Emil einzeln bestellen" }));
+  await page.goto("/shop/bestellungen/");
+  const order = await hrefOf(page.getByRole("main").getByRole("link", { name: /^Bestellung \d/ }));
+  return [
+    { path: "/shop/", heading: "Shop" },
+    { path: round, heading: "Bestellrunde „Winter“" },
+    { path: single, heading: "Einzelbestellung" },
+    { path: "/shop/bestellungen/", heading: "Meine Bestellungen" },
+    { path: order, heading: /^Bestellung \d/ },
+    { path: "/hilfe/shop/", heading: "Shop" },
+  ];
+}
+
+/** Mitglied ohne Adresse: Hinweis statt Formular der Einzelbestellung; dazu die bestätigte Bestellung aus
+ * „Herbst“ mit Zahlungsinformationen. */
+async function shopMemberPages(page: Page): Promise<Entry[]> {
+  await page.goto("/shop/");
+  const single = await hrefOf(page.getByRole("link", { name: "Für dich einzeln bestellen" }));
+  await page.goto("/shop/bestellungen/");
+  const confirmed = page.getByRole("main").getByRole("listitem").filter({ hasText: "Sammelbestellung „Herbst“" });
+  const order = await hrefOf(confirmed.getByRole("link"));
+  return [
+    { path: single, heading: "Einzelbestellung" },
+    { path: order, heading: /^Bestellung \d/ },
+  ];
+}
+
+/** Verwaltung des Shops der Leichtathletik: Reiter, Produkt, geschlossene Runde „Herbst“, Bestellung, Anlegen. */
+async function shopHeadPages(page: Page): Promise<Entry[]> {
+  // Der Menüpunkt „Abrechnungen“ führt zur eigenen Abteilung
+  await page.goto("/abrechnungen/");
+  const shop = `/veranstalter/${new URL(page.url()).pathname.match(/\d+/)![0]}/shop/`;
+  await page.goto(shop);
+  const product = await pathOf(page.getByRole("link", { name: "T-Shirt", exact: true }));
+  await page.goto(`${shop}bestellrunden/`);
+  const round = await pathOf(page.getByRole("link", { name: "Herbst", exact: true }));
+  await page.goto(round);
+  const order = await pathOf(page.getByRole("link", { name: new RegExp(`^${DEMO.athlete.name} · `) }));
+  const create = await hrefOf(page.locator('a[href*="?runde="]'));
+  await page.goto(create);
+  await page.getByLabel("Bestellen für").selectOption({ label: DEMO.athleticsHead.name });
+  await page.getByRole("button", { name: "Weiter" }).click();
+  await expect(page.getByRole("button", { name: "Anlegen", exact: true })).toBeVisible();
+  const createForPerson = new URL(page.url()).pathname + new URL(page.url()).search;
+  return [
+    { path: shop, heading: /(^|· )Shop$/ },
+    { path: `${shop}produkte/neu/`, heading: /Produkt anlegen/ },
+    { path: product, heading: /Produkt „T-Shirt“/ },
+    { path: `${shop}bestellrunden/`, heading: /(^|· )Shop$/ },
+    { path: `${shop}bestellrunden/neu/`, heading: /Bestellrunde anlegen/ },
+    { path: round, heading: /Bestellrunde „Herbst“/ },
+    { path: round.replace(/bestellungen\/$/, ""), heading: /Bestellrunde „Herbst“/ },
+    { path: order, heading: /Bestellung \d/ },
+    { path: `${order}?stornieren=1`, heading: /Bestellung \d/ },
+    { path: create, heading: /Bestellung anlegen/ },
+    { path: createForPerson, heading: /Bestellung anlegen/ },
+    { path: `${shop}einzelbestellungen/`, heading: /(^|· )Shop$/ },
+    { path: `${shop}einstellungen/`, heading: /(^|· )Shop$/ },
+  ];
+}
+
+/** Shop des Vereins: die offene Runde „Winter“ mit Bestellungen. */
+async function shopClubPages(page: Page): Promise<Entry[]> {
+  const rounds = "/veranstalter/verein/shop/bestellrunden/";
+  await page.goto(rounds);
+  const round = await pathOf(page.getByRole("link", { name: "Winter", exact: true }));
+  return [
+    { path: "/veranstalter/verein/shop/", heading: /(^|· )Shop$/ },
+    { path: round, heading: /Bestellrunde „Winter“/ },
+    { path: round.replace(/bestellungen\/$/, ""), heading: /Bestellrunde „Winter“/ },
+  ];
+}
+
 async function checkPages(page: Page, pages: Entry[]) {
   for (const { path, heading } of pages) {
     await test.step(path, async () => {
@@ -489,6 +567,21 @@ for (const scheme of ["light", "dark"] as const) {
         { user: DEMO.clubHead, pages: clubPages },
         { user: DEMO.athleticsHead, pages: templatePages },
         { user: DEMO.athleticsHead, pages: proofPages },
+      ];
+      for (const { user, pages } of cases) {
+        const { context, page } = await signedIn(browser, user, { colorScheme: scheme });
+        await checkPages(page, await pages(page));
+        await context.close();
+      }
+    });
+
+    test("Shop", async ({ browser }) => {
+      test.setTimeout(120_000);
+      const cases = [
+        { user: DEMO.parent, pages: shopParentPages },
+        { user: DEMO.athlete, pages: shopMemberPages },
+        { user: DEMO.athleticsHead, pages: shopHeadPages },
+        { user: DEMO.clubHead, pages: shopClubPages },
       ];
       for (const { user, pages } of cases) {
         const { context, page } = await signedIn(browser, user, { colorScheme: scheme });

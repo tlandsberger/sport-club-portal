@@ -122,6 +122,15 @@ CHAPTERS = (
         _with_person,
     ),
     Chapter(
+        "shop",
+        "Shop",
+        "bi-bag",
+        "Ich und meine Familie",
+        "Produkte bestellen und bezahlen; für die Leitung Bestellrunden, Beträge und Haken.",
+        "Alle Benutzer; Vertreter auch für die Personen, die sie vertreten; Verwaltung für Leiter und Administratoren",
+        _with_person,
+    ),
+    Chapter(
         "meine-daten",
         "Meine Daten",
         "bi-person-vcard",

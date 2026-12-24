@@ -7,7 +7,8 @@ Objekt gelöscht, weil ihre Zeilen die Teilnahmen schützen (``ClaimLine.partici
 Änderungsprotokoll über die Person (und über ihren Benutzer) verschwindet; übrig bleibt ein Eintrag „Person gelöscht
 (Grund)“ mit der internen Nummer, ohne Namen. Wer einen Benutzer hatte, bekommt nach dem Commit eine Mail mit dem
 Grund. Plätze an kommenden Terminen werden von der Warteliste besetzt (``events.registration.promote``), vertretene
-Personen bekommen einen Eintrag „Vertretung beendet (Vertreter gelöscht)“.
+Personen bekommen einen Eintrag „Vertretung beendet (Vertreter gelöscht)“. Bestellungen im Shop gehen mit der Person
+(samt Positionen und Liefer-Ständen); was sie für andere aufgegeben hat, bleibt (``created_by`` wird leer).
 
 Nie gelöscht werden: die eigene Person der handelnden Person, der letzte Vereinsadministrator und Personen mit einer
 Löschsperre (``holds``) – weder auf Wunsch noch automatisch.
@@ -44,6 +45,7 @@ from portal.events.models import (
 )
 from portal.notifications.models import PushNotificationSubscription
 from portal.people.models import ClubMembership, DepartmentMembership, Person, Representation, RoleAssignment
+from portal.shop.models import Order
 
 from . import holds, lifecycle, mail
 from .holds import Hold
@@ -232,6 +234,7 @@ COUNTS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Erklärungen", ("n_declarations",)),
     ("Nachweise", ("n_proofs",)),
     ("Einwilligungen", ("n_consents",)),
+    ("Bestellungen", ("n_orders",)),
     ("Geräte für Push-Benachrichtigungen", ("n_push",)),
 )
 
@@ -261,6 +264,7 @@ def preview(person: Person, *, today: date | None = None) -> Preview:
             n_declarations=_count(Declaration.objects.all()),
             n_proofs=_count(Proof.objects.all()),
             n_consents=_count(ConsentRecord.objects.all()),
+            n_orders=_count(Order.objects.all()),
             n_push=_count(PushNotificationSubscription.objects.all(), "user__person"),
         )
         .values()

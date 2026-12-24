@@ -1,0 +1,19 @@
+{% extends "layouts/page.html" %}
+{% load navigation help %}
+{% block title %}Einstellungen des Shops{% organizer_suffix department %}{% endblock %}
+{% block heading %}Shop{% organizer_suffix department %}{% endblock %}
+{% block heading_extra %}{% help_link "shop" %}{% endblock %}
+{% block intro %}Die Zahlungsinformationen sind die Vorlage, wenn die Leitung den Betrag einer Bestellung bestätigt. Je Bestellung lässt sich der Text ändern.{% endblock %}
+{% block page %}
+{% include "shop/_tabs.html" %}
+<div class="flex flex-col gap-6">
+  {% include "partials/department_filter.html" %}
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-einstellungen"><div class="card-body">
+    <h2 class="card-title" id="h-einstellungen">Einstellungen</h2>
+    <form method="post" action="{% area_url 'shop_settings' department %}" class="flex max-w-2xl flex-col gap-4" novalidate>{% csrf_token %}
+      {{ form }}
+      <div><button type="submit" class="btn btn-primary">Speichern</button></div>
+    </form>
+  </div></section>
+</div>
+{% endblock %}

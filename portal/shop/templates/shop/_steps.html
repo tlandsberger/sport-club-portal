@@ -1,0 +1,15 @@
+{% load navigation %}
+{% comment %}Haken einer Bestellung als Schalter; erwartet row, department, weiter („liste“ oder leer). Jeder Haken ist
+ein eigenes Formular (ohne JavaScript).{% endcomment %}
+{% area_url 'shop_order_step' department row.order.pk as step_url %}
+<div class="flex flex-col gap-2">
+  <div class="flex flex-wrap items-center gap-2">
+    {% include "shop/_step.html" with step=row.paid %}
+  </div>
+  {% for shipment, steps in row.shipments %}
+  <div class="flex flex-wrap items-center gap-2" role="group" aria-label="{{ shipment.partner }}">
+    <span class="text-sm text-base-content/70">{{ shipment.partner }}</span>
+    {% for step in steps %}{% include "shop/_step.html" %}{% endfor %}
+  </div>
+  {% endfor %}
+</div>

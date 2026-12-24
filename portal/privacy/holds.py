@@ -2,7 +2,9 @@
 
 Eingebaut ist die Sperre für Abrechnungen: eingereicht ⇒ ohne Ende, freigegeben ⇒ bis einschließlich zum Monatsletzten
 des Monats nach der Freigabe (Ortszeit), damit die Kasse den Monat exportieren kann; zurückgegeben sperrt nicht.
-Weitere Sperren melden sich über ``register_hold`` an (in ``AppConfig.ready``).
+Dazu die Sperre für Bestellungen im Shop: jede nicht abgeschlossene, nicht stornierte Bestellung sperrt ohne Ende (auch
+bezahlt, aber noch nicht ausgegeben bzw. verschickt). Weitere Sperren melden sich über ``register_hold`` an (in
+``AppConfig.ready``).
 """
 
 from __future__ import annotations
@@ -16,6 +18,7 @@ from django.utils import timezone
 
 from portal.billing.models import Claim, ClaimStatus
 from portal.people.models import Person
+from portal.shop.models import Order, open_orders_q
 
 
 @dataclass(frozen=True)
@@ -97,3 +100,22 @@ def billing_holds(person_ids: list[int], today: date) -> dict[int, Hold]:
             continue
         result[person_id] = _stronger(result[person_id], hold) if person_id in result else hold
     return result
+
+
+# Bestellungen im Shop
+
+OPEN_ORDER_TEXT = "wartet (offene Bestellung)"
+
+
+def shop_holds(person_ids: list[int], today: date) -> dict[int, Hold]:
+    """Nicht abgeschlossene, nicht stornierte Bestellung sperrt ohne Ende (``shop.models.open_orders_q``, wie
+    ``shop.services.is_closed``: abgeschlossen ist bezahlt und jeder Liefer-Stand ausgegeben bzw. bei
+    Einzelbestellungen verschickt); eine Abfrage."""
+    rows = (
+        Order.objects.filter(open_orders_q(), person_id__in=person_ids)
+        .values_list("person_id", flat=True)
+        .order_by()
+        .distinct()
+    )
+    hold = Hold(until=None, text=OPEN_ORDER_TEXT)
+    return dict.fromkeys(rows, hold)

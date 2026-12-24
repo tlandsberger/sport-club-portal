@@ -1,0 +1,29 @@
+{% extends "layouts/page.html" %}
+{% load navigation help %}
+{% block title %}Einzelbestellungen{% organizer_suffix department %}{% endblock %}
+{% block width %}wide{% endblock %}
+{% block heading %}Shop{% organizer_suffix department %}{% endblock %}
+{% block heading_extra %}{% help_link "shop" %}{% endblock %}
+{% block intro %}Bestellungen außerhalb einer Bestellrunde, an die Adresse des Mitglieds.{% endblock %}
+{% block primary %}{% if manages_shop %}<a class="btn btn-primary" href="{% area_url 'shop_order_create' department %}"><i class="bi bi-plus-lg" aria-hidden="true"></i> Bestellung anlegen</a>{% endif %}{% endblock %}
+{% block more %}<li><a href="{% area_url 'shop_single_export' department %}"><i class="bi bi-file-earmark-spreadsheet" aria-hidden="true"></i> Excel-Export</a></li>{% endblock %}
+{% block page %}
+{% include "shop/_tabs.html" %}
+<div class="flex flex-col gap-6">
+  {% include "partials/department_filter.html" %}
+  {% area_url 'shop_single_mark' department as mark_url %}
+  {% include "shop/_partners.html" with delivered_label="verschickt" %}
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-einzel"><div class="card-body">
+    <h2 class="card-title" id="h-einzel">Offene Einzelbestellungen</h2>
+    {% if rows %}{% include "shop/_order_rows.html" %}{% else %}<p class="text-base-content/70">Keine offenen Einzelbestellungen.</p>{% endif %}
+  </div></section>
+  {% if done %}
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-fertig"><div class="card-body">
+    <h2 class="card-title" id="h-fertig">Abgeschlossen und storniert</h2>
+    <p class="text-sm text-base-content/70">{{ done_page.paginator.count }} {% if done_page.paginator.count == 1 %}Bestellung{% else %}Bestellungen{% endif %}, neueste zuerst</p>
+    {% include "shop/_order_rows.html" with rows=done %}
+    {% include "shop/_pages.html" with page=done_page label="Seiten: Abgeschlossen und storniert" %}
+  </div></section>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,7 @@
+<form method="post" action="{{ step_url }}">{% csrf_token %}
+  <input type="hidden" name="step" value="{{ step.name }}"><input type="hidden" name="value" value="{% if step.done_at %}0{% else %}1{% endif %}">
+  {% if step.shipment %}<input type="hidden" name="shipment" value="{{ step.shipment.pk }}">{% endif %}{% if weiter %}<input type="hidden" name="weiter" value="{{ weiter }}">{% endif %}
+  <button type="submit" class="btn btn-sm {% if step.done_at %}btn-neutral{% else %}btn-outline{% endif %}" aria-pressed="{% if step.done_at %}true{% else %}false{% endif %}"{% if not step.enabled %} disabled{% endif %}>
+    <i class="bi {% if step.done_at %}bi-check-square{% else %}bi-square{% endif %}" aria-hidden="true"></i> {{ step.label }}<span class="sr-only">, Bestellung {{ row.order.number }}{% if step.shipment %}, {{ step.shipment.partner }}{% endif %}</span>{% if step.done_at %} <span class="font-normal">{{ step.done_at|date:"d.m." }}</span>{% endif %}
+  </button>
+</form>

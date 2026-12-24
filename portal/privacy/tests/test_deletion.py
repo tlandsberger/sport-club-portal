@@ -46,6 +46,10 @@ from portal.people.models import (
 )
 from portal.privacy import deletion, holds, jobs, lifecycle
 from portal.privacy.models import DeletionSchedule, UndatedCarry
+from portal.shop import catalog as shop_catalog
+from portal.shop import services as shop_services
+from portal.shop.models import Order, OrderLine, Product, Shipment
+from portal.shop.tests import factories as shop_factories
 
 pytestmark = pytest.mark.django_db
 
@@ -624,3 +628,136 @@ def test_delete_already_deleted_person(turnen):
 
     with pytest.raises(deletion.AlreadyDeleted):
         deletion.delete_person(person, head, WISH)
+
+
+# Bestellungen im Shop
+
+
+def shop_order(person, *, by=None, single=False) -> Order:
+    shirt = shop_factories.product(turnen_of(person), partner="Sporthaus Beispiel", single_order_allowed=single)
+    round_ = None if single else shop_factories.order_round(shirt.department, shirt)
+    order = shop_factories.make_order(shirt, person, round_)
+    order.created_by = by
+    order.save(update_fields=["created_by"])
+    return order
+
+
+def turnen_of(person):
+    membership = DepartmentMembership.objects.filter(person=person).select_related("department").first()
+    return membership.department if membership else None
+
+
+def close(order: Order) -> Order:
+    now = timezone.now()
+    Order.objects.filter(pk=order.pk).update(confirmed_at=now, confirmed_total=Decimal("40"), paid_at=now)
+    order.shipments.update(ordered_at=now, delivered_at=now, handed_out_at=now)
+    return order
+
+
+def test_deletion_removes_orders(turnen, commit):
+    holds.register_hold(holds.shop_holds)
+    person = left(turnen, first="Paula")
+    head = club_head()
+    done = close(shop_order(person))
+    Shipment.objects.create(
+        order=done,
+        partner="Taschenladen",
+        ordered_at=timezone.now(),
+        delivered_at=timezone.now(),
+        handed_out_at=timezone.now(),
+    )
+    gone = shop_order(person, single=True)
+    Order.objects.filter(pk=gone.pk).update(cancelled_at=timezone.now())
+    other = shop_order(member(turnen, first="Otto"))
+
+    assert deletion.preview(person, today=TODAY).counts["Bestellungen"] == 2
+    commit(deletion.delete_person, person, head, WISH)
+
+    assert list(Order.objects.values_list("pk", flat=True)) == [other.pk]
+    assert set(OrderLine.objects.values_list("order_id", flat=True)) == {other.pk}
+    assert set(Shipment.objects.values_list("order_id", flat=True)) == {other.pk}
+    assert Product.objects.count() == 3  # Produkte bleiben
+
+
+def test_open_order_blocks_deletion(turnen):
+    holds.register_hold(holds.shop_holds)
+    person = left(turnen)
+    shop_order(person)
+
+    with pytest.raises(deletion.DeletionBlocked) as error:
+        deletion.delete_person(person, club_head(), WISH)
+
+    assert str(error.value) == "Löschung wartet (offene Bestellung)."
+    assert Order.objects.filter(person=person).exists()
+
+
+def test_created_by_user_deleted_keeps_order(turnen, commit):
+    """Wer für eine andere Person bestellt hat, nimmt deren Bestellung beim Löschen nicht mit."""
+    holds.register_hold(holds.shop_holds)
+    parent = left(turnen, first="Pia")
+    parent_user = user_of(parent)
+    child = member(turnen, first="Kim")
+    represent(parent, child)
+    order = shop_order(child, by=parent_user)
+
+    commit(deletion.delete_person, parent, club_head(), WISH)
+
+    order.refresh_from_db()
+    assert order.person_id == child.pk
+    assert order.created_by_id is None
+    assert order.lines.count() == 1 and order.shipments.count() == 1
+
+
+def test_shop_protocol_forgotten_with_person(turnen, commit):
+    """Einträge des Shops tragen die betroffene Person und verschwinden mit ihr."""
+    holds.register_hold(holds.shop_holds)
+    person = left(turnen, first="Paula")
+    head = club_head()
+    order = shop_order(person)
+    shop_services.cancel_order(order, by=head)
+    assert AuditEntry.objects.filter(area=Area.SHOP, person_id=person.pk).exists()
+
+    commit(deletion.delete_person, person, head, WISH)
+
+    assert not AuditEntry.objects.filter(area=Area.SHOP, person_id=person.pk).exists()
+
+
+def test_active_member_orders_never_deleted_by_jobs(turnen, commit):
+    """Abgeschlossene Bestellungen aktiver Mitglieder bleiben, auch wenn alle Tagesjobs laufen."""
+    holds.register_hold(holds.shop_holds)
+    person = member(turnen, first="Paula")
+    collective = close(shop_order(person))
+    single = shop_order(person, single=True)
+    close(single)
+    cancelled = shop_order(person)
+    Order.objects.filter(pk=cancelled.pk).update(cancelled_at=timezone.now())
+    later = timezone.localdate() + timedelta(days=400)
+
+    commit(jobs.daily)
+    commit(shop_catalog.close_due_rounds_job)
+    commit(lifecycle.refresh, later)
+    commit(deletion.run, later)
+
+    assert Person.objects.filter(pk=person.pk).exists()
+    assert not DeletionSchedule.objects.filter(person=person).exists()
+    assert set(Order.objects.filter(person=person).values_list("pk", flat=True)) == {
+        collective.pk,
+        single.pk,
+        cancelled.pk,
+    }
+    assert OrderLine.objects.filter(order__person=person).count() == 3
+
+
+def test_run_deletes_left_person_with_closed_orders_only(turnen, commit):
+    """Abgeschlossene Bestellungen halten eine ausgetretene Person nicht: Der Lauf löscht sie samt Bestellungen."""
+    holds.register_hold(holds.shop_holds)
+    person = left(turnen, first="Paula")
+    close(shop_order(person))
+    close(shop_order(person, single=True))
+
+    commit(lifecycle.refresh, TODAY)
+    due_on = DeletionSchedule.objects.get(person=person).due_on
+    assert commit(deletion.run, due_on) == 1
+
+    assert not Person.objects.filter(pk=person.pk).exists()
+    assert not Order.objects.exists() and not OrderLine.objects.exists() and not Shipment.objects.exists()

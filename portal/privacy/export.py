@@ -2,7 +2,8 @@
 
 ``collect`` liefert ein JSON-taugliches, geordnetes dict mit deutschen Abschnittsnamen (Datum ISO, Zeitpunkte in
 Ortszeit). Die Teile aus ``events.services.export_person`` (Teilnahmen, Favoriten, Kalender-Abos, Gastdaten und die
-dort angemeldeten Teile aus Abrechnung und Erklärungen) stehen unverändert je als eigener Abschnitt darin. Nie
+dort angemeldeten Teile aus Abrechnung und Erklärungen) stehen unverändert je als eigener Abschnitt darin, danach die
+Bestellungen im Shop (``shop.services.export_person``). Nie
 enthalten: Passwort-Hash, Passkey-Schlüssel, Tokens und Schlüssel (Einladung, E-Mail-Änderung, Gast-Seite,
 Schnellzugang, Kalender-Abo, Sitzung), Endpoints und Schlüssel der Push-Benachrichtigungen, Fingerabdrücke von
 Geräten, Dateiinhalte. Rechte prüft der Aufrufer (``rights.can_export``); feste Zahl Abfragen.
@@ -37,6 +38,7 @@ from portal.people.models import (
     Representation,
     RoleAssignment,
 )
+from portal.shop import services as shop_services
 
 from . import lifecycle
 
@@ -294,6 +296,7 @@ def collect(person: Person, today: date) -> dict[str, Any]:
         "Benutzer": account,
         "Einladungen": _invitations(person),
         **event_services.export_person(person),
+        "Bestellungen": shop_services.export_person(person),
         "Protokoll": _protocol(person, user),
         "Löschung vorgemerkt": _schedule(person),
     }

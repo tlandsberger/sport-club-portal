@@ -1,0 +1,31 @@
+{% extends "layouts/page.html" %}
+{% load events help %}
+{% block title %}{% if round %}Bestellrunde „{{ round.name }}“{% else %}Einzelbestellung{% endif %}{% endblock %}
+{% block width %}narrow{% endblock %}
+{% block back_url %}{% url 'my_shop' %}{% endblock %}
+{% block back_label %}Shop{% endblock %}
+{% block heading %}{% if round %}Bestellrunde „{{ round.name }}“{% else %}Einzelbestellung{% endif %}{% endblock %}
+{% block heading_extra %}{% help_link "shop" %}{% endblock %}
+{% block intro %}{{ department|organizer_name }} · für {% if is_own %}dich{% else %}{{ person.display_name }}{% endif %}{% if round %} · bis {{ round.closes_at|date:"D, d.m.Y, H:i" }}{% endif %}{% endblock %}
+{% block page %}
+<div class="flex flex-col gap-6">
+  <div role="note" class="alert alert-soft"><i class="bi bi-info-circle" aria-hidden="true"></i><span>{{ notice }}</span></div>
+  {% if blocked %}
+  <div class="alert alert-soft alert-error" role="alert"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i><span>{{ blocked }}{% if order %} <a class="link" href="{% url 'my_order' order.pk %}">Bestellung ansehen</a>{% endif %}</span></div>
+  {% endif %}
+  {% if address_missing %}
+  <div class="alert alert-soft alert-error" role="alert"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i><span>Für eine Einzelbestellung braucht es eine vollständige Adresse. Trag Straße, Postleitzahl und Ort unter <a class="link" href="{% url 'people:my_data' %}?person={{ person.pk }}">„Meine Daten“</a> nach.</span></div>
+  {% endif %}
+  {% if form %}
+  {% if order.cancelled_at %}<div role="note" class="alert alert-soft"><i class="bi bi-info-circle" aria-hidden="true"></i><span>Diese Bestellung wurde storniert. Mit dem Speichern bestellst du neu.</span></div>{% endif %}
+  {% if closed_text %}<div role="note" class="alert alert-soft"><i class="bi bi-info-circle" aria-hidden="true"></i><span>{{ closed_text }} Dort kommt nichts mehr dazu.</span></div>{% endif %}
+  {% if gone %}<div class="alert alert-soft alert-error" role="alert"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i><span>Nicht mehr bestellbar, entfällt beim Speichern: {% for line in gone %}{{ line.quantity }} × {{ line }}{% if not forloop.last %}, {% endif %}{% endfor %}</span></div>{% endif %}
+  {% if form.errors %}<div class="alert alert-soft alert-error" role="alert"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i><span>{% if form.non_field_errors %}{{ form.non_field_errors|join:" " }}{% else %}Bitte prüfe deine Angaben.{% endif %}</span></div>{% endif %}
+  <form method="post" class="flex flex-col gap-6" novalidate>{% csrf_token %}
+    {% include "shop/_order_blocks.html" %}
+    <div class="flex flex-wrap gap-2">{% if form.blocks %}<button type="submit" class="btn btn-primary">{% if order and not order.cancelled_at %}Bestellung ändern{% else %}Bestellen{% endif %}</button>{% endif %}
+      <a class="btn btn-ghost" href="{% url 'my_shop' %}">Abbrechen</a></div>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}
