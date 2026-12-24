@@ -1,6 +1,6 @@
 """Bestellungen deaktivierter Abteilungen: Vereinsleiter und -administratoren sehen und bearbeiten sie (Seite der
-Bestellung, bestätigen, Haken, stornieren), erreichbar im Verein über den Filter „Abteilung“; Produkte, Runden und
-Einstellungen der Abteilung bleiben gesperrt."""
+Bestellung, bestätigen, Haken, stornieren, offene Runden schließen), erreichbar im Verein über den Filter
+„Abteilung“; Produkte, Runden und Einstellungen der Abteilung bleiben gesperrt."""
 
 from __future__ import annotations
 
@@ -134,11 +134,7 @@ def test_products_rounds_and_settings_stay_locked(users, client_for, turnen, shi
         club_url("shop_order_create", turnen),
     ):
         assert client.get(url).status_code == 404, url
-    for url in (
-        club_url("shop_round_close", turnen, round_.pk),
-        club_url("shop_product_deactivate", turnen, shirt.pk),
-    ):
-        assert client.post(url).status_code == 404, url
+    assert client.post(club_url("shop_product_deactivate", turnen, shirt.pk)).status_code == 404
     # und im Service: keine neue Bestellung
     with pytest.raises(PermissionDenied):
         services.create_for(users["trainer"].person, [LineInput(shirt, 1)], by=users["club_admin"])
@@ -273,3 +269,26 @@ def test_lines_only_decrease_in_inactive_department(users, client_for, turnen, s
     )
     assert "deaktiviert" in response.content.decode()
     assert order.lines.get().quantity == 1
+
+
+@pytest.mark.parametrize("closer", ["club_head", "club_admin"])
+def test_club_manager_closes_open_round(users, client_for, turnen, shirt, child, closer):
+    """Eine noch offene Runde schließt die Vereinsleitung vorzeitig; die Leitung der deaktivierten Abteilung nicht."""
+    open_round = order_round(turnen, shirt, name="Frühjahr", days=5)
+    make_order(shirt, child, open_round)
+    turnen.is_active = False
+    turnen.save()
+    url = club_url("shop_round_close", turnen, open_round.pk)
+    page = club_url("shop_round", turnen, open_round.pk)
+    for name in ("turnen_head", "turnen_admin"):
+        assert client_for(name).post(reverse("shop_round_close", args=[turnen.pk, open_round.pk])).status_code == 404
+    open_round.refresh_from_db()
+    assert open_round.closed_at is None
+    client = client_for(closer)
+    assert "Runde schließen" in client.get(page).content.decode()
+    assert client.post(url).status_code == 302
+    open_round.refresh_from_db()
+    assert open_round.closed_at is not None
+    # Wieder öffnen und Bearbeiten bleiben gesperrt
+    assert client.post(club_url("shop_round_reopen", turnen, open_round.pk)).status_code == 404
+    assert client.get(club_url("shop_round_edit", turnen, open_round.pk)).status_code == 404

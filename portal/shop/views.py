@@ -149,7 +149,8 @@ def round_edit(request: HttpRequest, scope: str, pk: int) -> HttpResponse:
 @require_POST
 @areas.area_scoped
 def round_close(request: HttpRequest, scope: str, pk: int) -> HttpResponse:
-    department, item = _round(request, scope, pk)
+    # Wie die Bestellungen: bei deaktivierten Abteilungen schließt die Vereinsleitung eine noch offene Runde.
+    department, item = _round(request, scope, pk, orders=True)
     if catalog.close_round(item, by=request.user):
         messages.success(request, f"Bestellrunde „{item.name}“ geschlossen.")
     return redirect(areas.area_url(request, "shop_round", department, item.pk))

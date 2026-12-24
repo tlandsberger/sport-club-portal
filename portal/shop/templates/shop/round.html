@@ -7,13 +7,13 @@
 {% block heading %}Bestellrunde „{{ round.name }}“{% endblock %}
 {% block heading_extra %}{% help_link "shop" %}<span class="badge badge-ghost">{% if round.is_open %}offen{% else %}geschlossen{% endif %}</span>{% endblock %}
 {% block intro %}Für {{ department|organizer_name }} · Frist {{ round.closes_at|date:"D, d.m.Y, H:i" }} · {{ order_count }} {% if order_count == 1 %}Bestellung{% else %}Bestellungen{% endif %}{% if cancelled_count %} · {{ cancelled_count }} storniert{% endif %}{% if unconfirmed %} · {{ unconfirmed }} {% if unconfirmed == 1 %}Betrag{% else %}Beträge{% endif %} noch nicht bestätigt{% endif %}{% endblock %}
-{% block primary %}{% if round.is_open and manages_shop %}<button type="submit" form="runde-schliessen" class="btn btn-primary"><i class="bi bi-lock" aria-hidden="true"></i> Runde schließen</button>{% elif unconfirmed and not round.is_open %}<button type="submit" form="alle-bestaetigen" class="btn btn-primary"><i class="bi bi-check2-all" aria-hidden="true"></i> Beträge bestätigen</button>{% endif %}{% endblock %}
+{% block primary %}{% if round.is_open %}<button type="submit" form="runde-schliessen" class="btn btn-primary"><i class="bi bi-lock" aria-hidden="true"></i> Runde schließen</button>{% elif unconfirmed and not round.is_open %}<button type="submit" form="alle-bestaetigen" class="btn btn-primary"><i class="bi bi-check2-all" aria-hidden="true"></i> Beträge bestätigen</button>{% endif %}{% endblock %}
 {% block more %}
 {% if manages_shop %}<li><a href="{{ create_url }}"><i class="bi bi-plus-lg" aria-hidden="true"></i> Bestellung anlegen</a></li>{% endif %}
 <li><a href="{% area_url 'shop_round_export' department round.pk %}"><i class="bi bi-file-earmark-spreadsheet" aria-hidden="true"></i> Excel-Export</a></li>
 {% if manages_shop %}<li><a href="{% area_url 'shop_round_edit' department round.pk %}"><i class="bi bi-pencil" aria-hidden="true"></i> Bestellrunde bearbeiten</a></li>{% endif %}
 {% endblock %}
-{% block more_forms %}{% if round.is_open and manages_shop %}<form id="runde-schliessen" method="post" action="{% area_url 'shop_round_close' department round.pk %}" hidden>{% csrf_token %}</form>{% endif %}{% endblock %}
+{% block more_forms %}{% if round.is_open %}<form id="runde-schliessen" method="post" action="{% area_url 'shop_round_close' department round.pk %}" hidden>{% csrf_token %}</form>{% endif %}{% endblock %}
 {% block page %}
 <div class="flex flex-col gap-6">
   {% if confirm_form and not round.is_open %}
