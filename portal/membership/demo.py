@@ -8,6 +8,7 @@
 - Zwei offene Mitgliedsanträge: Hanna Hartmann (volljährig, Verein und Leichtathletik) und Lotta Meyer (Kind, von
   Petra unter „Ich“ gestellt, Verein und Turnen).
 - Karl Krüger ist ausgetreten (schriftlich, von Vera eingetragen und damit zur Kenntnis genommen).
+- 51 abgelehnte öffentliche Anträge erfundener Namen (ohne Personen), damit „Entschieden“ eine zweite Seite hat.
 
 Alles ohne Benachrichtigungen und Mails: Austritt und der Antrag der volljährigen Person entstehen deshalb ohne die
 Services, die eine Mail schicken. „Zu tun“ bekommt nur für die Vereinsleitung die zwei Anträge dazu.
@@ -17,6 +18,7 @@ from __future__ import annotations
 
 from datetime import date
 from decimal import Decimal
+from itertools import islice, product
 from typing import Any
 
 from django.utils import timezone
@@ -29,12 +31,16 @@ from portal.people import services as people
 from portal.people.models import ClubMembership, DepartmentMembership, Person
 
 from . import config, mandates, resignation, services, tariffs
+from .changes import own_changes
 from .models import (
     DEFAULT_MANDATE_TEXT,
     AgeMode,
+    Decision,
     Interval,
+    MembershipRequest,
     NoticePeriod,
     NoticeRule,
+    RequestItem,
     RequestStatus,
     Resignation,
     Tariff,
@@ -57,6 +63,10 @@ MANDATES = {
 }
 MANDATE_GRANTED = date(2019, 1, 1)
 RESIGNED = "Karl"
+# Abgelehnte Anträge für die zweite Seite in „Entschieden“ (50 je Seite)
+REJECTED_REQUESTS = 51
+REJECTED_FIRST_NAMES = ("Alva", "Bruno", "Carla", "Dario", "Edda", "Fiete", "Greta", "Hugo")
+REJECTED_LAST_NAMES = ("Abendroth", "Birkner", "Dornfeld", "Eschbach", "Felsing", "Grunewald", "Hollerbach")
 
 
 def create(departments: dict[str, Department], persons: dict[str, Person]) -> None:
@@ -79,6 +89,7 @@ def create(departments: dict[str, Department], persons: dict[str, Person]) -> No
     _resign(persons[RESIGNED], head)
     _adult_request(athletics, catalog)
     _child_request(turnen, catalog, persons["Petra"].user)
+    _rejected_requests(catalog["adult"])
 
 
 def _tariffs(athletics: Department, turnen: Department, by: User) -> dict[str, Tariff]:
@@ -129,16 +140,19 @@ def _assign(persons: dict[str, Person], catalog: dict[str, Tariff], by: User) ->
         tariffs.assign(period.person, period.department, tariff, by=by, since=period.joined_on)
 
 
+@own_changes()
 def _resign(person: Person, head: User) -> None:
     """Austritt aus dem Verein wie von der Vereinsleitung eingetragen, ohne Eingangsbestätigung
     (``resignation.declare`` würde sie schicken)."""
     today = timezone.localdate()
     left_on = resignation.leave_date(None, today)
     people.leave_club(person, left_on, head)
+    joined_on = ClubMembership.objects.get(person=person).joined_on
     found = Resignation.objects.create(
         person=person,
         received_on=today,
         left_on=left_on,
+        joined_on=joined_on,
         declared_by=head,
         by_head=True,
         acknowledged_at=timezone.now(),
@@ -201,3 +215,22 @@ def _child_request(turnen: Department, catalog: dict[str, Tariff], parent: User)
         applicant, turnen, catalog["youth"], catalog["turnen"], "DE02100500000054540402", "Petra Meyer"
     )
     services.submit_own(None, data, by=parent)
+
+
+def _rejected_requests(tariff: Tariff) -> None:
+    """Abgelehnte Anträge aus dem Antragsformular, heute entschieden (die Löschfrist läuft erst an), ohne Person und
+    ohne Bezug zu den Demo-Personen; ohne Mails und Benachrichtigungen."""
+    now = timezone.now()
+    reason = "Die Gruppe ist voll."
+    names = product(REJECTED_LAST_NAMES, REJECTED_FIRST_NAMES)
+    for last_name, first_name in islice(names, REJECTED_REQUESTS):
+        email = f"{first_name}.{last_name}@example.org".lower()
+        found = MembershipRequest.objects.create(
+            applicant={"first_name": first_name, "last_name": last_name, "birth_date": "1990-01-15", "email": email},
+            email=email,
+            status=RequestStatus.REJECTED,
+            confirmed_at=now,
+            decided_at=now,
+            reject_reason=reason,
+        )
+        RequestItem.objects.create(request=found, tariff=tariff, decision=Decision.REJECTED, reason=reason)

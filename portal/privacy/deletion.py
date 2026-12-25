@@ -26,6 +26,9 @@ from datetime import date
 from typing import TYPE_CHECKING, Any
 
 from allauth.usersessions.models import UserSession
+from django.conf import settings
+from django.contrib.auth import SESSION_KEY
+from django.contrib.sessions.models import Session
 from django.db import transaction
 from django.db.models import Count, Exists, IntegerField, OuterRef, Q, QuerySet, Subquery
 from django.db.models.functions import Coalesce
@@ -101,6 +104,8 @@ def delete_person(person: Person, by: User | None, reason: str, *, today: date |
     if reason == REASON_REQUEST and by is None:
         raise ValueError("Löschen auf Wunsch braucht eine handelnde Person.")
     today = today or timezone.localdate()
+    # Vor der Schreibtransaktion: Dafür wird jede Sitzung einzeln entschlüsselt.
+    session_keys = _db_session_keys(person)
     with transaction.atomic():
         found = Person.objects.filter(pk=person.pk).first()
         if found is None:
@@ -138,6 +143,8 @@ def delete_person(person: Person, by: User | None, reason: str, *, today: date |
             # Sitzungen des Benutzers gehen mit (auch ein Zwischenstand des Antragsformulars mit Bankdaten).
             for session in UserSession.objects.filter(user=user):
                 session.end()
+            # Auch Sitzungen ohne allauth-``UserSession``
+            Session.objects.filter(pk__in=session_keys).delete()
         person.delete()
         audit.log(Area.PRIVACY, "person_deleted", f"Person gelöscht ({reason})", actor=by, person_id=person_id)
         for represented_id in represented_ids:
@@ -154,6 +161,18 @@ def delete_person(person: Person, by: User | None, reason: str, *, today: date |
         if notice is not None:
             address, salutation = notice
             transaction.on_commit(lambda: _send_deleted(address, salutation, reason), robust=True)
+
+
+def _db_session_keys(person: Person) -> list[str]:
+    """Schlüssel aller Datenbank-Sitzungen, die zum Benutzer der Person gehören."""
+    user_id = User.objects.filter(person=person).values_list("pk", flat=True).first()
+    if user_id is None or settings.SESSION_ENGINE != "django.contrib.sessions.backends.db":
+        return []
+    return [
+        session.pk
+        for session in Session.objects.all().iterator()
+        if session.get_decoded().get(SESSION_KEY) == str(user_id)
+    ]
 
 
 def _send_deleted(address: str, salutation: str, reason: str) -> None:

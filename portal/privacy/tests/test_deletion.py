@@ -966,3 +966,28 @@ def test_deletion_clears_requester_data_in_requests_for_others(turnen, commit):
     commit(deletion.delete_person, parent, club_head(), WISH)
     request.refresh_from_db()
     assert request.guardian is None and request.email == "" and request.submitted_by is None
+
+
+def test_deletion_ends_sessions_without_user_session(turnen, commit):
+    """Auch Datenbank-Sitzungen ohne allauth-``UserSession`` gehen mit; fremde bleiben."""
+    from allauth.usersessions.models import UserSession
+    from django.contrib.sessions.backends.db import SessionStore
+    from django.contrib.sessions.models import Session
+
+    person = left(turnen, first="Paula")
+    user = user_of(person)
+
+    def session(user_id):
+        store = SessionStore()
+        store["_auth_user_id"] = str(user_id)
+        store.create()
+        return store.session_key
+
+    own, foreign = session(user.pk), session(user.pk + 1000)
+    anonymous = SessionStore()
+    anonymous["other"] = 1
+    anonymous.create()
+    assert not UserSession.objects.exists()
+    commit(deletion.delete_person, person, club_head(), WISH)
+    assert not Session.objects.filter(session_key=own).exists()
+    assert set(Session.objects.values_list("session_key", flat=True)) >= {foreign, anonymous.session_key}

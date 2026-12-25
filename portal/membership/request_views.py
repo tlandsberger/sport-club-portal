@@ -9,6 +9,7 @@ from typing import Any
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.paginator import Paginator
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -18,24 +19,35 @@ from portal.compliance.models import Template
 from portal.core import audit
 from portal.people.models import Gender, Person
 
-from . import services
+from . import mandates, rights, services
 from .decide_forms import DecideForm
 from .models import MembershipRequest, RequestStatus
 from .views import _guard
 
 DECIDED = "entschieden"
+DECIDED_PER_PAGE = 50
 
 
 @login_required
 def requests_page(request: HttpRequest) -> HttpResponse:
-    """Reiter „Anträge“: offene (älteste zuerst) bzw. entschiedene Mitgliedsanträge, ohne unbestätigte; feste Zahl
-    Abfragen."""
+    """Reiter „Anträge“: offene (älteste zuerst, vollständig) bzw. entschiedene Mitgliedsanträge (seitenweise), ohne
+    unbestätigte; feste Zahl Abfragen."""
     can_edit = _guard(request)
     decided = request.GET.get("stand") == DECIDED
-    rows = list(services.decided_requests() if decided else services.open_requests())
+    page = None
+    if decided:
+        page = Paginator(services.decided_requests(), DECIDED_PER_PAGE).get_page(request.GET.get("seite"))
+    rows = list(page.object_list if page else services.open_requests())
     url = reverse("membership_requests")
     filters = [("Offen", url, not decided), ("Entschieden", f"{url}?stand={DECIDED}", decided)]
-    context = {"tab": "requests", "can_edit": can_edit, "rows": rows, "decided": decided, "filters": filters}
+    context = {
+        "tab": "requests",
+        "can_edit": can_edit,
+        "rows": rows,
+        "decided": decided,
+        "filters": filters,
+        "page": page,
+    }
     return render(request, "membership/requests.html", context)
 
 
@@ -86,6 +98,7 @@ def request_detail(request: HttpRequest, pk: int) -> HttpResponse:
     if request.method == "POST" and own_matter:
         raise PermissionDenied
     subject = found.person or target
+    no_mandate = is_open and not found.iban_encrypted and (subject is None or mandates.active_of(subject) is None)
     form = None
     if can_edit and is_open and not own_matter:
         initial = {
@@ -136,6 +149,10 @@ def request_detail(request: HttpRequest, pk: int) -> HttpResponse:
         "form": form,
         "own_matter": own_matter and is_open,
         "own_matter_text": services.OWN_MATTER,
+        "waiting_text": services.NO_OTHER_HEAD
+        if own_matter and is_open and not rights.has_other_head(request.user)
+        else "",
+        "no_mandate": no_mandate,
         "subject_club": services.club_membership_of(subject) if is_open else None,
         "url": reverse("membership_request", args=[found.pk]),
     }

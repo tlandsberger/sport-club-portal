@@ -100,9 +100,10 @@ Zugang stellen können. Den Einzug macht der Verein weiter außerhalb des Portal
   (`docs/betrieb.md`).
 - ➖ Gibt es nur einen Vereinsleiter, bleiben dessen eigene Anträge liegen.
 - ➖ Der Austritt wirkt ohne Prüfung; Fehler korrigiert die Vereinsleitung nachträglich.
-- ➖ Ein Wiedereintritt überschreibt das alte Eintrittsdatum ([ADR 0002](0002-personen-und-rollen.md)).
-- ➖ Endet eine Mitgliedschaft über die Personenseite und wird das zurückgenommen, lebt ein schon beendetes Mandat nicht
-  wieder auf.
+- ➖ Ein Wiedereintritt überschreibt das Eintrittsdatum an der Mitgliedschaft
+  ([ADR 0002](0002-personen-und-rollen.md)). Austritte behalten das frühere Datum, das Änderungsprotokoll die alten.
+- ➖ Wird ein Austrittsdatum außerhalb der Mitgliedschaft erst früher und dann später gesetzt, bleibt ein vom täglichen
+  Job beendetes Mandat beendet.
 - ➖ Ein öffentliches Formular ist angreifbar; Begrenzung und Bestätigung mindern Missbrauch, verhindern ihn nicht ganz.
 
 ## Verworfene Alternativen
@@ -111,3 +112,21 @@ Zugang stellen können. Den Einzug macht der Verein weiter außerhalb des Portal
 - **Austritt mit Freigabe:** Die Kündigung ist einseitig und braucht keine Zustimmung.
 - **Eigener Schlüssel für Bankdaten:** ein zweites Geheimnis, das gesichert werden muss.
 - **Beitragsberechnung, Lastschriftdatei, Online-Signatur:** nicht Teil dieses Schritts.
+
+## Nachtrag 2026-12-25
+
+- **Änderungen außerhalb der Mitgliedschaft:** `people` hat den Hook `register_membership_change`. Er läuft in der
+  Transaktion der Änderung. `membership` ignoriert darüber, was sie selbst ausgelöst hat. Sonst gilt:
+  - Ein gesetztes oder zurückgenommenes Ende einer Abteilung merkt sich ein laufender Vereinsaustritt. Beim
+    Zurücknehmen stellt er diesen Stand her.
+  - Wird ein Vereinsaustritt zurückgenommen oder auf später verlegt, läuft ein vom täglichen Job zu diesem Datum
+    beendetes Mandat wieder, wenn es kein neueres gibt.
+- **Technische Verwaltung:** Ein geändertes Austrittsdatum einer Vereins- oder Abteilungsmitgliedschaft läuft über
+  `people.services`, mit deren Prüfungen, Folgen und Hooks. Anlegen, Löschen und die übrigen Felder speichert sie weiter
+  direkt.
+- **Gast:** Die Rolle Gast endet erst, wenn die Vereinsmitgliedschaft beginnt. Liegt der Eintritt bei der Annahme in der
+  Zukunft, beendet sie ein täglicher Job ab dem Eintritt.
+- **Austritt:** `Resignation.joined_on` hält das Eintrittsdatum zur Zeit der Erklärung fest (leer: unbekannt).
+- **Zwischenstand des Antragsformulars:** Er kann Bankdaten enthalten. Ein Job entfernt alle 5 Minuten Stände, die
+  älter als 2 Stunden sind, aus den Datenbank-Sitzungen. Die Sitzung selbst bleibt.
+- **Löschen einer Person:** Es beendet alle Datenbank-Sitzungen des Benutzers, auch solche ohne allauth-`UserSession`.

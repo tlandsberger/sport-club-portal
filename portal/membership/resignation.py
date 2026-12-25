@@ -26,6 +26,7 @@ from portal.people.models import ClubMembership, DepartmentMembership, Person
 from portal.people.services import MembershipError
 
 from . import rights, signals
+from .changes import own_changes
 from .models import NoticePeriod, NoticeRule, Resignation
 
 logger = logging.getLogger(__name__)
@@ -105,6 +106,7 @@ def _active(queryset: Any) -> Any:
     return queryset.filter(withdrawn_at__isnull=True)
 
 
+@own_changes()
 def declare(person: Person, department: Department | None, *, by: Any, received: date | None = None) -> Resignation:
     """Austritt aus dem Verein (``department`` leer) bzw. einer Abteilung erklären; wirkt sofort zum Datum nach den
     Kündigungsregeln (``received``: Eingang, ohne Angabe heute – abweichend tragen das nur Vereinsleiter ein). Der
@@ -152,6 +154,7 @@ def _declare_club(person: Person, received: date, by: Any) -> Resignation:
         person=person,
         received_on=received,
         left_on=left_on,
+        joined_on=membership.joined_on,
         declared_by=by,
         ended_departments=ended,
         **_entered_by(by, person),
@@ -189,6 +192,7 @@ def _declare_department(person: Person, department: Department, received: date, 
         department_membership=current,
         received_on=received,
         left_on=left_on,
+        joined_on=current.joined_on,
         declared_by=by,
         **_entered_by(by, person),
     )
@@ -218,6 +222,12 @@ def _set_restore_date(membership: DepartmentMembership, day: date | None) -> Non
         if changed:
             club.ended_departments = entries
             club.save(update_fields=["ended_departments"])
+
+
+def follow_department_change(membership: DepartmentMembership, day: date | None) -> None:
+    """Das Ende der Abteilung wurde außerhalb der Mitgliedschaft gesetzt (``day``) bzw. zurückgenommen (``None``):
+    Ein laufender Vereinsaustritt, der sie beendet hat, stellt beim Zurücknehmen diesen Stand her."""
+    _set_restore_date(membership, day)
 
 
 def _sync_department_resignations(person: Person) -> None:
@@ -352,6 +362,7 @@ def _track_departments(found: Resignation, *, cut: date | None = None) -> None:
         found.save(update_fields=["ended_departments"])
 
 
+@own_changes()
 def change_date(found: Resignation, left_on: date, *, by: Any) -> None:
     """Austrittsdatum ändern (z. B. Korrektur nach Rücksprache). Verein: Die durch diesen Austritt beendeten
     Abteilungen enden mit dem neuen Datum, höchstens zu ihrem eigenen Datum."""
@@ -388,6 +399,7 @@ def change_date(found: Resignation, left_on: date, *, by: Any) -> None:
     transaction.on_commit(lambda: _send_change(found, withdrawn=False))
 
 
+@own_changes()
 def withdraw(found: Resignation, *, by: Any) -> None:
     """Austritt zurücknehmen, nur bis zum Austrittsdatum. Verein: stellt die Vereinsmitgliedschaft und genau die
     Abteilungen wieder her, die dieser Austritt beendet bzw. vorgezogen hat."""

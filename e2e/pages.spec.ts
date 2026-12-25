@@ -677,6 +677,14 @@ for (const scheme of ["light", "dark"] as const) {
       await head.page.getByRole("button", { name: "IBAN anzeigen" }).click();
       await expect(head.page.getByRole("heading", { level: 1, name: /SEPA-Mandat M-/ })).toBeVisible();
       await expectNoA11yViolations(head.page);
+      // Blätterleiste: Die Demo-Daten haben in „Entschieden“ eine zweite Seite (dasselbe Partial wie in „Austritte“)
+      await head.page.goto("/verein/mitgliedschaft/?stand=entschieden");
+      const pager = head.page.getByRole("navigation", { name: "Seiten der entschiedenen Anträge" });
+      await expect(pager).toBeVisible();
+      await expectNoA11yViolations(head.page);
+      await pager.getByRole("link", { name: "Weiter" }).click();
+      await expect(pager).toContainText("Seite 2 von");
+      await expectNoA11yViolations(head.page);
       await head.context.close();
     });
 

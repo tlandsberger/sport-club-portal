@@ -54,7 +54,7 @@ class Wizard:
     def __init__(self, request: HttpRequest, *, own: bool) -> None:
         self.request = request
         self.own = own
-        self.key = "membership_apply_own" if own else "membership_apply"
+        self.key = services.OWN_FORM_STATE_KEY if own else services.FORM_STATE_KEY
         self.state: dict[str, Any] = dict(request.session.get(self.key) or {})
         self.user = request.user if own else None
         self.own_person = people_rights.person_of(request.user) if own else None
