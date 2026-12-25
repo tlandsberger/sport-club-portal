@@ -179,6 +179,39 @@ def restore_person_hooks(
     _person_filters.update(filters)
 
 
+# Änderungen an Mitgliedschaften, auf die andere Apps reagieren; ``people`` kennt sie nicht.
+# ``func(membership, old_left_on, new_left_on, by, *, kind)`` mit ``kind`` „join“, „leave“, „change“ oder „undo“.
+# Bei „join“ ist ``old_left_on`` immer leer (neue Zeit, auch beim Wiedereintritt). Gemeldet wird nur die direkt
+# geänderte Mitgliedschaft, nicht die Abteilungen, die ein Vereinsaustritt mitändert.
+MembershipChange = Callable[..., None]
+_membership_changes: list[MembershipChange] = []
+
+
+def register_membership_change(func: MembershipChange) -> None:
+    """Anmelden (in ``AppConfig.ready``); aufgerufen in der Transaktion der Änderung. Doppeltes Anmelden zählt
+    einmal."""
+    if func not in _membership_changes:
+        _membership_changes.append(func)
+
+
+def snapshot_membership_changes() -> list[MembershipChange]:
+    return list(_membership_changes)
+
+
+def restore_membership_changes(funcs: Iterable[MembershipChange]) -> None:
+    _membership_changes[:] = funcs
+
+
+def _changed(
+    membership: ClubMembership | DepartmentMembership,
+    old_left_on: date | None,
+    by: User | None,
+    kind: str,
+) -> None:
+    for func in list(_membership_changes):
+        func(membership, old_left_on, membership.left_on, by, kind=kind)
+
+
 def _fmt(day: date) -> str:
     return day.strftime("%d.%m.%Y")
 
@@ -242,6 +275,8 @@ def join_club(
     number = (member_number or "").strip() or None
     with transaction.atomic():
         membership = ClubMembership.objects.filter(person=person).first()
+        fields = ["joined_on", "left_on"]
+        before = audit.snapshot(membership, fields) if membership is not None else None
         if membership is not None:
             if membership.left_on is None or membership.left_on >= joined_on:
                 raise MembershipError(
@@ -257,7 +292,15 @@ def join_club(
                 raise MembershipError(f"Die Mitgliedsnummer {number} ist schon vergeben.")
             membership.member_number = number
         membership.save()
-        _log("club_join", f"{person} ist am {_fmt(joined_on)} in den Verein eingetreten{_how(how)}", person, by)
+        # Wiedereintritt: Eintritt und Austritt der früheren Zeit werden überschrieben, das Protokoll behält sie.
+        changes = (
+            audit.diff(before, audit.snapshot(membership, fields), audit.labels_for(ClubMembership, fields))
+            if before is not None
+            else None
+        )
+        text = f"{person} ist am {_fmt(joined_on)} in den Verein eingetreten{_how(how)}"
+        _log("club_join", text, person, by, changes)
+        _changed(membership, None, by, "join")
     return membership
 
 
@@ -304,6 +347,7 @@ def leave_club(person: Person, left_on: date, by: User | None) -> None:
         if left_on < timezone.localdate():
             for role in person.role_assignments.filter(department__isnull=False):
                 remove_role(role, by)
+        _changed(membership, None, by, "leave")
 
 
 def remove_roles_after_leaving(today: date | None = None) -> int:
@@ -360,6 +404,7 @@ def join_department(
         )
         DepartmentProfile.objects.get_or_create(person=person, department=department)
         _log("department_join", f"{person} ist am {_fmt(joined_on)} in {department} eingetreten{_how(how)}", person, by)
+        _changed(membership, None, by, "join")
     return membership
 
 
@@ -380,6 +425,7 @@ def leave_department(membership: DepartmentMembership, left_on: date, by: User |
             membership.person,
             by,
         )
+        _changed(membership, None, by, "leave")
 
 
 # Austritt ändern und zurücknehmen
@@ -429,6 +475,7 @@ def _change_club_left_on(membership: ClubMembership, left_on: date, by: User | N
         by,
     )
     _remove_department_roles_if_past(person, left_on, by)
+    _changed(membership, old, by, "change")
 
 
 def _change_department_left_on(membership: DepartmentMembership, left_on: date, by: User | None) -> None:
@@ -452,6 +499,7 @@ def _change_department_left_on(membership: DepartmentMembership, left_on: date, 
         membership.person,
         by,
     )
+    _changed(membership, old, by, "change")
 
 
 def _check_no_later_period(membership: DepartmentMembership, left_on: date | None) -> None:
@@ -489,6 +537,7 @@ def undo_leave(membership: ClubMembership | DepartmentMembership, by: User | Non
             membership.left_on = None
             membership.save()
             _log("club_leave_undo", f"Vereinsaustritt von {person} zum {_fmt(old)} zurückgenommen", person, by)
+            _changed(membership, old, by, "undo")
             return
         club = ClubMembership.objects.filter(person=person).first()
         until = club.left_on if club is not None else None
@@ -501,6 +550,7 @@ def undo_leave(membership: ClubMembership | DepartmentMembership, by: User | Non
             person,
             by,
         )
+        _changed(membership, old, by, "undo")
 
 
 def family_of(own: Person) -> list[Person]:

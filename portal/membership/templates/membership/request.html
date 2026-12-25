@@ -59,7 +59,7 @@
   {% elif found.mandate_agreed_at is None %}
   <section class="card bg-base-100 shadow-sm" aria-labelledby="h-mandate"><div class="card-body">
     <h2 class="card-title" id="h-mandate">SEPA-Mandat</h2>
-    <p>{% if is_open and found.person %}Kein neues SEPA-Mandat im Antrag: Das laufende SEPA-Mandat von {{ found.person.display_name }} gilt weiter.{% else %}Kein SEPA-Mandat im Antrag.{% endif %}</p>
+    <p>{% if is_open and found.person and not no_mandate %}Kein neues SEPA-Mandat im Antrag: Das laufende SEPA-Mandat von {{ found.person.display_name }} gilt weiter.{% else %}Kein SEPA-Mandat im Antrag.{% endif %}</p>
   </div></section>
   {% endif %}
 
@@ -127,7 +127,10 @@
   {% endif %}
 
   {% if own_matter %}
-  <div role="alert" class="alert alert-soft alert-error"><i class="bi bi-person-lock" aria-hidden="true"></i><span>{{ own_matter_text }}</span></div>
+  <div role="alert" class="alert alert-soft alert-error"><i class="bi bi-person-lock" aria-hidden="true"></i><span>{{ own_matter_text }}{% if waiting_text %} {{ waiting_text }}{% endif %}</span></div>
+  {% endif %}
+  {% if no_mandate %}
+  <div role="alert" class="alert alert-soft alert-error"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i><span>Mit der Annahme entsteht keine Mitgliedschaft mit laufendem SEPA-Mandat: Im Antrag steht keines, und {% firstof target.display_name found.display_name %} hat kein laufendes. Nach der Annahme kann die Bankverbindung unter „Mitgliedschaft“ angegeben oder ein Mandat von Papier auf der Seite der Person erfasst werden.</span></div>
   {% endif %}
   {% if subject_club %}
   <p class="text-base-content/70">{% firstof target.display_name found.person.display_name %} ist schon Vereinsmitglied; der Posten „Verein“ wird beim Annehmen ohne neuen Eintritt erledigt (das Eintrittsdatum beim Verein wird nicht verwendet), ein vorhandener Vereinstarif bleibt.</p>

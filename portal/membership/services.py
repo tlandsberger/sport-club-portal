@@ -22,6 +22,8 @@ from __future__ import annotations
 import hashlib
 import ipaddress
 import secrets
+import string
+import time
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -29,10 +31,12 @@ from typing import Any
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.contrib.sessions.backends.db import SessionStore
+from django.contrib.sessions.models import Session
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.validators import validate_email
 from django.db import IntegrityError, transaction
-from django.db.models import Prefetch, Q, QuerySet
+from django.db.models import F, Prefetch, Q, QuerySet
 from django.urls import reverse
 from django.utils import timezone
 
@@ -49,6 +53,7 @@ from portal.people import services as people_services
 from portal.people.models import ClubMembership, DepartmentMembership, Gender, Person, Representation, RoleKind
 
 from . import config, mandates, rights, tariffs
+from .changes import own_changes
 from .mandates_validation import BANK_UNREADABLE, mask_iban, normalize_bic, normalize_iban
 from .models import Decision, MembershipRequest, MembershipSettings, RequestItem, RequestStatus, Tariff
 
@@ -87,6 +92,9 @@ MANDATE_TEXT_CHANGED = (
     "Der Text des SEPA-Mandats hat sich inzwischen geändert. Bitte lies ihn noch einmal und erteile das Mandat neu."
 )
 FORM_STATE_MAX_AGE = 2 * 60 * 60  # Sekunden: so lange bleibt der Zwischenstand des Formulars in der Sitzung
+# Sitzungsschlüssel des Zwischenstands: öffentliches Formular und Antrag unter „Ich“
+FORM_STATE_KEY = "membership_apply"
+OWN_FORM_STATE_KEY = "membership_apply_own"
 
 APPLICANT_FIELDS = (*Person.CORE_FIELDS, *Person.CONTACT_FIELDS)
 GUARDIAN_FIELDS = ("first_name", "last_name", "email", "phone")
@@ -103,6 +111,35 @@ class StaleError(ValidationError):
     def __init__(self, message: str, *, step: str) -> None:
         super().__init__(message)
         self.step = step
+
+
+def expire_form_states(now: float | None = None) -> int:
+    """Veraltete Zwischenstände des Antragsformulars (älter als ``FORM_STATE_MAX_AGE``) aus den Datenbank-Sitzungen
+    entfernen, sonst bleibt die Sitzung unverändert (auch ihr Ablauf). Abgelaufene Sitzungen bleiben liegen, die
+    löscht der tägliche Job. Liefert die Zahl der geänderten Sitzungen."""
+    moment = time.time() if now is None else now
+    store = SessionStore()
+    count = 0
+    for session in Session.objects.filter(expire_date__gt=timezone.now()).iterator():
+        data = session.get_decoded()
+        stale = [
+            key
+            for key in (FORM_STATE_KEY, OWN_FORM_STATE_KEY)
+            if key in data and moment - float(data[key].get("at") or 0) > FORM_STATE_MAX_AGE
+        ]
+        if not stale:
+            continue
+        for key in stale:
+            del data[key]
+        # Nur, wenn die Sitzung seit dem Lesen nicht neu gespeichert wurde; sonst beim nächsten Lauf.
+        count += Session.objects.filter(pk=session.pk, session_data=session.session_data).update(
+            session_data=store.encode(data)
+        )
+    return count
+
+
+def expire_form_states_job() -> None:
+    expire_form_states()
 
 
 def accepting() -> bool:
@@ -714,45 +751,87 @@ def decided_requests() -> QuerySet[MembershipRequest]:
 
 def open_request_count(user: Any) -> int:
     """Zahl der Anträge, über die der Vereinsleiter entscheiden kann (für „Zu tun“): offen und keine eigene Sache
-    nach ``is_own_matter`` – selbst gestellt, für die eigene oder eine vertretene Person, mit einer eigenen
-    E-Mail-Adresse. Doppelungen nach Name und Geburtsdatum prüfen erst Seite und Service. Eine Abfrage."""
-    rows = MembershipRequest.objects.filter(status=RequestStatus.SUBMITTED, decided_at__isnull=True)
-    rows = rows.exclude(submitted_by=user)
+    nach ``is_own_matter``. Feste Zahl Abfragen (ohne offene Anträge nur eine)."""
+    rows = list(MembershipRequest.objects.filter(status=RequestStatus.SUBMITTED, decided_at__isnull=True))
+    if not rows:
+        return 0
+    mine = _own_persons(user)
+    return sum(not is_own_matter(user, found, mine=mine) for found in rows)
+
+
+def _own_persons(user: Any) -> list[Person]:
+    """Die eigene und die vertretenen Personen samt Benutzer (für ``is_own_matter``), eine Abfrage."""
     own = people_rights.person_of(user)
-    if own is not None:
-        represented = Representation.objects.filter(representative=own).values("represented_id")
-        rows = rows.exclude(person=own).exclude(person__in=represented)
-        for address in {value for value in (getattr(user, "email", ""), own.email) if value}:
-            rows = rows.exclude(
-                Q(email__iexact=address) | Q(applicant__email__iexact=address) | Q(guardian__email__iexact=address)
-            )
-    return rows.count()
+    if own is None:
+        return []
+    return list(
+        Person.objects.filter(Q(pk=own.pk) | Q(representatives__representative=own)).select_related("user").distinct()
+    )
 
 
 def is_own_matter(
-    user: Any, found: MembershipRequest, target: Person | None = None, guardian_target: Person | None = None
+    user: Any,
+    found: MembershipRequest,
+    target: Person | None = None,
+    guardian_target: Person | None = None,
+    *,
+    mine: list[Person] | None = None,
 ) -> bool:
     """Niemand entscheidet über die eigene Sache (ADR 0006): Antrag vom Benutzer selbst gestellt, für die eigene oder
-    eine vertretene Person (``people.rights.is_self_approval``; im Verein gibt es keine erlaubte eigene Freigabe),
-    Zusammenführen mit einer solchen Person bzw. die eigene Person als Vertretung. Öffentliches Formular auch ohne
-    gewähltes Ziel: eine E-Mail-Adresse des Antrags (Kontaktadresse, Person, erziehungsberechtigte Person) ist die
-    des Benutzers oder seiner Person, oder die eigene bzw. eine vertretene Person steht unter den möglichen
-    Doppelungen (``duplicates``, ``guardian_duplicates``)."""
+    eine vertretene Person (im Verein gibt es keine erlaubte eigene Freigabe), Zusammenführen mit einer solchen
+    Person bzw. die eigene Person als Vertretung. Öffentliches Formular auch ohne gewähltes Ziel: eine E-Mail-Adresse
+    des Antrags (Kontaktadresse, Person, erziehungsberechtigte Person) ist die des Benutzers oder seiner Person, oder
+    die eigene bzw. eine vertretene Person wäre eine mögliche Doppelung (``duplicates``, ``guardian_duplicates``).
+
+    ``mine``: ``_own_persons(user)``, wenn schon geladen; dann ohne weitere Abfragen."""
     if found.submitted_by_id is not None and found.submitted_by_id == getattr(user, "pk", None):
         return True
     own = people_rights.person_of(user)
     if own is None:
         return False
-    subjects = [person for person in (found.person, target) if person is not None]
-    if any(people_rights.is_self_approval(user, person) for person in subjects):
+    mine = _own_persons(user) if mine is None else mine
+    ids = {person.pk for person in mine}
+    if found.person_id in ids or (target is not None and target.pk in ids):
         return True
     if guardian_target is not None and own.pk == guardian_target.pk:
         return True
-    mine = {address.strip().lower() for address in (getattr(user, "email", ""), own.email) if address}
-    if mine & _request_emails(found):
+    addresses = {address.strip().lower() for address in (getattr(user, "email", ""), own.email) if address}
+    if addresses & _request_emails(found):
         return True
-    candidates = [*duplicates(found), *guardian_duplicates(found)]
-    return any(people_rights.is_self_approval(user, person) for person in candidates)
+    return any(_would_duplicate(found, person) for person in mine)
+
+
+_ASCII_LOWER = str.maketrans(string.ascii_uppercase, string.ascii_lowercase)
+
+
+def _iequal(stored: str, value: str) -> bool:
+    """Wie ``__iexact`` unter SQLite: Groß- und Kleinschreibung zählt nur bei ASCII-Buchstaben nicht."""
+    return stored.translate(_ASCII_LOWER) == value.translate(_ASCII_LOWER)
+
+
+def _would_duplicate(found: MembershipRequest, person: Person) -> bool:
+    """Stünde ``person`` unter ``duplicates`` oder ``guardian_duplicates`` des Antrags? Ohne Abfragen (``person`` mit
+    geladenem Benutzer)."""
+    user = getattr(person, "user", None)
+    addresses = [value for value in (person.email, user.email if user is not None else "") if value]
+
+    def same_name(values: dict[str, Any]) -> bool:
+        first, last = _text(values, "first_name"), _text(values, "last_name")
+        return bool(first and last) and _iequal(person.first_name, first) and _iequal(person.last_name, last)
+
+    def same_address(values: dict[str, Any]) -> bool:
+        email = _text(values, "email")
+        return bool(email) and any(_iequal(address, email) for address in addresses)
+
+    if found.person_id is None:
+        born = applicant_value(found, "birth_date")
+        if same_address(found.applicant):
+            return True
+        if born is not None and person.birth_date == born and same_name(found.applicant):
+            return True
+    if not found.guardian or found.submitted_by_id is not None:
+        return False
+    return same_address(found.guardian) or same_name(found.guardian)
 
 
 def _request_emails(found: MembershipRequest) -> set[str]:
@@ -778,8 +857,12 @@ TARGET_UNKNOWN = "Zusammenführen geht nur mit einer der angezeigten möglichen 
 TARIFF_FOREIGN = "Der Tarif passt nicht zur Mitgliedschaft."
 ALREADY_MEMBER_NOTE = "schon Mitglied"
 OWN_MATTER = (
-    "Das ist eine eigene Sache (du selbst oder eine Person, die du vertrittst). Darüber entscheidet eine andere "
-    "Person aus der Vereinsleitung."
+    "Das ist eine eigene Sache (du selbst oder eine Person, die du vertrittst). Darüber entscheidet ein anderer "
+    "Vereinsleiter."
+)
+NO_OTHER_HEAD = (
+    "Zurzeit gibt es keinen anderen Vereinsleiter. Der Antrag bleibt liegen, bis es einen weiteren gibt. Ernenne "
+    "einen weiteren Vereinsleiter oder bitte einen Vereinsadministrator darum."
 )
 HOW = "Mitgliedsantrag"
 NOTIFICATION_KIND = "membership"
@@ -916,14 +999,20 @@ def _guardian_name(found: MembershipRequest) -> str:
     return f"{guardian.get('first_name', '')} {guardian.get('last_name', '')}".strip()
 
 
-def _person_for(found: MembershipRequest, target: Person | None, field_choices: dict[str, str], by: Any) -> Person:
+def _person_for(
+    found: MembershipRequest, target: Person | None, field_choices: dict[str, str], by: Any, *, member_now: bool
+) -> Person:
     """Beantragte Person: die bekannte (unter „Ich“), die gewählte Doppelung (Felder nach Wahl ergänzt) oder neu. Eine
-    Rolle Gast endet vorher (``events.guests.end_guest``), damit Gastdaten nur über ``guests`` geändert werden."""
+    Rolle Gast endet vorher (``events.guests.end_guest``), damit Gastdaten nur über ``guests`` geändert werden – aber
+    nur, wenn die Vereinsmitgliedschaft schon begonnen hat (``member_now``); sonst beendet sie der tägliche Job
+    (``end_guests_of_new_members``)."""
     if found.person is not None:
-        guests.end_guest(found.person, by)
+        if member_now:
+            guests.end_guest(found.person, by)
         return found.person
     if target is not None:
-        guests.end_guest(target, by)
+        if member_now:
+            guests.end_guest(target, by)
         values = _merged_values(found, target, field_choices)
         if values:
             people_services.update_person(target, values, by, fields=tuple(values), how=HOW)
@@ -1002,6 +1091,12 @@ def _record_consents(found: MembershipRequest, person: Person, accepted: set[int
         )
 
 
+NO_MANDATE_NOTE = (
+    "Es gibt kein laufendes SEPA-Mandat. Die Bankverbindung lässt sich unter „Mitgliedschaft“ angeben oder als "
+    "Mandat von Papier auf der Seite der Person erfassen."
+)
+
+
 def resignation_hint(left_on: date) -> str:
     """Hinweis, wenn eine Person mit erklärtem Austritt als „schon Mitglied“ gilt."""
     return f"Austritt zum {left_on:%d.%m.%Y} erklärt – zurücknehmen unter „Austritte“, falls die Person bleibt."
@@ -1033,6 +1128,7 @@ def _result_address(found: MembershipRequest, person: Person | None) -> str:
     return found.email if minor else own
 
 
+@own_changes()
 def decide(
     found: MembershipRequest,
     *,
@@ -1048,17 +1144,18 @@ def decide(
 
     Beim Annehmen: Person anlegen bzw. die vorhandene nutzen – unter „Ich“ die bekannte, sonst ``target`` (nur eine
     der ``duplicates``; Felder je ``field_choices`` ``"keep"``/``"take"``, leere werden gefüllt) oder neu. Eine
-    Rolle Gast endet (``events.guests.end_guest``). Mitgliedschaften (``join_club``/``join_department``, auch ein
-    Wiedereintritt), Tarife, bei Minderjährigen die Vertretung (unter „Ich“ der Benutzer, sonst ``guardian_target``
-    aus ``guardian_duplicates`` oder eine neue Person), Einwilligungen der angenommenen Mitgliedschaften, SEPA-Mandat
-    und Einladung (Person bzw. Vertreter, ohne eingerichteten Zugang). Fehler als ``ValidationError``, dann bleibt
-    alles unverändert. Nach dem Commit: Ergebnis an die Antragsteller, neue Mitglieder an die Abteilungsleitung.
-    Hinweise (z. B. Einladung nicht möglich) stehen in ``notes``."""
+    Rolle Gast endet, sobald die Vereinsmitgliedschaft begonnen hat (``events.guests.end_guest``). Mitgliedschaften
+    (``join_club``/``join_department``, auch ein Wiedereintritt), Tarife, bei Minderjährigen die Vertretung (unter „Ich“
+    der Benutzer, sonst ``guardian_target`` aus ``guardian_duplicates`` oder eine neue Person), Einwilligungen der
+    angenommenen Mitgliedschaften, SEPA-Mandat und Einladung (Person bzw. Vertreter, ohne eingerichteten Zugang). Fehler
+    als ``ValidationError``, dann bleibt alles unverändert. Nach dem Commit: Ergebnis an die Antragsteller, neue
+    Mitglieder an die Abteilungsleitung. Hinweise (z. B. Einladung nicht möglich) stehen in ``notes``."""
     if not rights.is_head(by) or is_own_matter(by, found, target, guardian_target):
         raise PermissionDenied
     if found.status != RequestStatus.SUBMITTED or found.decided_at is not None:
         raise ValidationError(ALREADY_DECIDED)
-    chosen = _choices(found, items, club_membership_of(found.person or target))
+    club = club_membership_of(found.person or target)
+    chosen = _choices(found, items, club)
     if target is not None and target.pk not in {person.pk for person in duplicates(found)}:
         raise ValidationError(TARGET_UNKNOWN)
     if guardian_target is not None and guardian_target.pk not in {p.pk for p in guardian_duplicates(found)}:
@@ -1077,7 +1174,11 @@ def decide(
             if accepted:
                 # Vorher gespeicherte Adresse des Ziels: nur sie kommt für eine Einladung in Frage.
                 stored_email = target.email if target is not None and found.person is None else None
-                person = _person_for(found, target, field_choices, by)
+                # Beginn der Vereinsmitgliedschaft: die laufende bzw. die jetzt angenommene.
+                starts = [club.joined_on] if club is not None else []
+                starts += [c.joined_on for c in accepted if c.item.department_id is None and c.joined_on]
+                member_now = bool(starts) and min(starts) <= timezone.localdate()
+                person = _person_for(found, target, field_choices, by, member_now=member_now)
                 _accept(found, person, accepted, guardian_target, by, notes, stored_email)
             for choice in chosen:
                 item = choice.item
@@ -1101,6 +1202,8 @@ def decide(
                 actor=by,
                 person_id=found.person_id,
             )
+            if person is not None and not found.iban_encrypted and mandates.active_of(person) is None:
+                notes.append(f"{found.display_name}: {NO_MANDATE_NOTE}")
             for choice in chosen:
                 if choice.already and choice.left_on is not None:
                     notes.append(f"{found.display_name}: {resignation_hint(choice.left_on)}")
@@ -1117,6 +1220,28 @@ def decide(
         raise ValidationError(str(problem)) from problem
     found.notes = tuple(notes)
     return found
+
+
+def end_guests_of_new_members(today: date | None = None) -> int:
+    """Täglicher Job: Wer über einen Antrag mit späterem Eintritt angenommen wurde, bleibt bis dahin Gast. Hat die
+    Vereinsmitgliedschaft begonnen, endet die Rolle Gast (``guests.end_guest``). Liefert die Zahl der Personen."""
+    day = today or timezone.localdate()
+    persons = Person.objects.filter(
+        Q(club_membership__left_on__isnull=True) | Q(club_membership__left_on__gte=day),
+        club_membership__joined_on__lte=day,
+        role_assignments__kind=RoleKind.GUEST,
+        membership_requests__status__in=[RequestStatus.ACCEPTED, RequestStatus.PARTLY],
+        membership_requests__decided_at__date__lt=F("club_membership__joined_on"),
+    ).distinct()
+    count = 0
+    for person in persons:
+        if guests.end_guest(person, None):
+            count += 1
+    return count
+
+
+def end_guests_of_new_members_job() -> None:
+    end_guests_of_new_members()
 
 
 def _accept(
@@ -1475,6 +1600,7 @@ def export_person(person: Person, *, full_iban: bool) -> dict[str, Any]:
                 "Mitgliedschaft": _where(row.department),
                 "Eingang": _iso(row.received_on),
                 "Austritt zum": _iso(row.left_on),
+                "Mitglied seit": _iso(row.joined_on),
                 "Erklärt von": _who(row.declared_by),
                 "Von der Vereinsleitung eingetragen": row.by_head,
                 "Erklärt am": _moment(row.created_at),

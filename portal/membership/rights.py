@@ -19,7 +19,7 @@ from django.db.models import Exists, Q
 
 from portal.people import rights as people_rights
 from portal.people import services as people_services
-from portal.people.models import ClubMembership, Person, Representation
+from portal.people.models import ClubMembership, Person, Representation, RoleAssignment, RoleKind
 
 from . import config
 from .models import MembershipRequest, MembershipSettings, RequestStatus
@@ -27,6 +27,15 @@ from .models import MembershipRequest, MembershipSettings, RequestStatus
 
 def is_head(user: Any) -> bool:
     return people_rights.is_club_head(user)
+
+
+def has_other_head(user: Any) -> bool:
+    """Gibt es neben dem Benutzer einen weiteren aktiven Vereinsleiter (mit Benutzer)?"""
+    heads = RoleAssignment.objects.filter(kind=RoleKind.CLUB_HEAD, person__user__is_active=True)
+    own = people_rights.person_of(user)
+    if own is not None:
+        heads = heads.exclude(person=own)
+    return heads.exists()
 
 
 def can_view_requests(user: Any) -> bool:

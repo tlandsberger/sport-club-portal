@@ -10,7 +10,8 @@ from typing import Any
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
-from django.db.models import F, Q
+from django.core.paginator import Paginator
+from django.db.models import Q
 from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -26,6 +27,8 @@ from . import mandates, resignation, rights, services
 from .models import Mandate, Resignation, Tariff, TariffAssignment
 from .resignation_forms import EnterResignationForm, LeaveDateForm
 from .views import _guard, _require_head
+
+DONE_PER_PAGE = 50
 
 
 def _fmt(day: Any) -> str:
@@ -178,20 +181,26 @@ def my_resign(request: HttpRequest, person_pk: int, department_pk: int | None = 
 
 @login_required
 def resignations_page(request: HttpRequest) -> HttpResponse:
-    """Reiter „Austritte“: neue (noch nicht zur Kenntnis genommen) zuerst, dann die übrigen; feste Zahl Abfragen."""
+    """Reiter „Austritte“: neue (noch nicht zur Kenntnis genommen und nicht zurückgenommen) stehen vollständig oben,
+    die übrigen seitenweise; feste Zahl Abfragen."""
     can_edit = _guard(request)
-    rows = list(
-        Resignation.objects.select_related(
-            "person__club_membership", "department", "department_membership", "declared_by__person"
-        ).order_by(F("acknowledged_at").asc(nulls_first=True), "-created_at", "-pk")
+    found = Resignation.objects.select_related(
+        "person__club_membership", "department", "department_membership", "declared_by__person"
+    ).order_by("-created_at", "-pk")
+    new = Q(acknowledged_at__isnull=True, withdrawn_at__isnull=True)
+    page = Paginator(found.exclude(new), DONE_PER_PAGE).get_page(request.GET.get("seite"))
+    rows = [*found.filter(new), *page.object_list]
+    # Welcher Austritt gilt, hängt von allen Vereinsaustritten der gezeigten Personen ab, auch von anderen Seiten.
+    siblings = found.filter(
+        person_id__in=[row.person_id for row in rows], department__isnull=True, withdrawn_at__isnull=True
     )
-    today = timezone.localdate()
     context = {
         "tab": "resignations",
         "can_edit": can_edit,
         "rows": rows,
-        "today": today,
-        "current": resignation.current_ids(rows),
+        "page": page,
+        "today": timezone.localdate(),
+        "current": resignation.current_ids([*rows, *siblings]),
     }
     return render(request, "membership/resignations.html", context)
 

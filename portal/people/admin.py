@@ -69,14 +69,57 @@ class PersonAdmin(PortalAdmin):
         return [(name, {**options, "description": DELETE_HINT}), *rest]
 
 
+DATES_SEPARATELY = "Der neue Eintritt liegt nach dem bisherigen Austritt. Ändere Eintritt und Austritt nacheinander."
+
+
+class _LeaveViaServices(PortalAdmin):
+    """Ein geändertes Austrittsdatum läuft über ``services`` (Prüfungen, Abteilungen und Rollen, Protokoll und die
+    angemeldeten Empfänger anderer Apps); die übrigen Felder speichert die technische Verwaltung wie gewohnt. Lehnt
+    der Service ab, wird nichts gespeichert und die Meldung angezeigt."""
+
+    def save_model(self, request: HttpRequest, obj: Any, form: ModelForm, change: bool) -> None:
+        if not change or "left_on" not in form.changed_data:
+            super().save_model(request, obj, form, change)
+            return
+        model = type(obj)
+        old = model._default_manager.get(pk=obj.pk).left_on
+        new = obj.left_on
+        if old is not None and obj.joined_on > old:
+            raise services.MembershipError(DATES_SEPARATELY)
+        obj.left_on = old
+        super().save_model(request, obj, form, change)
+        membership = model._default_manager.get(pk=obj.pk)
+        by: Any = request.user
+        if new is None:
+            services.undo_leave(membership, by)
+        elif old is not None:
+            services.change_left_on(membership, new, by)
+        elif isinstance(membership, ClubMembership):
+            services.leave_club(membership.person, new, by)
+        else:
+            services.leave_department(membership, new, by)
+        # Für das Protokoll: der gespeicherte Stand (eine Rücknahme kann beim Vereinsaustritt enden).
+        obj.refresh_from_db()
+
+    def changeform_view(
+        self, request: HttpRequest, object_id: str | None = None, form_url: str = "", extra_context: Any = None
+    ) -> Any:
+        try:
+            return super().changeform_view(request, object_id, form_url, extra_context)
+        except services.MembershipError as error:
+            # Die Transaktion der Seite ist zurückgerollt.
+            self.message_user(request, str(error), messages.ERROR)
+            return HttpResponseRedirect(request.get_full_path())
+
+
 @admin.register(ClubMembership)
-class ClubMembershipAdmin(PortalAdmin):
+class ClubMembershipAdmin(_LeaveViaServices):
     list_display = ("person", "member_number", "joined_on", "left_on")
     search_fields = ("person__first_name", "person__last_name", "member_number")
 
 
 @admin.register(DepartmentMembership)
-class DepartmentMembershipAdmin(PortalAdmin):
+class DepartmentMembershipAdmin(_LeaveViaServices):
     list_display = ("person", "department", "joined_on", "left_on")
     list_filter = ("department",)
 

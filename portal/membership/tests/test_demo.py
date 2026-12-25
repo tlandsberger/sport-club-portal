@@ -58,7 +58,8 @@ def test_demo_data(mailoutbox, django_capture_on_commit_callbacks):
         assert mandate.bank()[1].startswith("DE")
     assert not mandates.active_of(Person.objects.get(first_name="Mia"))
 
-    requests = MembershipRequest.objects.order_by("applicant__first_name")
+    open_requests = MembershipRequest.objects.filter(status=RequestStatus.SUBMITTED)
+    requests = open_requests.order_by("applicant__first_name")
     assert [r.display_name for r in requests] == ["Hanna Hartmann", "Lotta Meyer"]
     assert {r.status for r in requests} == {RequestStatus.SUBMITTED}
     assert requests[1].guardian["first_name"] == "Petra"
@@ -80,8 +81,20 @@ def test_demo_leaves_only_the_open_requests_to_do_for_the_club_head():
         assert not list(source(viewer))
 
 
+def test_demo_has_a_second_page_of_rejected_requests(mailoutbox):
+    seed()
+    rejected = MembershipRequest.objects.filter(status=RequestStatus.REJECTED)
+    assert rejected.count() == 51
+    assert len({found.display_name for found in rejected}) == 51
+    assert not rejected.filter(person__isnull=False).exists() and not rejected.filter(submitted_by__isnull=False)
+    assert all(found.email.endswith("@example.org") and found.decided_by is None for found in rejected)
+    assert not {found.email for found in rejected} & set(Person.objects.values_list("email", flat=True))
+    assert Resignation.objects.count() == 1
+    assert not [mail for mail in mailoutbox if mail.to[0].endswith("@example.org")]
+
+
 def test_second_run_changes_nothing():
     seed()
     seed()
-    assert MembershipRequest.objects.count() == 2
+    assert MembershipRequest.objects.count() == 53
     assert Tariff.objects.count() == 5

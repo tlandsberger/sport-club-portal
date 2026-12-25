@@ -11,6 +11,8 @@ Regeln:
 - Ein Mandat gilt für alle Mitgliedschaften der Person; ein neues beendet ein noch laufendes (heute).
 - Es läuft bis einschließlich ``ended_on``; mit dem Austritt aus dem Verein endet es zum Austrittsdatum (``ended_on``
   in der Zukunft, ``ended_resignation``). Eine neue Bankverbindung in der Kündigungszeit endet ebenso.
+- Endet die Mitgliedschaft ohne Austrittserklärung, beendet der tägliche Job das Mandat (``ended_automatically``). Wird
+  dieser Austritt außerhalb der Mitgliedschaft zurückgenommen oder verlegt, läuft es wieder (``sync``).
 """
 
 from __future__ import annotations
@@ -108,7 +110,8 @@ def _end_running(person: Person, day: date, reason: str, by: Any) -> None:
     """Laufende Mandate der Person enden am Tag ``day`` (auch eines, das sonst erst mit dem Austritt endet)."""
     for old in Mandate.objects.filter(person=person).filter(Q(ended_on__isnull=True) | Q(ended_on__gt=day)):
         old.ended_on, old.ended_reason, old.ended_resignation = day, reason, None
-        old.save(update_fields=["ended_on", "ended_reason", "ended_resignation"])
+        old.ended_automatically = False
+        old.save(update_fields=["ended_on", "ended_reason", "ended_resignation", "ended_automatically"])
         audit.log(
             Area.MEMBERSHIP,
             "mandate_end",
@@ -362,7 +365,7 @@ def end_for_left_members() -> int:
         with transaction.atomic():
             day = max(left[mandate.person_id], mandate.granted_on)
             updated = Mandate.objects.filter(pk=mandate.pk, ended_on__isnull=True).update(
-                ended_on=day, ended_reason=MEMBERSHIP_ENDED
+                ended_on=day, ended_reason=MEMBERSHIP_ENDED, ended_automatically=True
             )
             if not updated:
                 continue
@@ -379,6 +382,24 @@ def end_for_left_members() -> int:
 
 def end_for_left_members_job() -> None:
     end_for_left_members()
+
+
+def revive_ended_automatically(person: Person, left_on: date, *, by: Any = None) -> None:
+    """Der Vereinsaustritt zum ``left_on`` wurde außerhalb der Mitgliedschaft zurückgenommen oder verlegt: Hat der
+    tägliche Job das zuletzt angelegte Mandat der Person zu diesem Datum beendet, läuft es weiter. Ein neueres Mandat
+    geht vor. Liegt das neue Datum auch zurück, beendet der Job es in der Nacht erneut."""
+    mandate = Mandate.objects.filter(person=person).order_by("-pk").first()
+    if mandate is None or not mandate.ended_automatically or mandate.ended_on != max(left_on, mandate.granted_on):
+        return
+    mandate.ended_on, mandate.ended_reason, mandate.ended_automatically = None, "", False
+    mandate.save(update_fields=["ended_on", "ended_reason", "ended_automatically"])
+    audit.log(
+        Area.MEMBERSHIP,
+        "mandate_revive",
+        f"SEPA-Mandat {mandate.reference} von „{person}“ läuft weiter (Austritt geändert bzw. zurückgenommen)",
+        actor=by,
+        person_id=person.pk,
+    )
 
 
 # Anzeige

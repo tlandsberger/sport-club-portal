@@ -26,6 +26,7 @@
       </li>
       {% endfor %}
     </ul>
+    {% if page %}{% include "shop/_pages.html" with label="Seiten der entschiedenen Anträge" %}{% endif %}
     {% elif decided %}
     <p class="text-base-content/70">Noch keine entschiedenen Mitgliedsanträge.</p>
     {% else %}

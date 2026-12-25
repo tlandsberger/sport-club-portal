@@ -184,6 +184,8 @@ class Resignation(models.Model):
     )
     received_on = models.DateField("Eingang")
     left_on = models.DateField("Austritt zum")
+    # Eintritt zur Zeit der Erklärung (ein Wiedereintritt überschreibt ihn an der Mitgliedschaft); leer: unbekannt.
+    joined_on = models.DateField("Mitglied seit", null=True, blank=True)
     declared_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,
@@ -400,6 +402,8 @@ class Mandate(models.Model):
         related_name="ended_mandates",
         verbose_name="Endet mit dem Austritt",
     )
+    # Vom täglichen Job beendet: läuft wieder, wenn der Vereinsaustritt zurückgenommen oder verlegt wird.
+    ended_automatically = models.BooleanField("Automatisch beendet", default=False)
     # Neue Bankverbindung unter „Meine Daten“: von der Vereinsleitung zur Kenntnis genommen
     acknowledged_at = models.DateTimeField("Zur Kenntnis genommen", null=True, blank=True)
     created_at = models.DateTimeField("Angelegt", auto_now_add=True)

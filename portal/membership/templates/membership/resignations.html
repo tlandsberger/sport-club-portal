@@ -16,7 +16,7 @@
       <div class="list-col-grow">
         <span class="font-semibold">{{ row.person.display_name }}</span>
         {% if row.is_withdrawn %}<span class="badge badge-ghost badge-sm">zurückgenommen</span>{% elif not row.acknowledged_at %}<span class="badge badge-soft badge-error badge-sm">neu</span>{% endif %}
-        <div class="text-sm text-base-content/70">{% if row.department %}Abteilung {{ row.department.name }}{% else %}Verein{% endif %} · Austritt zum {{ row.left_on|date:"d.m.Y" }} · Eingang {{ row.received_on|date:"d.m.Y" }}{% if row.by_head %} · von der Vereinsleitung eingetragen{% elif row.declared_by.person %} · erklärt von {{ row.declared_by.person.display_name }}{% endif %}</div>
+        <div class="text-sm text-base-content/70">{% if row.department %}Abteilung {{ row.department.name }}{% else %}Verein{% endif %}{% if row.joined_on %} · Mitglied seit {{ row.joined_on|date:"d.m.Y" }}{% endif %} · Austritt zum {{ row.left_on|date:"d.m.Y" }} · Eingang {{ row.received_on|date:"d.m.Y" }}{% if row.by_head %} · von der Vereinsleitung eingetragen{% elif row.declared_by.person %} · erklärt von {{ row.declared_by.person.display_name }}{% endif %}</div>
       </div>
       {% if can_edit and not row.is_withdrawn %}
       <div class="flex flex-wrap gap-2">
@@ -28,6 +28,7 @@
     </li>
     {% endfor %}
   </ul>
+  {% include "shop/_pages.html" with label="Seiten der Austritte" %}
   {% else %}
   <p class="text-base-content/70">Noch keine Austritte.</p>
   {% endif %}

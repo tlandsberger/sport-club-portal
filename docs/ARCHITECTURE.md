@@ -118,9 +118,14 @@ Einwilligungen über `compliance.consents`, Einladungen über `accounts.services
 | `core.todo.register` | „Zu tun“: Anträge, Austritte, Tarif prüfen, neue Bankverbindungen |
 | `people.services.register_person_section` | Abschnitt „Tarif und SEPA-Mandat“ der Personenseite |
 | `people.services.register_my_data_section` | Abschnitt „Bankverbindung“ unter „Meine Daten“ |
-| `core.scheduler.register_daily` | Mandate nach Vereinsaustritt beenden, Anträge aufräumen |
+| `people.services.register_membership_change` | Austritte und Mandate folgen Änderungen außerhalb der Mitgliedschaft (`membership.sync`) |
+| `core.scheduler.register_daily` | Mandate nach Vereinsaustritt beenden, Anträge aufräumen, Rolle Gast ab Eintritt beenden |
+| `core.scheduler.register_periodic` | veraltete Zwischenstände des Antragsformulars aus den Sitzungen entfernen |
 | `people.demo.register` | Demodaten (`membership.demo`): Tarife, Kündigungsregeln, Anträge, Austritt, Mandate |
 | `membership.signals` (app-intern) | Mandate folgen dem Austritt (erklärt, Datum geändert, zurückgenommen) |
+
+`people.services` ruft die angemeldeten Empfänger in der Transaktion seiner Änderungen an Mitgliedschaften auf. Auch die
+technische Verwaltung ändert Austrittsdaten über diese Services.
 
 `privacy` baut auf allen Fachbereichen auf. Keine bestehende App importiert `privacy`. Die App meldet sich in
 `PrivacyConfig.ready` an:
