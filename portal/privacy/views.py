@@ -88,8 +88,8 @@ def _download(content: bytes, content_type: str, filename: str) -> HttpResponse:
 def export_page(request: HttpRequest, pk: int) -> HttpResponse:
     person = _export_subject(request, pk)
     today = timezone.localdate()
-    data = export.collect(person, today)
-    export.log_access(person, request.user, "page")
+    data = export.collect(person, today, viewer=request.user)
+    export.log_access(person, request.user, "page", full_iban=export.contains_full_iban(person, request.user))
     own = people_rights.person_of(request.user)
     mine = own is not None and (
         own.pk == person.pk or Representation.objects.filter(representative=own, represented=person).exists()
@@ -113,8 +113,8 @@ def export_page(request: HttpRequest, pk: int) -> HttpResponse:
 def export_pdf(request: HttpRequest, pk: int) -> HttpResponse:
     person = _export_subject(request, pk)
     today = timezone.localdate()
-    content = pdf.render(person, export.collect(person, today), today)
-    export.log_access(person, request.user, "pdf")
+    content = pdf.render(person, export.collect(person, today, viewer=request.user), today)
+    export.log_access(person, request.user, "pdf", full_iban=export.contains_full_iban(person, request.user))
     return _download(content, pdf.CONTENT_TYPE, export.filename(person, today, "pdf"))
 
 
@@ -122,8 +122,8 @@ def export_pdf(request: HttpRequest, pk: int) -> HttpResponse:
 def export_json(request: HttpRequest, pk: int) -> HttpResponse:
     person = _export_subject(request, pk)
     today = timezone.localdate()
-    content = json.dumps(export.collect(person, today), ensure_ascii=False, indent=2).encode()
-    export.log_access(person, request.user, "json")
+    content = json.dumps(export.collect(person, today, viewer=request.user), ensure_ascii=False, indent=2).encode()
+    export.log_access(person, request.user, "json", full_iban=export.contains_full_iban(person, request.user))
     return _download(content, "application/json; charset=utf-8", export.filename(person, today, "json"))
 
 

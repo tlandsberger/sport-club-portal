@@ -1,0 +1,11 @@
+{% comment %}Reiter der Mitgliedschaft im Verein; tab: requests | resignations | tariffs | notice_rules | sepa | settings. Inaktive Reiter in base-content/70: DaisyUIs halbe Deckkraft reicht nicht für den Kontrast nach WCAG AA.{% endcomment %}
+<nav class="mb-6 overflow-x-auto" aria-label="Mitgliedschaft">
+  <div class="tabs tabs-border flex-nowrap">
+    <a class="tab whitespace-nowrap{% if tab == 'requests' %} tab-active{% else %} text-base-content/70{% endif %}" href="{% url 'membership_requests' %}"{% if tab == 'requests' %} aria-current="page"{% endif %}>Anträge</a>
+    <a class="tab whitespace-nowrap{% if tab == 'resignations' %} tab-active{% else %} text-base-content/70{% endif %}" href="{% url 'membership_resignations' %}"{% if tab == 'resignations' %} aria-current="page"{% endif %}>Austritte</a>
+    <a class="tab whitespace-nowrap{% if tab == 'tariffs' %} tab-active{% else %} text-base-content/70{% endif %}" href="{% url 'membership_tariffs' %}"{% if tab == 'tariffs' %} aria-current="page"{% endif %}>Tarife</a>
+    <a class="tab whitespace-nowrap{% if tab == 'notice_rules' %} tab-active{% else %} text-base-content/70{% endif %}" href="{% url 'membership_notice_rules' %}"{% if tab == 'notice_rules' %} aria-current="page"{% endif %}>Kündigungsregeln</a>
+    <a class="tab whitespace-nowrap{% if tab == 'sepa' %} tab-active{% else %} text-base-content/70{% endif %}" href="{% url 'membership_sepa' %}"{% if tab == 'sepa' %} aria-current="page"{% endif %}>SEPA</a>
+    <a class="tab whitespace-nowrap{% if tab == 'settings' %} tab-active{% else %} text-base-content/70{% endif %}" href="{% url 'membership_settings' %}"{% if tab == 'settings' %} aria-current="page"{% endif %}>Einstellungen</a>
+  </div>
+</nav>

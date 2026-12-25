@@ -1,0 +1,36 @@
+{% extends "layouts/page.html" %}
+{% load help %}
+{% block title %}Mitgliedsanträge{% endblock %}
+{% block heading %}Mitgliedschaft{% endblock %}
+{% block heading_extra %}{% help_link "mitgliedschaft" %}{% endblock %}
+{% block intro %}Mitgliedsanträge für den Verein und die Abteilungen. Über Anträge entscheiden Vereinsleiter.{% endblock %}
+{% block page %}
+{% include "membership/_tabs.html" %}
+<div class="flex flex-col gap-6">
+  <nav aria-label="Stand der Anträge">
+    <div class="tabs tabs-box">
+      {% for label, url, current in filters %}<a class="tab whitespace-nowrap{% if current %} tab-active{% else %} text-base-content/70{% endif %}" href="{{ url }}"{% if current %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+    </div>
+  </nav>
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-antraege"><div class="card-body">
+    <h2 class="card-title" id="h-antraege">{% if decided %}Entschiedene Anträge{% else %}Offene Anträge{% endif %}</h2>
+    {% if rows %}
+    <ul class="list">
+      {% for item in rows %}
+      <li class="list-row items-center px-0">
+        <div class="list-col-grow">
+          <a class="link link-hover font-semibold" href="{% url 'membership_request' item.pk %}">{{ item.display_name }}</a>
+          <span class="badge badge-ghost badge-sm">{{ item.get_status_display }}</span>
+          <div class="text-sm text-base-content/70">{% if decided %}Entschieden am {{ item.decided_at|date:"d.m.Y" }}{% else %}Eingegangen am {{ item.confirmed_at|default:item.created_at|date:"d.m.Y" }}{% endif %}: {% for row in item.items.all %}{% if row.department %}{{ row.department.name }}{% else %}Verein{% endif %} ({{ row.tariff.name }}){% if not forloop.last %}, {% endif %}{% endfor %}</div>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% elif decided %}
+    <p class="text-base-content/70">Noch keine entschiedenen Mitgliedsanträge.</p>
+    {% else %}
+    <p class="text-base-content/70">Keine offenen Mitgliedsanträge.</p>
+    {% endif %}
+  </div></section>
+</div>
+{% endblock %}

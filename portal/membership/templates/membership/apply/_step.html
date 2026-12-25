@@ -1,0 +1,28 @@
+{% comment %}Ein Schritt des Mitgliedsantrags (öffentlich und unter „Ich“): Fortschritt, Fehler, Formular mit Weiter/Zurück.
+Am Handy zeigt die Schrittleiste nur die Kreise; der aktuelle Schritt steht als Überschrift darunter.{% endcomment %}
+<ul class="steps w-full text-xs" aria-label="Schritte des Antrags">
+  {% for name, label in steps %}<li class="step{% if forloop.counter0 <= step_index %} step-primary{% endif %}"{% if name == step %} aria-current="step"{% endif %}><span class="max-sm:sr-only">{{ label }}</span></li>{% endfor %}
+</ul>
+<h2 class="text-xl font-semibold">{% for name, label in steps %}{% if name == step %}{{ label }}{% endif %}{% endfor %}</h2>
+{% if errors or form.errors %}
+<div role="alert" class="alert alert-soft alert-error"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i><div>
+  {% for error in errors %}<p>{{ error }}</p>{% endfor %}
+  {% for error in form.non_field_errors %}<p>{{ error }}</p>{% endfor %}
+  {% if not errors and not form.non_field_errors %}<p>Bitte prüf die markierten Angaben.</p>{% endif %}
+</div></div>
+{% endif %}
+<form method="post" action="{{ request.path }}" class="flex flex-col gap-4" novalidate>{% csrf_token %}
+  <input type="hidden" name="step" value="{{ step }}">
+  {% for hidden in form.hidden_fields %}{{ hidden }}{% endfor %}
+  {% if step == "whom" %}{% include "membership/apply/_whom.html" %}
+  {% elif step == "person" %}{% include "membership/apply/_person.html" %}
+  {% elif step == "memberships" %}{% include "membership/apply/_memberships.html" %}
+  {% elif step == "consents" %}{% include "membership/apply/_consents.html" %}
+  {% elif step == "mandate" %}{% include "membership/apply/_mandate.html" %}
+  {% else %}{% include "membership/apply/_summary.html" %}{% endif %}
+  <div class="flex flex-wrap gap-2">
+    {% if step == "summary" %}<button type="submit" name="action" value="submit" class="btn btn-primary">Antrag absenden</button>{% else %}<button type="submit" name="action" value="next" class="btn btn-primary">Weiter</button>{% endif %}
+    {% if not first %}<button type="submit" name="action" value="back" class="btn" formnovalidate>Zurück</button>{% endif %}
+    <button type="submit" name="action" value="cancel" class="btn btn-ghost" formnovalidate>Abbrechen</button>
+  </div>
+</form>

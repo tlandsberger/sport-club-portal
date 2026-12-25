@@ -1,0 +1,22 @@
+{% extends "layouts/page.html" %}
+{% load help %}
+{% block title %}Bankverbindung{% endblock %}
+{% block width %}narrow{% endblock %}
+{% block back_url %}{{ back }}{% endblock %}
+{% block back_label %}Daten{% endblock %}
+{% block heading %}{% if active %}Bankverbindung ändern{% else %}Bankverbindung angeben{% endif %}{% endblock %}
+{% block heading_extra %}{% help_link "mitgliedschaft" %}{% endblock %}
+{% block intro %}{% if own %}Für deinen Mitgliedsbeitrag{% else %}Für den Mitgliedsbeitrag von {{ person.display_name }}{% endif %}: Mit der neuen Bankverbindung erteilst du ein neues SEPA-Mandat.{% if active %} Das bisherige SEPA-Mandat {{ active.mandate.reference }} (IBAN {{ active.masked }}) endet heute.{% endif %}{% endblock %}
+{% block page %}
+<form method="post" action="{% url 'my_membership_bank' person.pk %}" class="flex flex-col gap-6" novalidate>{% csrf_token %}
+  {% if errors %}<div role="alert" class="alert alert-soft alert-error"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i><div>{% for error in errors %}<p>{{ error }}</p>{% endfor %}</div></div>{% endif %}
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-neues-mandat"><div class="card-body gap-4">
+    <h2 class="card-title" id="h-neues-mandat">SEPA-Mandat</h2>
+    {{ form.non_field_errors }}
+    {{ form.text_hash }}
+    {% include "membership/apply/_mandate.html" %}
+  </div></section>
+  <div class="flex flex-wrap gap-2"><button type="submit" class="btn btn-primary">Speichern</button>
+    <a class="btn btn-ghost" href="{{ back }}">Abbrechen</a></div>
+</form>
+{% endblock %}

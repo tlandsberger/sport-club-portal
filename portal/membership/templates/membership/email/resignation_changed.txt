@@ -1,0 +1,10 @@
+{% autoescape off %}{{ greeting }},
+
+{% if withdrawn %}die Vereinsleitung hat den Austritt von {{ person.display_name }} {{ where }} zurückgenommen. Die Mitgliedschaft läuft weiter.{% else %}die Vereinsleitung hat das Austrittsdatum von {{ person.display_name }} {{ where }} geändert. Die Mitgliedschaft endet jetzt am {{ left_on|date:"d.m.Y" }}.{% if departments %}
+Zum selben Datum enden die Mitgliedschaften in: {{ departments|join:", " }}.{% endif %}{% endif %}
+
+Hast du Fragen dazu? Dann wende dich bitte an den Verein.
+
+Viele Grüße
+{% include "email/_footer.txt" %}
+{% endautoescape %}

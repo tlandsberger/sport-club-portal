@@ -62,6 +62,8 @@
   {% endif %}
 </div></section>
 
+{% for section in sections %}{{ section }}{% endfor %}
+
 {% for item in profiles %}
 <section class="card bg-base-100 shadow-sm" aria-labelledby="h-felder-{{ item.profile.department.pk }}" id="felder-{{ item.profile.department.pk }}"><div class="card-body">
   <div class="flex flex-wrap items-center justify-between gap-2">

@@ -1,0 +1,25 @@
+{% extends "layouts/page.html" %}
+{% load help %}
+{% block title %}Austritt erklären{% endblock %}
+{% block width %}narrow{% endblock %}
+{% block back_url %}{% url 'my_membership' %}{% endblock %}
+{% block back_label %}Mitgliedschaft{% endblock %}
+{% block heading %}Austritt erklären{% endblock %}
+{% block heading_extra %}{% help_link "mitgliedschaft" %}{% endblock %}
+{% block intro %}{{ person.display_name }} · {% if department %}Abteilung {{ department.name }}{% else %}Verein{% endif %}{% endblock %}
+{% block page %}
+<section class="card bg-base-100 shadow-sm" aria-labelledby="h-austritt"><div class="card-body">
+  <h2 class="card-title" id="h-austritt">Austritt {% if department %}aus der Abteilung {{ department.name }}{% else %}aus dem Verein{% endif %}</h2>
+  {% if problem %}
+  <div role="alert" class="alert alert-soft alert-error"><i class="bi bi-exclamation-octagon" aria-hidden="true"></i><span>{{ problem }}</span></div>
+  {% else %}
+  <p>Erklärst du den Austritt heute, endet die Mitgliedschaft nach den Kündigungsregeln am <strong>{{ left_on|date:"d.m.Y" }}</strong>. Der Austritt wirkt sofort, ohne Freigabe; danach kommt eine Eingangsbestätigung per Mail.</p>
+  {% if ending %}<p>Mit dem Verein enden zum selben Datum auch die Mitgliedschaften in: {% for item in ending %}{{ item.name }}{% if not forloop.last %}, {% endif %}{% endfor %}.</p>{% endif %}
+  {% if rule.text %}<div class="rounded-box bg-base-200 p-4"><h3 class="font-semibold">Kündigungsregeln</h3><p class="whitespace-pre-line">{{ rule.text }}</p></div>{% endif %}
+  <form method="post" action="{{ request.path }}" class="mt-2 flex flex-wrap gap-2">{% csrf_token %}
+    <button type="submit" class="btn btn-primary">Austritt erklären</button>
+    <a class="btn btn-ghost" href="{% url 'my_membership' %}">Abbrechen</a>
+  </form>
+  {% endif %}
+</div></section>
+{% endblock %}

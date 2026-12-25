@@ -105,6 +105,25 @@ CLUB_PAGES = frozenset(
         "people:create",
         "people:import",
         "privacy:person_delete",
+        "membership_requests",
+        "membership_request",
+        "membership_resignations",
+        "membership_resignation_new",
+        "membership_resignation_date",
+        "membership_resignation_acknowledge",
+        "membership_resignation_withdraw",
+        "membership_tariffs",
+        "membership_tariff_new",
+        "membership_tariff_edit",
+        "membership_notice_rules",
+        "membership_notice_rule_department",
+        "membership_sepa",
+        "membership_sepa_export",
+        "membership_mandate_acknowledge",
+        "membership_mandate_reveal",
+        "membership_person_tariff",
+        "membership_mandate_paper",
+        "membership_settings",
     }
 )
 DEPARTMENT_PAGES = frozenset(
@@ -340,9 +359,9 @@ def area_scoped(view: Any = None, *, substitute: bool = True) -> Any:
 
 
 class Slot:
-    """Reihenfolge der Punkte. „Ich“: Übersicht, Termine, Tagesplan, Abrechnung, Shop, Nachweise, Daten, Zugang (Spec
-    5.3); Abteilung und Verein: Übersicht, Personen, Veranstaltungen, Abrechnungen, Shop, Nachweise, Abteilungen,
-    Einstellungen, Technik (Spec 5.4)."""
+    """Reihenfolge der Punkte. „Ich“: Übersicht, Termine, Tagesplan, Abrechnung, Shop, Nachweise, Mitgliedschaft,
+    Daten, Zugang (Spec 5.3); Abteilung und Verein: Übersicht, Personen, Mitgliedschaft (nur Verein),
+    Veranstaltungen, Abrechnungen, Shop, Nachweise, Abteilungen, Einstellungen, Technik (Spec 5.4)."""
 
     OVERVIEW: Final = 0
     AGENDA: Final = 10
@@ -351,9 +370,11 @@ class Slot:
     MY_SHOP: Final = 35
     MY_ORDERS: Final = 36
     RECORDS: Final = 40
+    MY_MEMBERSHIP: Final = 45
     DATA: Final = 50
     ACCESS: Final = 60
     PEOPLE: Final = 10
+    MEMBERSHIP: Final = 15
     EVENTS: Final = 20
     BILLING: Final = 30
     SHOP: Final = 35

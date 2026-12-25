@@ -28,3 +28,4 @@ als Nachtrag am Ende des ADRs.
 | [0019](0019-schluessel-automatisch.md) | Schlüssel automatisch erzeugen, Geheimschlüssel exportieren und importieren | angenommen |
 | [0020](0020-bereiche.md) | Bereiche als Navigation | angenommen |
 | [0021](0021-shop.md) | Shop mit Bestellrunden und Einzelbestellungen | angenommen |
+| [0022](0022-mitgliedschaft.md) | Mitgliedsanträge, Austritt, Tarife und SEPA-Mandate | angenommen |

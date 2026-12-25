@@ -281,3 +281,26 @@ def test_two_guest_roles_only_one_expires(turnen, athletics):
     assert RoleAssignment.objects.filter(person=person, kind=RoleKind.GUEST, department=athletics).exists()
     assert GuestProfile.objects.filter(person=person).exists()
     assert not DepartmentProfile.objects.filter(person=person, department=turnen).exists()
+
+
+# Gast wird Mitglied (``guests.end_guest``, aus dem angenommenen Mitgliedsantrag)
+
+
+def test_end_guest_removes_guest_roles_and_data(turnen, athletics):
+    person = guest(turnen, days_ago=5)
+    role(person, RoleKind.GUEST, athletics)
+    profile_token = GuestProfile.objects.get(person=person).token
+    head = user_of(member(first="Clara"))
+
+    assert guests.end_guest(person, head) is True
+
+    assert not is_guest_role(person)
+    assert not GuestProfile.objects.filter(person=person).exists()
+    assert guests.profile_for_token(profile_token) is None
+    assert Participation.objects.filter(person=person).exists()  # Teilnahmen bleiben
+    entries = AuditEntry.objects.filter(person_id=person.pk, actor=head)
+    assert entries.filter(action="role_remove").count() == 2
+    assert entries.filter(action="guest_data_delete", summary__contains="Mitglied").exists()
+    # Kein Gast (mehr): nichts zu tun.
+    assert guests.end_guest(person, head) is False
+    assert AuditEntry.objects.filter(person_id=person.pk, action="guest_data_delete").count() == 1

@@ -131,6 +131,15 @@ CHAPTERS = (
         _with_person,
     ),
     Chapter(
+        "mitgliedschaft",
+        "Mitgliedschaft",
+        "bi-person-plus",
+        "Ich und meine Familie",
+        "Mitglied werden, Austritt und Bankverbindung; für die Vereinsleitung Anträge, Tarife und SEPA.",
+        "Alle Benutzer; Vertreter auch für die Personen, die sie vertreten; Verwaltung für die Vereinsleitung",
+        _with_person,
+    ),
+    Chapter(
         "meine-daten",
         "Meine Daten",
         "bi-person-vcard",

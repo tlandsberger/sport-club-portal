@@ -1,0 +1,41 @@
+{% extends "layouts/page.html" %}
+{% load help %}
+{% block title %}Einstellungen der Mitgliedschaft{% endblock %}
+{% block heading %}Mitgliedschaft{% endblock %}
+{% block heading_extra %}{% help_link "mitgliedschaft" %}{% endblock %}
+{% block intro %}Ob das Portal Mitgliedsanträge annimmt und wie das Alter für die Altersgrenzen der Tarife bestimmt wird.{% endblock %}
+{% block page %}
+{% include "membership/_tabs.html" %}
+<div class="flex flex-col gap-6">
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-einstellungen"><div class="card-body">
+    <h2 class="card-title" id="h-einstellungen">Einstellungen</h2>
+    {% if missing %}
+    <div class="text-sm text-base-content/70">
+      <p>Mitgliedsanträge lassen sich erst annehmen, wenn alles gepflegt ist:</p>
+      <ul class="ml-5 list-disc">{% for item in missing %}<li>{{ item }}</li>{% endfor %}</ul>
+    </div>
+    {% endif %}
+    <form method="post" action="{% url 'membership_settings' %}" class="flex max-w-2xl flex-col gap-4" novalidate>{% csrf_token %}
+      {{ form }}
+      {% if can_edit %}<div><button type="submit" class="btn btn-primary">Speichern</button></div>{% endif %}
+    </form>
+  </div></section>
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-antragsformular"><div class="card-body">
+    <h2 class="card-title" id="h-antragsformular">Antragsformular</h2>
+    <p class="text-sm text-base-content/70">Über diesen Link oder den QR-Code erreicht man das Antragsformular „Mitglied werden“ ohne Anmeldung, z. B. von der Website des Vereins oder einem Aushang.{% if not accepting %} Solange „Mitgliedsanträge annehmen“ aus ist, zeigt der Link nur einen Hinweis.{% endif %}</p>
+    <img class="h-48 w-48 rounded-box" src="{{ quick.svg }}" alt="QR-Code zum Antragsformular" width="192" height="192">
+    <div class="fieldset">
+      <label class="fieldset-legend text-sm" for="antragsformular-link">Link</label>
+      <div class="join w-full">
+        <input class="input join-item w-full" id="antragsformular-link" type="text" value="{{ quick.link }}" readonly>
+        <button class="btn btn-outline join-item" type="button" data-copy-target="#antragsformular-link"><i class="bi bi-clipboard" aria-hidden="true"></i> Kopieren</button>
+      </div>
+      <p class="label text-base-content/70" role="status" data-copy-status></p>
+    </div>
+    <div class="flex flex-wrap gap-2">
+      <a class="btn btn-outline btn-sm" href="{{ quick.svg }}?download=1"><i class="bi bi-download" aria-hidden="true"></i> QR-Code als SVG</a>
+      <a class="btn btn-outline btn-sm" href="{{ quick.png }}?download=1"><i class="bi bi-download" aria-hidden="true"></i> QR-Code als PNG</a>
+    </div>
+  </div></section>
+</div>
+{% endblock %}

@@ -231,7 +231,7 @@ def test_todo_query_count(users, turnen):
     large, large_rows = count()
     assert large_rows > small_rows
     assert large == small, (small, large)
-    assert small <= 40
+    assert small <= 45  # je angemeldeter Löschsperre eine Abfrage (zuletzt: SEPA-Mandate)
 
 
 def test_area_overview_rights(users, turnen, athletics, client_for):
@@ -269,7 +269,7 @@ def test_area_overview_content(users, turnen, client_for):
     assert figures["Löschung vorgemerkt"].value == 1
     assert figures["Löschung vorgemerkt"].url == f"{reverse('people:list', args=['verein'])}?loeschung=1"
     labels = [item.label for item in page.context["items"]]
-    assert labels[:2] == ["Personen", "Veranstaltungen"] and "Übersicht" not in labels
+    assert labels[:3] == ["Personen", "Mitgliedschaft", "Veranstaltungen"] and "Übersicht" not in labels
     assert page.context["area_menu"][0].url == reverse("area_overview", args=["verein"])
     department = client_for("turnen_head").get(reverse("area_overview", args=[turnen.pk]))
     shop = ["Offene Bestellrunden", "Unbezahlte Bestellungen", "Unbezahlte Einzelbestellungen"]

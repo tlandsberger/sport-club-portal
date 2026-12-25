@@ -3,7 +3,9 @@
 ``collect`` liefert ein JSON-taugliches, geordnetes dict mit deutschen Abschnittsnamen (Datum ISO, Zeitpunkte in
 Ortszeit). Die Teile aus ``events.services.export_person`` (Teilnahmen, Favoriten, Kalender-Abos, Gastdaten und die
 dort angemeldeten Teile aus Abrechnung und Erklärungen) stehen unverändert je als eigener Abschnitt darin, danach die
-Bestellungen im Shop (``shop.services.export_person``). Nie
+Bestellungen im Shop (``shop.services.export_person``) und die Mitgliedschaft (``membership.services.export_person``:
+Anträge, Austritte, Tarife, SEPA-Mandate; volle IBAN nur der eigenen Mandate und nur für die volljährige Person,
+ihre Vertreter und Vereinsleiter, sonst maskiert). Nie
 enthalten: Passwort-Hash, Passkey-Schlüssel, Tokens und Schlüssel (Einladung, E-Mail-Änderung, Gast-Seite,
 Schnellzugang, Kalender-Abo, Sitzung), Endpoints und Schlüssel der Push-Benachrichtigungen, Fingerabdrücke von
 Geräten, Dateiinhalte. Rechte prüft der Aufrufer (``rights.can_export``); feste Zahl Abfragen.
@@ -27,6 +29,8 @@ from portal.core import audit
 from portal.core.models import Area, AuditEntry
 from portal.events import services as event_services
 from portal.events.models import ScheduleTrainer
+from portal.membership import rights as membership_rights
+from portal.membership import services as membership_services
 from portal.notifications.models import PushNotificationSubscription, SentNotification
 from portal.people import fields
 from portal.people.models import (
@@ -281,10 +285,12 @@ def _schedule(person: Person) -> dict[str, Any] | None:
     }
 
 
-def collect(person: Person, today: date) -> dict[str, Any]:
+def collect(person: Person, today: date, *, viewer: Any = None) -> dict[str, Any]:
     """Alle Abschnitte der Auskunft in fester Reihenfolge; leere Listen bzw. ``None`` für Abschnitte ohne Daten.
-    ``today`` entscheidet, ob Mitgliedschaften aktiv sind."""
+    ``today`` entscheidet, ob Mitgliedschaften aktiv sind. ``viewer`` (wer die Auskunft abruft) entscheidet, ob die
+    IBAN der SEPA-Mandate vollständig erscheint (``membership.rights.can_see_full_iban``); ohne ``viewer`` maskiert."""
     account, user = _user(person)
+    full_iban = viewer is not None and membership_rights.can_see_full_iban(viewer, person)
     return {
         "Person": _person(person),
         "Vereinsmitgliedschaft": _club(person, today),
@@ -297,6 +303,7 @@ def collect(person: Person, today: date) -> dict[str, Any]:
         "Einladungen": _invitations(person),
         **event_services.export_person(person),
         "Bestellungen": shop_services.export_person(person),
+        "Mitgliedschaft": membership_services.export_person(person, full_iban=full_iban),
         "Protokoll": _protocol(person, user),
         "Löschung vorgemerkt": _schedule(person),
     }
@@ -310,9 +317,15 @@ def filename(person: Person, today: date, extension: str) -> str:
     return f"auskunft-{name}-{today:%Y-%m-%d}.{extension}"
 
 
-def log_access(person: Person, actor: Any, kind: str) -> None:
-    """Jeder Abruf mit handelnder Person (``kind`` aus ``FORMATS``)."""
-    audit.log(Area.PRIVACY, "export", f"Auskunft abgerufen ({FORMATS[kind]})", actor=actor, person_id=person.pk)
+def contains_full_iban(person: Person, viewer: Any) -> bool:
+    """Enthält die Auskunft für ``viewer`` eine volle IBAN (Recht und Bankdaten vorhanden)?"""
+    return membership_rights.can_see_full_iban(viewer, person) and membership_services.has_bank_data(person)
+
+
+def log_access(person: Person, actor: Any, kind: str, *, full_iban: bool = False) -> None:
+    """Jeder Abruf mit handelnder Person (``kind`` aus ``FORMATS``); mit Zusatz, wenn die volle IBAN enthalten war."""
+    text = f"Auskunft abgerufen ({FORMATS[kind]})" + (" (mit voller IBAN)" if full_iban else "")
+    audit.log(Area.PRIVACY, "export", text, actor=actor, person_id=person.pk)
 
 
 # Anzeige (Seite und PDF)

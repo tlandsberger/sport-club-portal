@@ -1,0 +1,8 @@
+{% extends "email/base.html" %}
+{% block greeting %}{{ greeting }}{% endblock %}
+{% block content %}
+      <p style="margin:0 0 16px;font-size:16px;line-height:1.5;">wir haben den Austritt von {{ person.display_name }} {{ where }} am {{ received_on|date:"d.m.Y" }} erhalten.</p>
+      <p style="margin:0 0 16px;padding:12px 16px;border-left:4px solid #1d4ed8;background:#f3f5f9;font-size:16px;line-height:1.5;">Die Mitgliedschaft endet nach den Kündigungsregeln am {{ left_on|date:"d.m.Y" }}.{% if departments %}<br>Zum selben Datum enden die Mitgliedschaften in: {{ departments|join:", " }}.{% endif %}</p>
+      {% if hint %}<p style="margin:0 0 16px;font-size:16px;line-height:1.5;">{{ hint|linebreaksbr }}</p>{% endif %}
+      <p style="margin:0;font-size:14px;color:#5c5c5c;line-height:1.5;">Hast du den Austritt nicht erklärt oder hast du Fragen? Dann wende dich bitte an den Verein.</p>
+{% endblock %}

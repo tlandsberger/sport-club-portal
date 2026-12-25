@@ -71,6 +71,17 @@ pytestmark = pytest.mark.django_db
 
 
 @pytest.fixture(autouse=True)
+def mail_ready(db):
+    """Mail-Versand eingerichtet (Voraussetzung für „Mitgliedsanträge annehmen“ in den Demodaten); verschickt wird in
+    den Tests weiter in den Speicher."""
+    from portal.club.models import MailSettings
+
+    cfg = MailSettings.load()
+    cfg.host, cfg.from_address = "smtp.example.org", "verein@example.org"
+    cfg.save()
+
+
+@pytest.fixture(autouse=True)
 def media(settings, tmp_path):
     """Der Demo-Anhang landet nicht im echten Upload-Ordner."""
     settings.MEDIA_ROOT = tmp_path / "media"

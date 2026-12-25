@@ -1,0 +1,50 @@
+{% comment %}Abschnitt „Tarif und SEPA-Mandat“ der Personenseite (person_views.person_section). Bankdaten nur maskiert; volle IBAN nur über „IBAN anzeigen“ (POST, Vereinsleiter).{% endcomment %}
+<section class="card bg-base-100 shadow-sm" aria-labelledby="h-tarif-mandat" id="tarif-mandat"><div class="card-body gap-4">
+  <h2 class="card-title" id="h-tarif-mandat">{% if manager %}Tarif und SEPA-Mandat{% else %}Tarif{% endif %}</h2>
+  {% if rows %}
+  <ul class="list">
+    {% for row in rows %}
+    <li class="list-row items-center px-0 max-sm:flex max-sm:flex-wrap">
+      <div class="list-col-grow">
+        <span class="font-semibold">{{ row.label }}</span>
+        {% if row.review %}<span class="badge badge-soft badge-error badge-sm">Tarif prüfen</span>{% endif %}
+        <div class="text-sm text-base-content/70">{% if row.assignment %}{{ row.assignment.tariff.name }} · {{ row.assignment.tariff.amount|floatformat:2 }} € {{ row.assignment.tariff.get_interval_display }}{% if row.assignment.tariff.age_label %} · {{ row.assignment.tariff.age_label }}{% endif %} · seit {{ row.assignment.since|date:"d.m.Y" }}{% else %}Kein Tarif{% endif %}</div>
+      </div>
+      {% if head and row.choices %}
+      <form method="post" action="{% url 'membership_person_tariff' person.pk %}{{ origin }}" class="flex flex-wrap items-end gap-2">{% csrf_token %}
+        <input type="hidden" name="department" value="{{ row.department.pk|default:'' }}">
+        <label class="sr-only" for="tarif-{{ row.department.pk|default:'verein' }}">Tarif {{ row.label }}</label>
+        <select class="select select-sm" name="tariff" id="tarif-{{ row.department.pk|default:'verein' }}">
+          {% for tariff in row.choices %}<option value="{{ tariff.pk }}"{% if row.assignment and row.assignment.tariff_id == tariff.pk %} selected{% endif %}>{{ tariff.name }} ({{ tariff.amount|floatformat:2 }} € {{ tariff.get_interval_display }}{% if tariff.age_label %}, {{ tariff.age_label }}{% endif %})</option>{% endfor %}
+        </select>
+        <button type="submit" class="btn btn-sm">Tarif ändern<span class="sr-only">: {{ row.label }}</span></button>
+      </form>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% if manager %}
+  <div class="flex flex-col gap-2">
+    <h3 class="font-semibold">SEPA-Mandat</h3>
+    {% if bank %}{% with mandate=bank.mandate %}
+    <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+      <dt class="text-base-content/70">Kontoinhaber</dt><dd>{{ bank.holder }}</dd>
+      <dt class="text-base-content/70">IBAN</dt><dd>{{ bank.masked }}</dd>
+      {% if mandate.bic %}<dt class="text-base-content/70">BIC</dt><dd>{{ mandate.bic }}</dd>{% endif %}
+      <dt class="text-base-content/70">Mandatsreferenz</dt><dd>{{ mandate.reference }}</dd>
+      <dt class="text-base-content/70">Erteilt am</dt><dd>{{ mandate.granted_on|date:"d.m.Y" }} ({{ mandate.get_kind_display }})</dd>
+      {% if mandate.ended_on %}<dt class="text-base-content/70">{% if mandate.is_active %}Endet am{% else %}Beendet am{% endif %}</dt><dd>{{ mandate.ended_on|date:"d.m.Y" }}{% if mandate.ended_reason %} ({{ mandate.ended_reason }}){% endif %}</dd>{% endif %}
+    </dl>
+    {% endwith %}{% else %}
+    <p class="text-base-content/70">Kein SEPA-Mandat.</p>
+    {% endif %}
+    {% if head %}
+    <div class="flex flex-wrap gap-2">
+      {% if bank %}<form method="post" action="{% url 'membership_mandate_reveal' bank.mandate.pk %}">{% csrf_token %}<button type="submit" class="btn btn-outline btn-sm"><i class="bi bi-eye" aria-hidden="true"></i> IBAN anzeigen</button></form>{% endif %}
+      <a class="btn btn-outline btn-sm" href="{% url 'membership_mandate_paper' person.pk %}"><i class="bi bi-file-earmark-text" aria-hidden="true"></i> SEPA-Mandat von Papier erfassen</a>
+    </div>
+    {% endif %}
+  </div>
+  {% endif %}
+</div></section>

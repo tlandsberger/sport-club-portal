@@ -113,6 +113,7 @@ class Channel(models.TextChoices):
     PORTAL = "portal", "im Portal"
     PAPER = "paper", "auf Papier"
     GUEST_PAGE = "guest_page", "auf der Gast-Seite"
+    APPLICATION = "application", "im Mitgliedsantrag"
 
 
 class TemplateVersion(models.Model):

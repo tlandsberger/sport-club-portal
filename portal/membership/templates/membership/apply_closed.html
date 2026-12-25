@@ -1,0 +1,7 @@
+{% extends "membership/public_base.html" %}
+{% block title %}Mitglied werden{% endblock %}
+{% block content %}
+<h1 class="text-2xl font-bold">Mitglied werden</h1>
+<p>Zurzeit nehmen wir keine Anträge über das Portal an.</p>
+{% if club.contact_email %}<p class="text-base-content/70">Wende dich bitte an den Verein: <a class="link" href="mailto:{{ club.contact_email }}">{{ club.contact_email }}</a></p>{% endif %}
+{% endblock %}

@@ -9,6 +9,7 @@
 {% block page %}
 {% include "club/_tabs.html" %}
 {% if pending %}<div role="status" class="alert alert-soft mb-4"><i class="bi bi-arrow-repeat" aria-hidden="true"></i><span>Ein neuer Schlüssel ist hinterlegt und gilt nach dem nächsten Neustart. Starte das Portal zuerst neu, dann kannst du den neuen Schlüssel exportieren.</span></div>{% endif %}
+<div role="note" class="alert alert-soft alert-error mb-4"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i><span><strong>Bankdaten hängen an diesem Schlüssel.</strong> Kontoinhaber und IBAN der SEPA-Mandate sind mit ihm verschlüsselt. Ohne ihn sind alle Bankdaten unlesbar. {% if source == "env" %}Bewahre den Wert von PORTAL_SECRET_KEY zu jeder Sicherung auf und ändere ihn nicht.{% else %}Exportiere den Schlüssel und bewahre die Datei zu jeder Sicherung auf, sicher und getrennt vom Speicherort der Backups.{% endif %}</span></div>
 <div class="card bg-base-100 shadow-sm mb-4"><div class="card-body">
   <h2 class="card-title text-lg">Herkunft</h2>
   <p>Der Schlüssel kommt aus: <strong>{{ source_label }}</strong></p>

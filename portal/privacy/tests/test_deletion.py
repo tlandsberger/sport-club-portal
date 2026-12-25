@@ -12,6 +12,7 @@ from django.core import mail
 from django.core.files.base import ContentFile
 from django.db import connection, transaction
 from django.test.utils import CaptureQueriesContext
+from django.urls import reverse
 from django.utils import timezone
 
 from portal.accounts.models import Invitation, KnownDevice, User
@@ -761,3 +762,207 @@ def test_run_deletes_left_person_with_closed_orders_only(turnen, commit):
 
     assert not Person.objects.filter(pk=person.pk).exists()
     assert not Order.objects.exists() and not OrderLine.objects.exists() and not Shipment.objects.exists()
+
+
+# Mitgliedschaft (Anträge, Austritte, Tarife, SEPA-Mandate)
+
+IBAN = "DE89370400440532013000"
+
+
+def membership_data(person, turnen, *, mandate_ended_on=date(2024, 1, 31)):
+    """Antrag, Austritt, Tarifzuordnung und (beendetes) SEPA-Mandat der Person."""
+    from portal.membership.models import (
+        Mandate,
+        MandateKind,
+        MembershipRequest,
+        RequestItem,
+        Resignation,
+        Tariff,
+        TariffAssignment,
+    )
+
+    tariff = Tariff.objects.create(name="Erwachsene", amount=Decimal("60"))
+    request = MembershipRequest(person=person, email="mia@example.org", status="accepted", applicant={"city": "X"})
+    request.set_bank("Mia Muster", IBAN)
+    request.save()
+    RequestItem.objects.create(request=request, tariff=tariff, decision="accepted")
+    resignation = Resignation.objects.create(person=person, received_on=date(2025, 10, 1), left_on=date(2026, 1, 31))
+    TariffAssignment.objects.create(person=person, tariff=tariff, since=date(2020, 1, 1))
+    found = Mandate(
+        person=person,
+        reference=f"M-2020-{person.pk:05d}",
+        granted_on=date(2020, 1, 1),
+        kind=MandateKind.PAPER,
+        ended_on=mandate_ended_on,
+        ended_resignation=resignation,
+    )
+    found.set_bank("Mia Muster", IBAN)
+    found.save()
+    return request
+
+
+def test_deletion_removes_membership_data(turnen, commit):
+    from portal.membership.models import (
+        Mandate,
+        MandateNumber,
+        MembershipRequest,
+        RequestItem,
+        Resignation,
+        Tariff,
+        TariffAssignment,
+    )
+
+    holds.register_hold(holds.mandate_holds)
+    person = left(turnen, first="Paula")
+    head = club_head()
+    membership_data(person, turnen)
+    MandateNumber.objects.create(year=2020, last=person.pk)
+    other = member(turnen, first="Otto")
+    kept = membership_data(other, turnen)
+
+    preview = deletion.preview(person, today=TODAY)
+    assert preview.counts["Mitgliedsanträge"] == 1
+    assert preview.counts["Austritte"] == 1
+    assert preview.counts["Tarifzuordnungen"] == 1
+    assert preview.counts["SEPA-Mandate"] == 1
+    commit(deletion.delete_person, person, head, WISH)
+
+    assert list(MembershipRequest.objects.values_list("pk", flat=True)) == [kept.pk]
+    assert set(RequestItem.objects.values_list("request_id", flat=True)) == {kept.pk}
+    assert set(Resignation.objects.values_list("person_id", flat=True)) == {other.pk}
+    assert set(TariffAssignment.objects.values_list("person_id", flat=True)) == {other.pk}
+    assert set(Mandate.objects.values_list("person_id", flat=True)) == {other.pk}
+    assert Tariff.objects.count() == 2  # Tarife bleiben
+    assert MandateNumber.objects.get(year=2020).last == person.pk  # Referenzen werden nie neu vergeben
+
+
+def test_deletion_removes_requests_by_email_but_keeps_open_and_foreign(turnen, commit):
+    """Anträge ohne Person mit einer E-Mail-Adresse der Person (Kontakt, Angaben, erziehungsberechtigte Person)
+    gehen mit, außer offene (über die entscheidet die Vereinsleitung noch). Wer einen Antrag nur gestellt oder
+    entschieden hat, nimmt ihn nicht mit."""
+    from portal.membership.models import MembershipRequest
+
+    person = left(turnen, first="Paula")
+    person.email = "paula@example.org"
+    person.save()
+    user = user_of(person)
+    head = club_head()
+    rejected = MembershipRequest.objects.create(email="PAULA@example.org", status="rejected", decided_at=timezone.now())
+    draft = MembershipRequest.objects.create(email="x@example.org", applicant={"email": user.email}, status="draft")
+    guardian = MembershipRequest.objects.create(
+        email="x@example.org", guardian={"email": "paula@example.org"}, status="rejected", decided_at=timezone.now()
+    )
+    open_one = MembershipRequest.objects.create(email="paula@example.org", status="submitted")
+    child = member(turnen, first="Kim")
+    submitted = MembershipRequest.objects.create(
+        person=child, email="y@example.org", status="accepted", submitted_by=user, decided_by=user
+    )
+    unrelated = MembershipRequest.objects.create(email="z@example.org", status="rejected")
+
+    assert deletion.preview(person, today=TODAY).counts["Mitgliedsanträge"] == 3
+    commit(deletion.delete_person, person, head, WISH)
+
+    remaining = set(MembershipRequest.objects.values_list("pk", flat=True))
+    assert remaining == {open_one.pk, submitted.pk, unrelated.pk}
+    assert {rejected.pk, draft.pk, guardian.pk}.isdisjoint(remaining)
+    submitted.refresh_from_db()
+    assert submitted.submitted_by is None and submitted.decided_by is None and submitted.person == child
+
+
+def test_mandate_hold_blocks_deletion(turnen):
+    holds.register_hold(holds.mandate_holds)
+    person = left(turnen)
+    membership_data(person, turnen, mandate_ended_on=date(2026, 1, 31))
+
+    with pytest.raises(deletion.DeletionBlocked) as error:
+        deletion.delete_person(person, club_head(), WISH, today=TODAY)
+
+    assert str(error.value) == "Löschung wartet (SEPA-Mandat bis 31.03.2027)."
+
+
+def test_run_deletes_after_mandate_hold(turnen, commit):
+    from portal.membership.models import Mandate
+
+    holds.register_hold(holds.mandate_holds)
+    person = left(turnen)
+    membership_data(person, turnen, mandate_ended_on=date(2026, 1, 31))
+    due(person, on=TODAY)
+
+    assert commit(deletion.run, TODAY) == 0
+    assert commit(deletion.run, date(2027, 3, 31)) == 0
+    assert commit(deletion.run, date(2027, 4, 1)) == 1
+    assert not Person.objects.filter(pk=person.pk).exists()
+    assert not Mandate.objects.exists()
+
+
+def test_membership_protocol_forgotten_with_person(turnen, commit):
+    from portal.membership import resignation as resignations
+
+    person = left(turnen, first="Paula")
+    head = club_head()
+    membership_data(person, turnen)
+    resignations._log("test", "Austritt geändert", person.resignations.get(), head)
+    assert AuditEntry.objects.filter(area=Area.MEMBERSHIP, person_id=person.pk).exists()
+
+    commit(deletion.delete_person, person, head, WISH)
+
+    assert not AuditEntry.objects.filter(area=Area.MEMBERSHIP, person_id=person.pk).exists()
+
+
+def test_preview_warns_about_open_requests_by_email(turnen, client_for, users):
+    from portal.membership.models import MembershipRequest
+
+    person = left(turnen, first="Paula")
+    person.email = "paula@example.org"
+    person.save()
+    MembershipRequest.objects.create(email="paula@example.org", status="submitted")
+    MembershipRequest.objects.create(
+        applicant={"email": "PAULA@example.org"}, email="x@example.org", status="submitted"
+    )
+
+    preview = deletion.preview(person, today=TODAY)
+
+    text = (
+        "2 offene Mitgliedsanträge mit einer E-Mail-Adresse der Person bleiben stehen; "
+        "darüber entscheidet die Vereinsleitung."
+    )
+    assert preview.warnings == [text]
+    assert preview.has_warnings
+    page = client_for("club_head").get(reverse("privacy:person_delete", args=[person.pk]))
+    assert text in page.text
+
+
+def test_deletion_ends_sessions_of_user(turnen, commit, client):
+    """Sitzungen des gelöschten Benutzers gehen mit (z. B. ein Zwischenstand des Antragsformulars)."""
+    from allauth.usersessions.models import UserSession
+    from django.contrib.sessions.models import Session
+
+    person = left(turnen, first="Paula")
+    user = user_of(person)
+    client.force_login(user)
+    client.get(reverse("home"))
+    key = client.session.session_key
+    assert UserSession.objects.filter(user=user, session_key=key).exists()
+    other = Session.objects.exclude(session_key=key).count()
+    commit(deletion.delete_person, person, club_head(), WISH)
+    assert not Session.objects.filter(session_key=key).exists()
+    assert Session.objects.count() == other
+
+
+def test_deletion_clears_requester_data_in_requests_for_others(turnen, commit):
+    """Anträge unter „Ich“ für eine andere Person behalten keine Daten der gelöschten antragstellenden Person."""
+    from portal.membership.models import MembershipRequest
+
+    parent = left(turnen, first="Paula")
+    parent_user = user_of(parent)
+    child = member(turnen, first="Kim", birth=date(2016, 1, 1))
+    request = MembershipRequest.objects.create(
+        person=child,
+        status="submitted",
+        email=parent_user.email,
+        guardian={"first_name": "Paula", "last_name": "Muster", "email": parent_user.email, "phone": "0401"},
+        submitted_by=parent_user,
+    )
+    commit(deletion.delete_person, parent, club_head(), WISH)
+    request.refresh_from_db()
+    assert request.guardian is None and request.email == "" and request.submitted_by is None

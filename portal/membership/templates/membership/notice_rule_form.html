@@ -1,0 +1,21 @@
+{% extends "layouts/page.html" %}
+{% load help %}
+{% block title %}Kündigungsregeln {{ department.name }}{% endblock %}
+{% block width %}narrow{% endblock %}
+{% block back_url %}{% url 'membership_notice_rules' %}{% endblock %}
+{% block back_label %}Kündigungsregeln{% endblock %}
+{% block heading %}Kündigungsregeln {{ department.name }}{% endblock %}
+{% block heading_extra %}{% help_link "mitgliedschaft" %}{% endblock %}
+{% block intro %}{% if stored %}Für Austritte aus dieser Abteilung gelten abweichende Kündigungsregeln.{% else %}Zurzeit gelten die Kündigungsregeln des Vereins. Speichern legt abweichende Kündigungsregeln für diese Abteilung an.{% endif %}{% endblock %}
+{% block more %}{% if can_edit and stored %}<li><button type="submit" form="regeln-loeschen"><i class="bi bi-trash" aria-hidden="true"></i> Abweichende Regeln löschen</button></li>{% endif %}{% endblock %}
+{% block more_forms %}{% if can_edit and stored %}<form id="regeln-loeschen" method="post" action="{% url 'membership_notice_rule_delete' department.pk %}" hidden>{% csrf_token %}</form>{% endif %}{% endblock %}
+{% block page %}
+<form method="post" action="{% url 'membership_notice_rule_department' department.pk %}" class="flex flex-col gap-6" novalidate>{% csrf_token %}
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-regeln"><div class="card-body">
+    <h2 class="card-title" id="h-regeln">Kündigungsregeln</h2>
+    {{ form }}
+  </div></section>
+  {% if can_edit %}<div class="flex flex-wrap gap-2"><button type="submit" class="btn btn-primary">Speichern</button>
+    <a class="btn btn-ghost" href="{% url 'membership_notice_rules' %}">Abbrechen</a></div>{% endif %}
+</form>
+{% endblock %}

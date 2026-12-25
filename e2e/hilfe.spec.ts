@@ -2,9 +2,11 @@ import { expect, test, type Browser, type BrowserContextOptions, type Locator, t
 import { mkdirSync } from "node:fs";
 import {
   ADMIN_STATE,
+  applyUntilMandate,
   DEMO,
   DEMO_PASSWORD,
   departmentId,
+  fillApplicant,
   freshNotificationPermission,
   gotoReauthenticated,
   hrefOf,
@@ -12,6 +14,7 @@ import {
   loginWithPassword,
   personPath,
   pushNotificationsReady,
+  TEST_IBAN,
   uploadPersonsCsv,
   waitForAnimations,
 } from "./helpers";
@@ -328,6 +331,55 @@ test("Screenshots für die Hilfe", async ({ browser }) => {
   await shoot(browser, ADMIN_STATE, "verein-erscheinungsbild", async (page) => {
     await page.goto("/verein/erscheinungsbild/");
     await expect(page.getByRole("heading", { name: "Farben" })).toBeVisible();
+  });
+
+  // Mitgliedschaft: Antragsformular ohne Anmeldung (ohne abzusenden), Anträge und Stammdaten aus den Demo-Daten
+  const applicant = { firstName: "Nora", lastName: "Neumeier", email: "nora.neumeier@musterstadt.example" };
+  const toMemberships = async (page: Page) => {
+    await page.goto("/mitglied-werden/");
+    await fillApplicant(page, applicant);
+  };
+  await shoot(browser, undefined, "mitglied-werden", async (page) => {
+    await toMemberships(page);
+    await page.getByRole("group", { name: "Verein", exact: true }).getByRole("radio").first().check();
+  });
+  await shoot(browser, undefined, "mitglied-werden-mandat", async (page) => {
+    await toMemberships(page);
+    await applyUntilMandate(page);
+    await page.getByLabel("Kontoinhaber", { exact: true }).fill("Nora Neumeier");
+    await page.getByLabel("IBAN", { exact: true }).fill(TEST_IBAN);
+  });
+  await shoot(browser, clubHead, "antrag-entscheiden", async (page) => {
+    await page.goto("/verein/mitgliedschaft/");
+    await page.goto(await hrefOf(page.getByRole("link", { name: "Hanna Hartmann", exact: true })));
+    await expect(page.getByRole("heading", { level: 1, name: "Mitgliedsantrag Hanna Hartmann" })).toBeVisible();
+  });
+  await shoot(browser, athlete, "austritt-erklaeren", async (page) => {
+    await page.goto("/mitgliedschaft/");
+    await page.goto(await hrefOf(page.getByRole("link", { name: /^Austritt erklären\s?: Verein/ })));
+    await expect(page.getByRole("region", { name: "Austritt aus dem Verein" })).toBeVisible();
+  });
+  await shoot(
+    browser,
+    athlete,
+    "bankverbindung",
+    async (page) => {
+      await page.goto("/meine-daten/");
+      await expect(page.getByRole("heading", { level: 2, name: "Bankverbindung" })).toBeVisible();
+    },
+    (page) => page.getByRole("region", { name: "Bankverbindung" }),
+  );
+  await shoot(browser, clubHead, "mitgliedschaft-tarife", async (page) => {
+    await page.goto("/verein/mitgliedschaft/tarife/");
+    await expect(page.getByRole("heading", { level: 2, name: "Vereinstarife" })).toBeVisible();
+  });
+  await shoot(browser, clubHead, "mitgliedschaft-kuendigungsregeln", async (page) => {
+    await page.goto("/verein/mitgliedschaft/kuendigungsregeln/");
+    await expect(page.getByRole("heading", { level: 2, name: "Kündigungsregeln des Vereins" })).toBeVisible();
+  });
+  await shoot(browser, clubHead, "mitgliedschaft-sepa", async (page) => {
+    await page.goto("/verein/mitgliedschaft/sepa/");
+    await expect(page.getByRole("heading", { level: 2, name: "SEPA-Mandat" })).toBeVisible();
   });
 
   // Shop: Demo-Runden „Winter“ (Verein, offen) und „Herbst“ (Leichtathletik, geschlossen)

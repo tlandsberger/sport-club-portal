@@ -38,6 +38,7 @@ Reverse-Proxy (TLS) ─▶ sport-club-portal (Docker)
 | `portal.billing` | Stundensätze, Abrechnungen mit Schnappschuss, Freigabe, PDF, CSV, Benachrichtigungen ([ADR 0015](adr/0015-uebungsleiterabrechnung.md)) | vorhanden |
 | `portal.compliance` | Erklärungen und Nachweise der Übungsleiter, Einwilligungen: Vorlagen mit nummerierten Versionen, Abgaben, Nachweise mit Prüfung, Führungszeugnis-Vermerk, Einwilligungen mit Widerruf (auch über die Gast-Seite), Übersicht, Hinweise, Erinnerungen, Aufbewahrung ([ADR 0016](adr/0016-erklaerungen-und-nachweise.md), [0017](adr/0017-einwilligungen.md)) | vorhanden |
 | `portal.shop` | Produkte mit Varianten, Bestellrunden, Sammel- und Einzelbestellungen, Bestätigen von Betrag und Zahlungsinformationen, Haken je Partner-Shop, Excel-Export, Benachrichtigungen ([ADR 0021](adr/0021-shop.md)) | vorhanden |
+| `portal.membership` | Mitgliedsanträge (öffentlich und unter „Ich“) mit Entscheidung durch Vereinsleiter, Austritt nach Kündigungsregeln, Vereins- und Abteilungstarife, SEPA-Mandate mit verschlüsselten Bankdaten, Export ([ADR 0022](adr/0022-mitgliedschaft.md)) | vorhanden |
 | `portal.privacy` | Auskunft als Seite, PDF und JSON, Vormerkung und Löschen von Personen mit Löschsperren, Volljährigkeit ([ADR 0018](adr/0018-datenschutz-auskunft-und-loeschen.md)) | vorhanden |
 | `portal.help` | Hilfe im Portal: Kapitel je Rolle, Kontext-Links | vorhanden |
 
@@ -106,6 +107,21 @@ Für den Freibetrag liest `compliance` direkt aus `billing.services`. Menüpunkt
 | `people.demo.register` | Demodaten (Produkte, Bestellrunden, Bestellungen) |
 | `core.scheduler.register_periodic` | abgelaufene Bestellrunden schließen |
 
+`membership` baut auf `people`, `club`, `accounts`, `compliance`, `events` (Gäste), `notifications` und `core` auf.
+Nur `privacy` importiert `membership`. Personen und Mitgliedschaften ändert sie nur über `people.services`,
+Einwilligungen über `compliance.consents`, Einladungen über `accounts.services`. Die App meldet sich in
+`MembershipConfig.ready` an:
+
+| Registrierung | Zweck |
+|---|---|
+| `core.areas.register_menu` | „Mitgliedschaft“ in „Ich“ und im Verein |
+| `core.todo.register` | „Zu tun“: Anträge, Austritte, Tarif prüfen, neue Bankverbindungen |
+| `people.services.register_person_section` | Abschnitt „Tarif und SEPA-Mandat“ der Personenseite |
+| `people.services.register_my_data_section` | Abschnitt „Bankverbindung“ unter „Meine Daten“ |
+| `core.scheduler.register_daily` | Mandate nach Vereinsaustritt beenden, Anträge aufräumen |
+| `people.demo.register` | Demodaten (`membership.demo`): Tarife, Kündigungsregeln, Anträge, Austritt, Mandate |
+| `membership.signals` (app-intern) | Mandate folgen dem Austritt (erklärt, Datum geändert, zurückgenommen) |
+
 `privacy` baut auf allen Fachbereichen auf. Keine bestehende App importiert `privacy`. Die App meldet sich in
 `PrivacyConfig.ready` an:
 
@@ -115,7 +131,7 @@ Für den Freibetrag liest `compliance` direkt aus `billing.services`. Menüpunkt
 | `people.services.register_person_actions` | „Auskunft“ und „Person löschen“ unter „Weitere Aktionen“ |
 | `people.services.register_person_filter` | Filter „Löschung vorgemerkt“ in der Personenliste |
 | `people.services.register_my_data_section` | Abschnitt „Auskunft“ unter „Meine Daten“ |
-| `privacy.holds.register_hold` | Löschsperren (eingebaut: Abrechnungen, offene Bestellungen) |
+| `privacy.holds.register_hold` | Löschsperren (eingebaut: Abrechnungen, offene Bestellungen, SEPA-Mandate) |
 | `people.demo.register` | Demodaten: vorgemerkte Personen (Phase 5) |
 | `core.scheduler.register_daily` | `jobs.daily` |
 | `core.scheduler.register_periodic` | Vorankündigung zur Volljährigkeit |
@@ -170,7 +186,7 @@ Alte Adressen ohne Segment (`/personen/`, `/veranstaltungen/`, `/abrechnungen/`,
 | `lifecycle.py` | Grund für die Speicherung, Vormerkung (`DeletionSchedule`, `UndatedCarry`), Nachricht |
 | `holds.py` | Löschsperren |
 | `deletion.py` | Löschen auf Wunsch und nach Frist, Vorschau |
-| `export.py`, `pdf.py` | Auskunft; die Teile anderer Apps kommen über `events.services.export_person`, Bestellungen direkt aus `shop.services.export_person` |
+| `export.py`, `pdf.py` | Auskunft; die Teile anderer Apps kommen über `events.services.export_person`, Bestellungen direkt aus `shop.services.export_person`, Mitgliedschaft aus `membership.services.export_person` |
 | `majority.py` | Vorankündigung und Ende der Vertretung |
 | `display.py`, `views.py`, `rights.py` | Anzeige, Seiten, Rechte |
 
@@ -227,6 +243,23 @@ löscht `retention.daily` Abgelaufenes. `notices.daily` läuft im Zeitplaner zwi
 
 **Jobs:** Alle 5 Minuten schließt `catalog.close_due_rounds` abgelaufene Bestellrunden. Seiten: `/shop/…` unter „Ich“,
 die Verwaltung mit Veranstalter-Segment.
+
+## Mitgliedschaft
+
+| Modul | Aufgabe |
+|---|---|
+| `services.py` | Anträge stellen, bestätigen, entscheiden, Doppelungen, Auskunft |
+| `apply_views.py`, `apply_forms.py` | Antragsformular in Schritten ohne JavaScript; Zwischenstand in der Sitzung, Bankdaten darin verschlüsselt |
+| `resignation.py` | Kündigungsregeln anwenden, Austritt erklären, ändern, zurücknehmen |
+| `tariffs.py` | Tarife, Kündigungsregeln, Alter für Tarife, Zuordnung, „Tarif prüfen“ |
+| `mandates.py`, `mandates_validation.py` | SEPA-Mandate, Mandatsreferenz, IBAN- und BIC-Prüfung, Maske |
+| `config.py` | Einstellungen, Gläubiger-ID, Mandatstext, Voraussetzungen |
+| `rights.py` | wer sieht, entscheidet und für eine Person handelt (über `people.rights`) |
+| `export.py` | Excel-Export „SEPA“ |
+| `retention.py` | Anträge aufräumen |
+
+Kontoinhaber und IBAN sind über `core.crypto` mit dem Geheimschlüssel verschlüsselt (auch vom SMTP-Passwort genutzt).
+Seiten: `/mitglied-werden/` (ohne Anmeldung), `/mitgliedschaft/` unter „Ich“, `/verein/mitgliedschaft/…` im Verein.
 
 ## Veranstaltungen
 
@@ -339,6 +372,8 @@ Systemschrift. Hell als Standard, dunkel nach Geräteeinstellung oder Umschalter
 - Hochgeladene Bilder werden geprüft und neu kodiert; SVG wird nicht angenommen. Bei Anhängen werden Endung und Größe
   geprüft ([ADR 0014](adr/0014-schnellzugang-kalender-anhaenge-export.md)). Dateien liefert das Portal nur über Views
   aus, es gibt keine öffentliche Medien-URL.
+- Ohne Anmeldung erreichbar ist außerdem das Antragsformular „Mitglied werden“ (nur wenn eingeschaltet; Bestätigung per
+  Mail, Begrenzung je Anschluss, Honeypot).
 - Ohne Anmeldung erreichbar sind über lange Zufallsschlüssel Einladungen, Anmeldelink, Gast-Seite, freigegebene Anhänge und
   Kalender-Abo.
 - Änderungsprotokoll (1 Jahr) mit Bezug auf Person und Benutzer; Einträge lassen sich über `audit.forget_person` bzw.

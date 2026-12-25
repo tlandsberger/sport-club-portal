@@ -1,0 +1,48 @@
+{% extends "layouts/page.html" %}
+{% load help %}
+{% block title %}Tarife{% endblock %}
+{% block heading %}Mitgliedschaft{% endblock %}
+{% block heading_extra %}{% help_link "mitgliedschaft" %}{% endblock %}
+{% block intro %}Vereinstarife und Abteilungstarife mit Betrag und Zahlungsrhythmus. Inaktive Tarife lassen sich nicht wählen.{% endblock %}
+{% block primary %}{% if can_edit %}<a class="btn btn-primary" href="{% url 'membership_tariff_new' %}"><i class="bi bi-plus-lg" aria-hidden="true"></i> Tarif anlegen</a>{% endif %}{% endblock %}
+{% block page %}
+{% include "membership/_tabs.html" %}
+<div class="flex flex-col gap-6">
+  {% if review %}
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-tarif-pruefen" id="tarif-pruefen"><div class="card-body">
+    <h2 class="card-title" id="h-tarif-pruefen">Tarif prüfen</h2>
+    <p class="text-sm text-base-content/70">Bei diesen Mitgliedschaften passt die Altersgrenze des Tarifs nicht mehr (Alter für Tarife: {{ age_mode_label }}). Den Tarif änderst du auf der Seite der Person.</p>
+    <ul class="list">
+      {% for item in review %}
+      <li class="list-row px-0">
+        <div class="list-col-grow">
+          <a class="link link-hover font-semibold" href="{% url 'people:detail' item.person.pk %}?bereich=verein#tarif-mandat">{{ item.person.display_name }}</a>
+          <div class="text-sm text-base-content/70">{% if item.department %}{{ item.department.name }}{% else %}Verein{% endif %} · {{ item.tariff.name }} ({{ item.tariff.age_label }}) · Alter {{ item.age }}</div>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+  </div></section>
+  {% endif %}
+  {% for department, items in groups %}
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-tarife-{{ department.pk|default:'verein' }}"><div class="card-body">
+    <h2 class="card-title" id="h-tarife-{{ department.pk|default:'verein' }}">{% if department %}Abteilungstarife {{ department.name }}{% if not department.is_active %} <span class="badge badge-ghost badge-sm">deaktiviert</span>{% endif %}{% else %}Vereinstarife{% endif %}</h2>
+    {% if items %}
+    <ul class="list">
+      {% for tariff in items %}
+      <li class="list-row items-center px-0">
+        <div class="list-col-grow">
+          {% if can_edit %}<a class="link link-hover font-semibold" href="{% url 'membership_tariff_edit' tariff.pk %}">{{ tariff.name }}</a>{% else %}<span class="font-semibold">{{ tariff.name }}</span>{% endif %}
+          {% if not tariff.is_active %}<span class="badge badge-ghost badge-sm">inaktiv</span>{% endif %}
+          <div class="text-sm text-base-content/70">{{ tariff.amount|floatformat:2 }} € {{ tariff.get_interval_display }}{% if tariff.age_label %} · {{ tariff.age_label }}{% endif %}</div>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="text-base-content/70">{% if department %}Keine Abteilungstarife.{% else %}Noch keine Vereinstarife.{% endif %}</p>
+    {% endif %}
+  </div></section>
+  {% endfor %}
+</div>
+{% endblock %}

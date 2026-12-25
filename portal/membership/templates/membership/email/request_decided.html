@@ -1,0 +1,11 @@
+{% extends "email/base.html" %}
+{% block greeting %}{{ greeting }}{% endblock %}
+{% block content %}
+      <p style="margin:0 0 16px;font-size:16px;line-height:1.5;">die Vereinsleitung hat über den Mitgliedsantrag für {{ name }} entschieden:</p>
+      <ul style="margin:0 0 16px;padding-left:20px;font-size:16px;line-height:1.5;">
+        {% for row in rows %}<li>{% if row.already %}Mitgliedschaft {{ row.where }}: besteht schon{% if row.left_on %} (Austritt zum {{ row.left_on|date:"d.m.Y" }} erklärt){% endif %}{% elif row.accepted %}Mitgliedschaft {{ row.where }}: angenommen ab {{ row.joined_on|date:"d.m.Y" }} (Tarif {{ row.tariff }}){% else %}Mitgliedschaft {{ row.where }}: abgelehnt. Begründung: {{ row.reason|linebreaksbr }}{% endif %}</li>{% endfor %}
+      </ul>
+      {% if stay %}<p style="margin:0 0 16px;font-size:16px;line-height:1.5;">{{ stay }}</p>{% endif %}
+      {% if accepted %}<p style="margin:0 0 16px;font-size:16px;line-height:1.5;">Herzlich willkommen! Eine Einladung in das Portal bekommst du mit einer eigenen Mail, falls du noch keinen Zugang hast.</p>{% endif %}
+      <p style="margin:0;font-size:14px;color:#5c5c5c;line-height:1.5;">Hast du Fragen? Dann wende dich bitte an den Verein.</p>
+{% endblock %}

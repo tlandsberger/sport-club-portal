@@ -759,3 +759,25 @@ def test_person_hooks_from_other_apps(client_for, child):
         )
     finally:
         services.restore_person_hooks(saved)
+
+
+def test_person_sections_from_other_apps(client_for, child):
+    """Weitere Abschnitte der Personenseite melden andere Apps über ``services.register_person_section`` an."""
+    from django.utils.safestring import mark_safe
+
+    from portal.people import services
+
+    saved = services.snapshot_person_sections()
+    try:
+        services.restore_person_sections([])
+        services.register_person_section(
+            lambda request, person: (
+                mark_safe('<section id="sonder">Sonderabschnitt</section>') if person == child else None
+            )
+        )
+        services.register_person_section(lambda request, person: None)
+        detail = client_for("club_admin").get(reverse("people:detail", args=[child.pk])).text
+        assert '<section id="sonder">Sonderabschnitt</section>' in detail
+        assert detail.index('id="h-mitgliedschaft"') < detail.index('id="sonder"')
+    finally:
+        services.restore_person_sections(saved)

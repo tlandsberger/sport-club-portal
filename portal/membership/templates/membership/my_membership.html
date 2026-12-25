@@ -1,0 +1,59 @@
+{% extends "layouts/page.html" %}
+{% load help %}
+{% block title %}Mitgliedschaft{% endblock %}
+{% block heading %}Mitgliedschaft{% endblock %}
+{% block heading_extra %}{% help_link "mitgliedschaft" %}{% endblock %}
+{% block intro %}Deine Mitgliedschaften im Verein und in den Abteilungen und die der Personen, die du vertrittst.{% endblock %}
+{% block primary %}{% if can_apply %}<a class="btn btn-primary" href="{% url 'my_membership_apply' %}"><i class="bi bi-plus-lg" aria-hidden="true"></i> Mitgliedschaft beantragen</a>{% endif %}{% endblock %}
+{% block page %}
+<div class="flex flex-col gap-6">
+  {% if requests %}
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-antraege"><div class="card-body">
+    <h2 class="card-title" id="h-antraege">Mitgliedsanträge</h2>
+    <ul class="list">
+      {% for item in requests %}
+      <li class="list-row items-center px-0">
+        <div class="list-col-grow">
+          <span class="font-semibold">{{ item.display_name }}</span>
+          <span class="badge badge-ghost badge-sm">{{ item.get_status_display }}</span>
+          <div class="text-sm text-base-content/70">Mitgliedsantrag vom {{ item.created_at|date:"d.m.Y" }}: {% for row in item.items.all %}{% if row.department %}{{ row.department.name }}{% else %}Verein{% endif %} ({{ row.tariff.name }}{% if row.decision != "pending" %}, {{ row.get_decision_display }}{% endif %}){% if not forloop.last %}, {% endif %}{% endfor %}</div>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+  </div></section>
+  {% endif %}
+  {% if not entries and not requests %}
+  <p class="text-base-content/70">{% if can_apply %}Du bist noch nicht Mitglied im Verein. Über „Mitgliedschaft beantragen“ stellst du einen Mitgliedsantrag für dich oder eine Person, die du vertrittst.{% elif accepting %}Für dich stellt eine Person, die dich vertritt, den Mitgliedsantrag. Das gilt, solange du minderjährig bist.{% else %}Zurzeit nehmen wir keine Anträge über das Portal an.{% endif %}</p>
+  {% endif %}
+  {% for entry in entries %}
+  <section class="card bg-base-100 shadow-sm" aria-labelledby="h-person-{{ entry.person.pk }}"><div class="card-body">
+    <h2 class="card-title" id="h-person-{{ entry.person.pk }}">{{ entry.person.display_name }}</h2>
+    <ul class="list">
+      <li class="list-row items-center px-0 max-sm:flex max-sm:flex-wrap">
+        <div class="list-col-grow">
+          <span class="font-semibold">Verein</span>
+          {% if entry.club.left_on and entry.club.left_on < today %}<span class="badge badge-ghost badge-sm">beendet</span>{% elif entry.club.left_on %}<span class="badge badge-ghost badge-sm">Austritt erklärt</span>{% endif %}
+          <div class="text-sm text-base-content/70">Eintritt {{ entry.club.joined_on|date:"d.m.Y" }}{% if entry.club.left_on %} · Austritt zum {{ entry.club.left_on|date:"d.m.Y" }}{% endif %}{% if entry.club_tariff %} · Tarif {{ entry.club_tariff.name }} ({{ entry.club_tariff.amount|floatformat:2 }} € {{ entry.club_tariff.get_interval_display }}){% endif %}</div>
+        </div>
+        {% if entry.allowed and not entry.club.left_on %}<a class="btn btn-sm" href="{% url 'my_membership_resign' entry.person.pk %}">Austritt erklären<span class="sr-only">: Verein ({{ entry.person.display_name }})</span></a>{% endif %}
+      </li>
+      {% for period in entry.departments %}
+      <li class="list-row items-center px-0 max-sm:flex max-sm:flex-wrap">
+        <div class="list-col-grow">
+          <span class="font-semibold">{{ period.department.name }}</span>
+          {% if period.left_on and period.left_on != entry.club.left_on or period.pk in declared %}<span class="badge badge-ghost badge-sm">Austritt erklärt</span>{% endif %}
+          <div class="text-sm text-base-content/70">Eintritt {{ period.joined_on|date:"d.m.Y" }}{% if period.left_on and period.left_on == entry.club.left_on and period.pk not in declared %} · endet mit dem Verein am {{ period.left_on|date:"d.m.Y" }}{% elif period.left_on %} · Austritt zum {{ period.left_on|date:"d.m.Y" }}{% endif %}{% if period.tariff %} · Tarif {{ period.tariff.name }} ({{ period.tariff.amount|floatformat:2 }} € {{ period.tariff.get_interval_display }}){% endif %}</div>
+        </div>
+        {% if entry.allowed and period.left_on == entry.club.left_on and period.pk not in declared %}<a class="btn btn-sm" href="{% url 'my_membership_resign_department' entry.person.pk period.department.pk %}">Austritt erklären<span class="sr-only">: {{ period.department.name }} ({{ entry.person.display_name }})</span></a>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    <p class="text-sm">{% if entry.mandate %}SEPA-Mandat {{ entry.mandate.reference }} · IBAN {{ entry.masked_iban }}{% if entry.mandate.ended_on %} · endet am {{ entry.mandate.ended_on|date:"d.m.Y" }}{% endif %}{% else %}Kein SEPA-Mandat{% endif %}{% if entry.bank_allowed %} · <a class="link" href="{% url 'my_membership_bank' entry.person.pk %}">{% if entry.mandate %}Bankverbindung ändern{% else %}Bankverbindung angeben{% endif %}<span class="sr-only"> ({{ entry.person.display_name }})</span></a>{% endif %}</p>
+    {% if not entry.allowed %}
+    <p class="text-sm text-base-content/70">{% if entry.person == own %}Für dich erklärt eine Person, die dich vertritt, einen Austritt. Das gilt, solange du minderjährig bist.{% else %}{{ entry.person.display_name }} erklärt einen Austritt selbst.{% endif %}</p>
+    {% endif %}
+  </div></section>
+  {% endfor %}
+</div>
+{% endblock %}

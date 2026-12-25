@@ -203,3 +203,61 @@ def test_shop_holds_query_count(turnen, django_assert_num_queries):
         found = holds.shop_holds([person.pk for person in people], TODAY)
 
     assert len(found) == 4
+
+
+# SEPA-Mandate (Mitgliedschaft)
+
+
+def mandate(person, ended_on=None, reference="M-2026-00001"):
+    from portal.membership.models import Mandate, MandateKind
+
+    found = Mandate(
+        person=person, reference=reference, granted_on=date(2024, 1, 1), kind=MandateKind.PAPER, ended_on=ended_on
+    )
+    found.set_bank("Mia Muster", "DE89370400440532013000")
+    found.save()
+    return found
+
+
+def test_hold_running_mandate_without_end(turnen):
+    person = member(turnen)
+    mandate(person)
+
+    assert holds.mandate_holds([person.pk], date(2040, 1, 1)) == {
+        person.pk: Hold(until=None, text="wartet (laufendes SEPA-Mandat)")
+    }
+
+
+def test_hold_ended_mandate_fourteen_months(turnen):
+    """Mandat endet am 31.03.2026: Sperre bis einschließlich 31.05.2027, danach frei."""
+    person = member(turnen, left=date(2026, 3, 31))
+    mandate(person, ended_on=date(2026, 3, 31))
+    mandate(person, ended_on=date(2025, 1, 31), reference="M-2025-00001")
+
+    expected = Hold(until=date(2027, 5, 31), text="wartet (SEPA-Mandat bis 31.05.2027)")
+    assert holds.mandate_holds([person.pk], date(2027, 5, 31)) == {person.pk: expected}
+    assert holds.mandate_holds([person.pk], date(2027, 6, 1)) == {}
+
+
+def test_mandate_hold_registered_and_combined(turnen):
+    """``privacy`` meldet die Sperre in ``ready`` an; die längste Sperre gilt."""
+    assert holds.mandate_holds in holds.snapshot()
+    person = member(turnen)
+    mandate(person, ended_on=date(2026, 3, 31))
+    claim(person, ClaimStatus.APPROVED, datetime(2026, 3, 15, 10, tzinfo=UTC))
+
+    assert holds.hold_of(person, date(2026, 4, 1)) == Hold(
+        until=date(2027, 5, 31), text="wartet (SEPA-Mandat bis 31.05.2027)"
+    )
+
+
+def test_mandate_hold_query_count(turnen, django_assert_num_queries):
+    people = [member(turnen, first=f"P{index}") for index in range(3)]
+    for index, person in enumerate(people):
+        mandate(person, reference=f"M-2026-{index:05d}")
+        mandate(person, ended_on=date(2026, 1, 31), reference=f"M-2025-{index:05d}")
+
+    with django_assert_num_queries(1):
+        result = holds.mandate_holds([person.pk for person in people], date(2026, 6, 1))
+
+    assert len(result) == 3

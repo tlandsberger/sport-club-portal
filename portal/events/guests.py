@@ -9,6 +9,7 @@
 - **Daten ändern** (``update_guest``) dürfen Leitung und Administration des Veranstalters einer Teilnahme des Gastes
   und Übungsleiter, die einen seiner Termine leiten – eine Ausnahme zu „Abteilungen ändern keine Rumpfdaten“. Sobald
   die Person Vereinsmitglied ist oder einen Benutzer hat, pflegt der Verein bzw. die Person selbst die Daten.
+- **Gast wird Mitglied** (``end_guest``, aus dem angenommenen Mitgliedsantrag): Rollen Gast und Gastdaten enden.
 - **Personen der Abteilung** umfassen Gäste mit Teilnahme an ihren Veranstaltungen (``department_guests``, angemeldet
   bei ``rights.register_department_persons``).
 
@@ -220,6 +221,30 @@ def update_guest(person: Person, data: dict[str, Any], by: Any) -> Person:
                 changes=changes,
             )
     return person
+
+
+END_GUEST_HOW = "Mitglied geworden"
+
+
+def end_guest(person: Person, by: Any) -> bool:
+    """Die Person wird Mitglied (angenommener Mitgliedsantrag): Alle Rollen Gast enden, die Gastdaten samt Schlüssel
+    der Gast-Seite werden gelöscht (wie beim Ablauf der Rolle in ``cleanup``); Teilnahmen und Abteilungsprofile
+    bleiben, ab jetzt pflegt der Verein die Daten. Protokolliert mit Bezug auf die Person. Liefert, ob die Person Gast
+    war bzw. Gastdaten hatte."""
+    roles = list(RoleAssignment.objects.filter(person=person, kind=RoleKind.GUEST).select_related("department"))
+    with transaction.atomic():
+        for role in roles:
+            people_services.remove_role(role, by, how=END_GUEST_HOW)
+        dropped = GuestProfile.objects.filter(person=person).delete()[0]
+        if dropped:
+            audit.log(
+                Area.EVENTS,
+                "guest_data_delete",
+                f"Gastdaten von {person} gelöscht ({END_GUEST_HOW})",
+                actor=by,
+                person_id=person.pk,
+            )
+    return bool(roles or dropped)
 
 
 def profile_of(person: Person) -> GuestProfile | None:

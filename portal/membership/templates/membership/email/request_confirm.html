@@ -1,0 +1,8 @@
+{% extends "email/base.html" %}
+{% block greeting %}{{ greeting }}{% endblock %}
+{% block content %}
+      <p style="margin:0 0 16px;font-size:16px;line-height:1.5;">wir haben einen Mitgliedsantrag für {{ name }} erhalten.</p>
+      <p style="margin:0 0 16px;font-size:16px;line-height:1.5;">Bitte bestätige den Antrag (der Link gilt {{ days }} Tage). Erst mit der Bestätigung gilt der Antrag als gestellt. Danach entscheidet die Vereinsleitung; das Ergebnis bekommst du per Mail.</p>
+      {% include "email/_button.html" with label="Antrag bestätigen" %}
+      <p style="margin:0;font-size:14px;color:#5c5c5c;line-height:1.5;">Hast du keinen Mitgliedsantrag gestellt, musst du nichts tun. Ohne Bestätigung wird der Antrag gelöscht.</p>
+{% endblock %}

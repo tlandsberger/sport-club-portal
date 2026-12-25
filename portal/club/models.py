@@ -2,15 +2,13 @@
 
 from __future__ import annotations
 
-import base64
-import hashlib
 from decimal import Decimal
 from typing import Any
 
-from cryptography.fernet import Fernet, InvalidToken
-from django.conf import settings
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
+
+from portal.core import crypto
 
 
 class Pictogram(models.Model):
@@ -123,11 +121,6 @@ class MailSecurity(models.TextChoices):
     NONE = "none", "Keine"
 
 
-def _fernet() -> Fernet:
-    digest = hashlib.sha256(b"portal-mail-settings:" + str(settings.SECRET_KEY).encode()).digest()
-    return Fernet(base64.urlsafe_b64encode(digest))
-
-
 class MailSettings(models.Model):
     """Mail-Versand des Portals (Singleton, ``pk=1``). Das Passwort liegt verschlüsselt; der Schlüssel stammt aus
     ``PORTAL_SECRET_KEY``."""
@@ -156,7 +149,7 @@ class MailSettings(models.Model):
         return cls.objects.get_or_create(pk=1)[0]
 
     def set_password(self, raw: str) -> None:
-        self.password_encrypted = _fernet().encrypt(raw.encode()).decode() if raw else ""
+        self.password_encrypted = crypto.encrypt(raw) if raw else ""
 
     def get_password(self) -> str | None:
         """Das Passwort im Klartext, ``""`` wenn keines gesetzt ist, ``None`` wenn es sich nicht entschlüsseln lässt
@@ -164,8 +157,8 @@ class MailSettings(models.Model):
         if not self.password_encrypted:
             return ""
         try:
-            return _fernet().decrypt(self.password_encrypted.encode()).decode()
-        except InvalidToken:
+            return crypto.decrypt(self.password_encrypted)
+        except crypto.DecryptError:
             return None
 
     @property

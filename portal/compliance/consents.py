@@ -289,6 +289,53 @@ def record_paper(person: Person, template: Template, granted: bool, by: Any, giv
     return record
 
 
+@transaction.atomic
+def record_application(
+    person: Person,
+    template: Template,
+    version: TemplateVersion,
+    granted: bool,
+    by: Any,
+    given_on: date,
+    *,
+    given_by: Any = None,
+    guardian_name: str = "",
+) -> ConsentRecord:
+    """Im Mitgliedsantrag erteilte oder abgelehnte Einwilligung eintragen, wenn die Vereinsleitung den Antrag annimmt
+    (nur Vereinsleiter, sonst ``PermissionDenied``). Sie gilt für die im Antrag beantwortete ``version`` (vor einem
+    späteren geänderten Inhalt zählt sie nicht mehr) und den Tag des Antrags ``given_on`` (heute: der Moment des
+    Eintragens). Weg „im Mitgliedsantrag“: ``given_by`` ist der Benutzer, der den Antrag gestellt hat (öffentliches
+    Formular: keiner), bei Minderjährigen ``guardian_name`` die erziehungsberechtigte Person. Derselbe Eintrag schon
+    vorhanden (Person, Version, Ja oder Nein, Tag): dieser kommt zurück (``unchanged``)."""
+    if not people_rights.is_club_head(by):
+        raise PermissionDenied
+    if version.template_id != template.pk:
+        raise ValueError("Die Version gehört nicht zur Vorlage.")
+    today = timezone.localdate()
+    if given_on > today:
+        raise ConsentError("Das Datum liegt in der Zukunft.")
+    same = ConsentRecord.objects.filter(person=person, version=version, granted=granted, channel=Channel.APPLICATION)
+    if stored := same.select_related("version").filter(recorded_at__date=given_on).first():
+        stored.unchanged = True
+        return stored
+    guardian = (guardian_name or "").strip()[:GUARDIAN_MAX]
+    signed = guardian[: GUARDIAN_MAX - len(GUARDIAN_SUFFIX)] + GUARDIAN_SUFFIX if guardian else str(person)
+    moment = timezone.now() if given_on == today else timezone.make_aware(datetime.combine(given_on, time(12)))
+    record = ConsentRecord.objects.create(
+        person=person,
+        version=version,
+        granted=granted,
+        recorded_at=moment,
+        recorded_by=given_by,
+        recorded_by_name=signed[:GUARDIAN_MAX],
+        channel=Channel.APPLICATION,
+        guardian_name=guardian,
+    )
+    _classify(record)
+    _log(record, by)
+    return record
+
+
 def _standing_note(record: ConsentRecord) -> str:
     """Zusatz für Protokoll und Meldung, wenn ein nachgetragener Eintrag nicht der Stand ist, sonst leer."""
     template = record.version.template
@@ -399,6 +446,7 @@ def _log(record: ConsentRecord, by: Any, note: str = "") -> None:
         f"{record.person}: Einwilligung „{version.template}“ (Version {version.number}) {verb}"
         + (paper if record.channel == Channel.PAPER else "")
         + (" (auf der Gast-Seite)" if record.channel == Channel.GUEST_PAGE else "")
+        + (" (im Mitgliedsantrag)" if record.channel == Channel.APPLICATION else "")
         + note,
         actor=by,
         person_id=record.person_id,

@@ -1,0 +1,21 @@
+{% extends "membership/public_base.html" %}
+{% block title %}Mitgliedsantrag bestätigen{% endblock %}
+{% block content %}
+{% if state == "open" %}
+<h1 class="text-2xl font-bold">Mitgliedsantrag bestätigen</h1>
+<p>Mitgliedsantrag für {{ found.display_name }}. Mit der Bestätigung gilt der Antrag als gestellt; danach entscheidet die Vereinsleitung.</p>
+<form method="post" action="{{ request.path }}">{% csrf_token %}
+  <button type="submit" class="btn btn-primary">Antrag bestätigen</button>
+</form>
+{% elif state == "done" %}
+<h1 class="text-2xl font-bold">Dein Mitgliedsantrag ist eingegangen</h1>
+<p>Danke! Über den Antrag entscheidet die Vereinsleitung; das Ergebnis bekommst du per Mail.</p>
+{% elif state == "confirmed" %}
+<h1 class="text-2xl font-bold">Dein Mitgliedsantrag ist eingegangen</h1>
+<p>Den Antrag hast du schon bestätigt. Über den Antrag entscheidet die Vereinsleitung; das Ergebnis bekommst du per Mail.</p>
+{% else %}
+<h1 class="text-2xl font-bold">Link ungültig</h1>
+<p>Der Link ist abgelaufen oder ungültig. Unbestätigte Anträge gelten nur {{ days }} Tage; stell den Antrag bitte neu.</p>
+<p><a class="link" href="{% url 'membership_apply' %}">Zum Antragsformular</a></p>
+{% endif %}
+{% endblock %}
